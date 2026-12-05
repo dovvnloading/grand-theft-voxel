@@ -1,0 +1,44 @@
+.industrial-ticket{position:absolute;left:28px;top:98px;width:310px;padding:16px 18px 14px;border:1px solid #a3a18a55;border-top:4px solid #d2ad65;background:#17201ff5;box-shadow:0 10px 30px #0004;color:#ecebdc;font-variant-numeric:tabular-nums}
+.hud.has-industrial-view .objective-panel{display:none}
+.hud.industrial-operating #foot-controls,.hud.industrial-operating #driving-hint{display:none}
+.hud.industrial-operating #industrial-ticket-detail{display:none}
+.hud.industrial-operating .industrial-ticket{padding:12px 15px 11px}
+.hud.industrial-operating .industrial-ticket h2{font-size:23px;margin-top:7px}
+.hud.industrial-operating .industrial-ticket canvas{max-height:116px;object-fit:contain;margin-top:8px}
+.hud.industrial-operating .industrial-instruments{margin:7px 0;padding-bottom:7px}
+.hud.industrial-operating .industrial-instruments dd{font-size:18px;margin-top:3px}
+.hud.industrial-operating .industrial-ticket .industrial-controls{line-height:1.4}
+.hud.industrial-operating .industrial-progress{margin-top:9px}
+.industrial-ticket-head{display:flex;justify-content:space-between;gap:10px;color:#dbbf83;font:700 10px/1.5 var(--typewriter);letter-spacing:.08em}
+.industrial-ticket h2{margin:10px 0 5px;font:700 25px/1.08 Georgia,serif;letter-spacing:-.025em}
+.industrial-ticket p{margin:8px 0;font-size:13px;line-height:1.45;color:#cbd0c6}
+.industrial-ticket .industrial-stage{font:700 12px/1.4 var(--typewriter);color:#e4c78e}
+.industrial-ticket canvas{display:block;width:100%;height:auto;margin-top:12px;border:1px solid #ffffff22}
+.industrial-instruments{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0;padding-bottom:9px;border-bottom:1px solid #ffffff22}
+.industrial-instruments dt{font:600 10px/1.4 var(--typewriter);color:#b4bfb2;letter-spacing:.06em}
+.industrial-instruments dd{margin:4px 0 0;font:700 20px/1 var(--typewriter);color:#f3e7c5}
+.industrial-ticket .industrial-machine-state{font:700 10px/1.45 var(--typewriter);letter-spacing:.035em;color:#e3c58b}
+.industrial-ticket .industrial-controls{font-size:12px;line-height:1.5;color:#d5d7cb}
+.industrial-progress{height:3px;background:#ffffff24;margin-top:13px}.industrial-progress i{display:block;height:100%;background:#d9b879}
+.industrial-ticket .industrial-pressure{margin-bottom:0;font:600 10px/1.5 var(--typewriter);color:#e0c68e}
+.industrial-ticket[data-warning=true]{border-top-color:#e4916d}.industrial-ticket[data-warning=true] .industrial-machine-state{color:#ffc5a0}
+.industrial-board{padding:13px;border:1px solid #a18c586b;background:#1b211e99;margin:8px 0}
+.industrial-board-heading{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 12px}
+.industrial-board h3{margin:0;font-size:15px;color:#ead09d}.industrial-board-heading>span{font:600 11px/1.4 var(--typewriter);color:#c8cbb7}
+.industrial-board p{margin:8px 0;color:#cbd1c7;font-size:13px;line-height:1.45}.industrial-board .industrial-board-current{color:#eee0b9;font-weight:600}.industrial-board .industrial-board-note{font-size:12px;color:#b4c0b3}
+.industrial-board-actions{display:flex;flex-wrap:wrap;gap:8px}.industrial-board button{min-height:40px;padding:8px 11px;border:1px solid #d3b67966;color:#efd8a5;text-align:left;font-size:13px}
+.industrial-board button:hover:not(:disabled),.industrial-board button:focus-visible{background:#d3b67912;border-color:#efd8a5}.industrial-board button:disabled{opacity:.5}
+.industrial-board summary{cursor:pointer;padding:9px 0 3px;color:#e8d3a7;font-size:13px}
+.industrial-board ol,.industrial-record ol{list-style:none;padding:0;margin:10px 0 0}.industrial-board details>ol{max-height:260px;overflow:auto;padding-right:8px}
+.industrial-board li,.industrial-record li{border-top:1px solid #ffffff1f;padding:12px 0}.industrial-board li>strong,.industrial-record li>strong{display:block;color:#eee6d4;font-size:14px}
+.industrial-board li>span,.industrial-record li>span{display:block;margin-top:5px;color:#d0bb92;font:600 11px/1.5 var(--typewriter)}
+.industrial-board li>p,.industrial-record li>p{margin:6px 0 10px;font-size:13px;line-height:1.45;color:#c8cabe}
+.industrial-record{padding-top:18px;border-top:1px solid var(--rule);margin-top:22px}.industrial-record>h3{color:#e5c58a;font-size:14px;margin:0 0 10px}.industrial-record>p{font-size:14px;line-height:1.5;color:#c8cabe}
+@media(max-width:900px){.industrial-ticket{left:20px;top:89px;width:280px;padding:13px 15px}.industrial-ticket h2{font-size:23px}}
+@media(max-height:740px) and (min-width:601px){.industrial-ticket{padding:10px 13px}.industrial-ticket h2{font-size:21px}.industrial-ticket canvas{max-height:104px;object-fit:contain}.industrial-ticket p{margin:6px 0;font-size:12px}.industrial-instruments{margin:7px 0}.industrial-instruments dd{font-size:18px}}
+@media(max-width:600px){.industrial-ticket{left:14px;right:14px;top:128px;width:auto;padding:10px 13px}.industrial-ticket h2{font-size:21px;margin-top:6px}.industrial-ticket canvas{float:right;width:45%;margin:5px 0 7px 10px}.industrial-instruments{gap:5px;margin:8px 0}.industrial-instruments dd{font-size:17px}.industrial-ticket .industrial-controls{clear:both;font-size:11px}.industrial-board-actions button{flex:1 1 140px}}
+@media(max-height:560px) and (min-width:601px){.industrial-ticket{top:70px;width:275px}.industrial-ticket canvas{max-height:80px}.industrial-ticket .industrial-controls{font-size:11px}}
+
+@media(max-height:740px) and (min-width:601px){.hud.industrial-operating .map-cluster{display:none}.hud.industrial-operating .industrial-ticket{padding:10px 13px}.hud.industrial-operating .industrial-ticket h2{font-size:21px}.hud.industrial-operating .industrial-ticket canvas{max-height:92px}}
+@media(max-height:560px) and (min-width:601px){.hud.industrial-operating .industrial-ticket canvas{max-height:80px}}
+@media(max-width:600px){.hud.industrial-operating .industrial-ticket{padding:10px 13px}.hud.industrial-operating .industrial-ticket h2{font-size:21px}.hud.industrial-operating .industrial-instruments dd{font-size:17px}}

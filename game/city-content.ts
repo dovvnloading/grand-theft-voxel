@@ -1,6 +1,7 @@
 /** Vesper Bay's public geography. East Quay remains part of Breakwater;
  * story contacts and interiors can gate progression without closing the roads. */
 export type CityDistrictId = 'breakwater' | 'low-ward' | 'switchyard' | 'municipal-core' | 'crown-hill' | 'blackglass';
+export const LOW_WARD_CLINIC_CURB = { x: -360, z: -246 } as const;
 export interface CityBounds { minX: number; maxX: number; minZ: number; maxZ: number }
 export interface CityDistrict {
   id: CityDistrictId; name: string; description: string; bounds: CityBounds; color: number;
@@ -24,7 +25,7 @@ export function districtAt(x: number, z: number): CityDistrict | undefined {
 }
 
 export type CitySiteKind = 'existing' | 'terminal' | 'shipyard' | 'clinic' | 'memorial' | 'market' | 'housing'
-  | 'garage' | 'freight' | 'scrapyard' | 'civic' | 'archive' | 'radio' | 'headquarters' | 'park' | 'title-office' | 'theater' | 'arcade' | 'night-market';
+  | 'garage' | 'freight' | 'scrapyard' | 'civic' | 'archive' | 'radio' | 'headquarters' | 'park' | 'title-office' | 'union-hall' | 'private-studio' | 'theater' | 'arcade' | 'night-market';
 export interface CityLandmark {
   id: string; name: string; position: { x: number; z: number }; districtId: CityDistrictId;
   description: string; site: CitySiteKind; block: { x: number; z: number };
@@ -37,6 +38,8 @@ export const CITY_LANDMARKS: readonly CityLandmark[] = [
   { id: 'mercer-diner', name: 'Mercer Diner', position: { x: 43, z: 45 }, districtId: 'breakwater', site: 'existing', block: { x: 40, z: 40 }, description: 'Bad coffee, warm light and a place to hear the harbor talk.' },
   { id: 'ferry-terminal', name: 'South Ferry Terminal', position: { x: -360, z: 65 }, districtId: 'breakwater', site: 'terminal', block: { x: -360, z: 40 }, description: 'The last ferry still leaves on time. Mostly.' },
   { id: 'ship-repair', name: 'Brine Ship Repair', position: { x: 440, z: 65 }, districtId: 'breakwater', site: 'shipyard', block: { x: 440, z: 40 }, description: 'Welding sheds and salt-eaten machinery beside the east slips.' },
+  { id: 'breakwater-union-hall', name: 'Longshoremen’s Hall', position: {x:-280,z:53}, districtId:'breakwater', site:'union-hall', block:{x:-280,z:40}, description:'An empty hiring hall. The turn board still lists the last shift.' },
+  { id: 'blackglass-private-booth', name: 'Palace Street Recording Rooms', position:{x:360,z:-567}, districtId:'blackglass',site:'private-studio',block:{x:360,z:-600},description:'An independent tape room behind a padded door. Ada rents the evening shift.' },
   { id: 'low-ward-clinic', name: 'Low Ward Clinic', position: { x: -360, z: -255 }, districtId: 'low-ward', site: 'clinic', block: { x: -360, z: -280 }, description: 'A neighborhood clinic with a waiting room longer than its budget.' },
   { id: 'long-night-memorial', name: 'Long Night Memorial', position: { x: -200, z: -255 }, districtId: 'low-ward', site: 'memorial', block: { x: -200, z: -280 }, description: 'Flood heights and names cut into concrete. No donor plaques.' },
   { id: 'canal-market', name: 'Canal Street Market', position: { x: -40, z: -175 }, districtId: 'low-ward', site: 'market', block: { x: -40, z: -200 }, description: 'Tarpaulin roofs, produce crates and cash-only bargains.' },

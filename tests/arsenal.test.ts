@@ -195,7 +195,7 @@ test('Undertow attracts visible cars before the final pulse and ignores a nonfin
   assert.equal(a.state.arsenal.flights[0].limit, WEAPONS.eventide.range);
 });
 
-test('only one-handed weapons fire from a car, and a witnessed shot in free roam brings heat', () => {
+test('only one-handed weapons fire from a car and a passing motorist cannot instantly alert police', () => {
   const a = lot(),
     driver = a.park('mine', 0, 0),
     passerby = a.park('witness', 6, 12);
@@ -212,7 +212,8 @@ test('only one-handed weapons fire from a car, and a witnessed shot in free roam
   a.fire('kingfisher');
   assert.equal(a.state.arsenal.shots, 1);
   assert.equal(driver.health, 100);
-  assert.ok(a.state.wanted.tier > 0);
+  assert.equal(a.state.wanted.tier, 0);
+  assert.ok(!a.state.events.some(e=>e.key==='disturbance_reported'));
   a.run(25);
   a.fire('switchback');
   assert.equal(a.state.arsenal.shots, 2);

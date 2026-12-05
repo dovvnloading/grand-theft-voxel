@@ -43,6 +43,10 @@ const fieldVertex = `
       if(retailRoofState[i].y>.5 && abs(floorPoint.x-bounds.x)<bounds.z-.25
           && abs(floorPoint.y-bounds.y)<bounds.w-.25) return 0.;
     }
+    // These annexes use cutaway roofs so the player can see inside. Suppress weather projected through them.
+    vec2 ground=p.xz+vec2(0.,-.38)*p.y;
+    if(all(lessThan(abs(ground-vec2(-280.,42.)),vec2(10.7,9.9)))||
+       all(lessThan(abs(ground-vec2(360.,-579.)),vec2(7.7,9.9))))return 0.;
     return smoothstep(-.55,.65,p.y-roof)*smoothstep(0.,.65,p.y);
   }
   void lightDrop(vec3 p,vec3 sky) {

@@ -1,3 +1,4 @@
+import { buildIndustrialDistricts } from './industrial';
 import { buildWeighbridge } from './bell-weighbridge';
 import { buildLotteryRetailers } from './lottery-retailers';
 import * as THREE from 'three';
@@ -16,6 +17,7 @@ import { dressCourt, gardenFeature } from './street-courts';
 import { bakeDistrictIrradiance, type CityLamp, type LightBlocker } from './district-irradiance';
 import { railwayAt } from '../rail-network';
 import { buildRailway } from './railway';
+import { buildRailTransit } from './rail-transit';
 import { buildOverpassFootings } from './archive-overpass';
 import { OVERPASS_PILLAR_PREFIX } from '../archive-overpass';
 import { buildWaterfrontDetails, dressFreighter } from './waterfront-details';
@@ -44,7 +46,7 @@ import { buildHelipads } from './helipads';
 export interface CityView {
   streetLamps: readonly CityLamp[];
   trees: readonly TreeSite[];
-  update(dt: number, time: number, reducedMotion: boolean, yardProtected?: boolean, relayReset?: boolean, mercerSupplies?: boolean,
+  update(dt: number, time: number, reducedMotion: boolean, yardProtected?: boolean, relayReset?: boolean, mercerSupplies?: boolean, northbankOpen?: boolean,
     player?: Readonly<{ x: number; y: number; z: number }>): void;
   dispose(): void;
 }
@@ -55,7 +57,7 @@ const LIGHT_POOL_CHUNK_SIZE = 160;
 
 /** Spatial batches cull distant neighborhoods. Instance colors keep hundreds
  * of distinct brick/paint colors on just four shared materials. */
-class CityBatch {
+export class CityBatch {
   readonly batches = new Map<string, { material: THREE.MeshStandardMaterial; castsShadow: boolean; boxes: BoxSpec[];
     mesh?: THREE.InstancedMesh; dynamic?: boolean }>();
   readonly materials = new Map<number, THREE.MeshStandardMaterial>();
@@ -190,7 +192,7 @@ function signTexture(text: string, color: string, background?: string): THREE.Ca
   return texture;
 }
 
-function glowTexture(): THREE.CanvasTexture {
+export function glowTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
   const gradient = ctx.createRadialGradient(64, 64, 1, 64, 64, 64);
@@ -524,12 +526,14 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     return true;
   }
   function building(o: Collider): void {
+    if (o.id.startsWith('act-furniture-')) return; // The room renderer draws the matching desks, seats and stand.
     // These open showrooms have authored walls, glazing and cutaway roofs.
     if (o.id.startsWith('weapon-store-') || o.id.startsWith('clothing-store-')) return;
     if (o.id.startsWith('city-lottery-')) { buildingLots.add(o); return; }
     if (o.kind === 'street-detail') return;
     if (o.id === 'bell-infield') return;
     if (o.id.startsWith('railway-buffer-')) return;
+    if (o.id.startsWith('rail-transit-')) return;
     if (o.id.startsWith(OVERPASS_PILLAR_PREFIX)) return;
     if (o.id === 'busker-amp' || o.id === 'busker-case') {
       const p = partsAt(b, o.x, o.z);
@@ -660,6 +664,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     if (pieces) { publicSpaceGrain.sites++; publicSpaceGrain.pieces += pieces; publicSpaceGrain.bySite[site.id] = pieces; }
   }
   buildRailway(b);
+  textures.push(buildRailTransit(b, root, WORLD.obstacles));
   buildOverpassFootings(b, pool);
 
   // Crown's service yard is a physical encounter space, including the usable
@@ -923,15 +928,21 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   for (const sideX of [minX - 40, minX - 68, maxX + 40, maxX + 68]) {
     b(0x283d3e, sideX, 4 + rand() * 5, minZ + 7 + rand() * (depth - 24), 22, 12 + rand() * 12, 30);
   }
-  for (let x = minX - 28; x <= maxX + 28; x += 36) b(0x2a3f40, x, 6, minZ - 30, 29, 12 + rand() * 10, 35);
-  b(0x26413e, centerX, -0.5, minZ - 38, width + 136, 0.8, 66);
+  const farBank=new THREE.Group(),skyline=new CityBatch(uniforms);root.add(farBank);
+  for (let x = minX - 28; x <= maxX + 28; x += 36) {
+    const height=12+rand()*10;
+    if(Math.abs(x-400)>43)skyline.box(0x2a3f40,x,6,minZ-30,29,height,35);
+  }
+  for(const [left,right] of [[minX-68,365],[435,maxX+68]])skyline.box(0x26413e,(left+right)/2,-.55,minZ-38,right-left,.68,66);
 
+  skyline.build(farBank);
   dressGutters(b);
   buildStreetDetails(b, sign, (x, z, margin) => railwayAt(x, z, margin) || drivewayAt(x, z, margin));
   textures.push(dressCityStreets(root, b, CITY_DRESSING));
   const streetContext = buildStreetContext(b, CITY_DRESSING);
   const streetGrain = buildStreetGrain(b, namedExteriorParts);
   const helipads = buildHelipads(root, b, sign, pool);
+  buildIndustrialDistricts(b, sign, pool);
   batch.build(root);
   const livingTrees = createCityTrees(trees, uniforms);
   root.add(livingTrees.group); textures.push(livingTrees.atlas);
@@ -946,7 +957,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     blocks: CITY_BLOCKS.length, landmarks: CITY_LANDMARKS.length, collisionFootprints: WORLD.obstacles.length,
     geometryBatches: batch.batches.size, sharedBoxMaterials: batch.materials.size,
     boxInstances: [...batch.batches.values()].reduce((count, item) => count + item.boxes.length, 0),
-    signTextures: signMaterials.size, lightPools: pools.length,
+    signTextures: signMaterials.size + 1, railSignAtlases: 1, lightPools: pools.length,
     streetDetails: CITY_DRESSING.length, streetPrintAtlases: 1,
     streetGrain, streetFrontagePanels, publicSpaceGrain, streetMaintenance, streetContext,
     foliage: livingTrees.stats,
@@ -954,7 +965,8 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
 
   return {
     streetLamps, trees,
-    update(dt, time, reducedMotion, yardProtected = false, relayReset = false, mercerSupplies = false, player) {
+    update(dt, time, reducedMotion, yardProtected = false, relayReset = false, mercerSupplies = false, northbankOpen = false, player) {
+      farBank.visible = !northbankOpen;
       helipads.update(time, uniforms.uWind.value, reducedMotion);
       for (const canopy of lotteryCanopies) {
         // Reveal before the camera ray reaches the north roof edge. A two-metre

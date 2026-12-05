@@ -71,10 +71,13 @@ export function vehicleObstacleCorrections(car: VehiclePose, box: Collider): Veh
 /** Contact normal points from the vehicle toward the pedestrian or exit point. */
 export function pointVehicleContact(point: Vec2, radius: number, car: VehiclePose): VehicleContact | null {
   if ((car.flight?.altitude ?? 0) > 1.8) return null;
-  const spec = vehicleSpec(car), rx = Math.cos(car.heading), rz = Math.sin(car.heading);
+  return pointRectangleContact(point,radius,vehicleRectangle(car));
+}
+export function pointRectangleContact(point:Vec2,radius:number,car:Rectangle):VehicleContact|null {
+  const rx = Math.cos(car.heading), rz = Math.sin(car.heading);
   const dx = point.x - car.x, dz = point.z - car.z;
   const x = dx * rx + dz * rz, z = -dx * rz + dz * rx;
-  const halfW = spec.width / 2, halfL = spec.length / 2;
+  const halfW = car.width / 2, halfL = car.length / 2;
   const closestX = Math.max(-halfW, Math.min(halfW, x)), closestZ = Math.max(-halfL, Math.min(halfL, z));
   const vx = x - closestX, vz = z - closestZ, gap = Math.hypot(vx, vz);
   if (gap >= radius && (Math.abs(x) >= halfW || Math.abs(z) >= halfL)) return null;

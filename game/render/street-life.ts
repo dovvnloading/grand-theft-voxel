@@ -38,7 +38,7 @@ export function createStreetLife(scene: THREE.Scene) {
   };
 
   const gaits = new WeakMap<CrowdPedestrian, { x:number; z:number; time:number; phase:number; weight:number }>();
-  function body(ped: CrowdPedestrian, time: number, alpha: number, rain: number, reducedMotion: boolean) {
+  function body(ped: CrowdPedestrian, time: number, alpha: number, rain: number, reducedMotion: boolean, calling: boolean) {
     const intake = harvesterIntake(ped, time);
     if (intake && (intake.progress >= 1 || reducedMotion)) return;
     const outfit = CIVILIAN_CAST[ped.role], activity = streetActivity(ped);
@@ -63,7 +63,7 @@ export function createStreetLife(scene: THREE.Scene) {
       ? ped.streetPose ?? (ped.glance ? (ped.glance.wave ? 'beckon' : 'listen') : ped.activity?.pose) : undefined;
     const brace = panic && !!ped.alarm && (ped.alarm.sheltered || ped.alarm.age < ped.alarm.startle);
     const kneel = social === 'kneel', work = social === 'work';
-    const handsBusy = (pose && pose !== 'watch') || brace || kneel || work || social === 'beckon';
+    const handsBusy = calling || (pose && pose !== 'watch') || brace || kneel || work || social === 'beckon';
     const freeHand = outfit.carry !== 'parcel' && outfit.carry !== 'paper' && outfit.carry !== 'guitar';
     const open = !panic && !fallen && !ped.engaged && !sit && !handsBusy && social !== 'read' && freeHand && ped.features < 3
       && (!ped.post || activity === 'queue' || activity === 'pay' || activity === 'listen');
@@ -107,7 +107,8 @@ export function createStreetLife(scene: THREE.Scene) {
     let handX = 0, handY = 0, handZ = 0;
     for (const side of [-1, 1]) {
       let shoulder = -stride * side * .68, elbow = shoulder + .13;
-      if (brace) { shoulder = .83; elbow = 2.68; }
+      if (calling && side > 0) { shoulder = 1.72; elbow = 3.65; }
+      else if (brace) { shoulder = .83; elbow = 2.68; }
       else if (panic) { shoulder = -.15 - stride * side * .74; elbow = shoulder + 1.05; }
       else if (pose === 'surrender') { shoulder = 2.5; elbow = 2.96; }
       else if (pose === 'draw' && side > 0) { shoulder = 1.49; elbow = 1.61; }
@@ -136,7 +137,8 @@ export function createStreetLife(scene: THREE.Scene) {
         outfit.garment === 'jersey' || outfit.garment === 'dress' || ped.role === 'cook' ? ped.skin : ped.cloth, elbow);
       part(dx, handY, handZ, .174, .16, .19, ped.skin, elbow);
       if (side < 0 && canopy > 0) umbrella(part, ped, dx, handY, handZ, canopy);
-      if (side > 0 && pose === 'draw') part(dx, handY + .06, handZ - .16, .13, .16, .43, 0x3d4348);
+      if (calling && side > 0) part(dx,handY+.06,handZ,.105,.30,.12,0x332e31);
+      else if (side > 0 && pose === 'draw') part(dx, handY + .06, handZ - .16, .13, .16, .43, 0x3d4348);
       else if (side > 0 && keepsake === 'carjacking') part(dx,handY-.11,handZ,.10,.22,.09,0xe7bd6a);
     }
     const worn = outfit.carry === 'satchel' || outfit.carry === 'camera' || outfit.carry === 'guitar';
@@ -166,7 +168,8 @@ export function createStreetLife(scene: THREE.Scene) {
         (a.x - focus.x) ** 2 + (a.z - focus.z) ** 2 - (b.x - focus.x) ** 2 - (b.z - focus.z) ** 2);
       const count = Math.min(CROWD_VISIBLE_LIMIT, visible.length), blend = THREE.MathUtils.clamp(alpha, 0, 1);
       const poseTime = state.time + (blend-1)*FIXED_STEP;
-      for (let i = 0; i < count; i++) body(visible[i], poseTime, blend, rain, reducedMotion);
+      const caller = state.disturbance.call?.stage === 'calling' ? state.disturbance.call.witness : undefined;
+      for (let i = 0; i < count; i++) body(visible[i], poseTime, blend, rain, reducedMotion, visible[i].id === caller);
       mesh.count = written;
       if (written && mesh.instanceColor) {
         mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, written * 16);

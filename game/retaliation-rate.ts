@@ -58,7 +58,7 @@ export function yardFloorFor(q?:RateProgress){
   if(q?.lane==='short')return clearedFloor;
   if(q?.gate)return blockedFloor;
 }
-export const rateOnFootKian = (s:GameState) => s.retaliation?.stage==='gate' || s.retaliation?.stage==='books'
+export const rateOnFootKian = (s:Pick<GameState,'retaliation'|'crownAccess'|'highWater'>) => s.crownAccess?.kian==='work' || s.highWater?.beat==='model' || s.retaliation?.stage==='gate' || s.retaliation?.stage==='books'
   || s.retaliation?.stage==='done' && s.retaliation.handedBack===false;
 export const freightValue = (q:RateProgress) => Math.round(600 * (.5 + .005 * q.cargo));
 export function gateStops(s:GameState):DockStop[] {

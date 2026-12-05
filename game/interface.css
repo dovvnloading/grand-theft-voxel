@@ -94,6 +94,22 @@
 .flight-instruments[data-tone="caution"] > p { color: #f0cc8c; }
 .flight-instruments[data-tone="danger"] > p { color: #ffac97; }
 .vehicle-cluster.in-helicopter .loadout-hud, .vehicle-cluster.in-helicopter .engine-tach, .vehicle-cluster.in-helicopter #engine-rpm { display: none; }
+.marine-instruments, .swim-instruments { margin: 9px 0 5px; padding-top: 9px; border-top: 1px solid #668c9290; }
+.marine-instruments > header, .swim-instruments > header { display: flex; justify-content: space-between; gap: 8px; color: #94b9be; font: 9px var(--typewriter); letter-spacing: .07em; }
+.marine-instruments > header > b, .swim-instruments > header > b { color: #c4e7e6; font-weight: 500; font-variant-numeric: tabular-nums; }
+.marine-berth { display: flex; flex-direction: column; gap: 4px; margin-top: 9px; }
+.marine-berth > span { font-size: 7px; font-weight: 700; letter-spacing: .12em; color: var(--muted); }
+.marine-berth > strong { color: #c7e4df; font: 11px/1.4 var(--typewriter); letter-spacing: .025em; }
+.marine-berth > small { color: #9ebdc1; font: 9px var(--typewriter); font-variant-numeric: tabular-nums; }
+.marine-instruments > p, .swim-instruments > p { margin: 7px 0 0; color: #b4d7d5; font: 9px/1.5 var(--typewriter); }
+.marine-instruments[data-tone="caution"] > p, .swim-instruments[data-tone="caution"] > p { color: #f0cc8c; }
+.marine-instruments[data-tone="danger"] > p, .swim-instruments[data-tone="danger"] > p { color: #ffac97; }
+.vehicle-cluster.in-watercraft { border-top-color: #97ccd0; }
+.vehicle-cluster.in-watercraft .loadout-hud, .vehicle-cluster.swimming .loadout-hud, .vehicle-cluster.swimming .foot-controls { display: none; }
+.swim-stamina { height: 4px; margin-top: 8px; overflow: hidden; background: #53707670; }
+.swim-stamina > i { display: block; height: 100%; background: #a4ddd7; transition: width .12s linear; }
+.swim-instruments[data-tone="caution"] .swim-stamina > i { background: #f0cc8c; }
+.swim-instruments[data-tone="danger"] .swim-stamina > i { background: #ffac97; }
 .flying .driving-hint { max-width: min(660px, 65vw); flex-wrap: wrap; justify-content: center; row-gap: 7px; }
 .touch-flight-actions { position: absolute; right: 0; bottom: 65px; }
 .touch-controls .touch-flight-actions button { width: 66px; color: #d7edcc; font-size: 9px; font-weight: 700; border-color: #718a75; }
@@ -239,6 +255,16 @@
   .field-console .flight-instruments strong { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px; font-size: 15px; }
   .field-console .flight-instruments > div > span { font-size: 7px; letter-spacing: .04em; }
   .field-console .flight-instruments > header, .field-console .flight-instruments > p { font-size: 8px; letter-spacing: 0; }
+  .field-console .vehicle-cluster.in-watercraft, .field-console .vehicle-cluster.swimming {
+    grid-template-areas: "marine name speed" "marine condition speed" "marine track speed";
+    grid-template-columns: minmax(120px, 1.2fr) minmax(70px, 1fr) auto;
+  }
+  .field-console .vehicle-cluster.swimming { grid-template-columns: minmax(140px, 1.4fr) minmax(70px, 1fr); grid-template-areas: "marine name" "marine condition" "marine track"; }
+  .field-console .marine-instruments, .field-console .swim-instruments { grid-area: marine; margin: 0; padding: 0 8px 0 0; border: 0; border-right: 1px solid var(--rule); }
+  .field-console .marine-instruments > header, .field-console .swim-instruments > header { font-size: 8px; letter-spacing: 0; }
+  .field-console .marine-berth { margin-top: 5px; gap: 2px; }
+  .field-console .marine-berth > strong { font-size: 9px; }
+  .field-console .marine-berth > span, .field-console .marine-berth > small, .field-console .marine-instruments > p, .field-console .swim-instruments > p { font-size: 7px; }
   .field-console .foot-controls { grid-area: weapon; margin: 0; }
   .field-console .weapon-panel { padding: 0; margin: 0; border: 0; }
   .field-console .weapon-heading { flex-wrap: nowrap; margin: 0; }
@@ -268,6 +294,14 @@
 .station-print[data-station="iron-radio"] { --station-art: url('/interface/display/stations/iron.webp'); }
 .station-print[data-station="wvb-civic"] { --station-art: url('/interface/display/stations/civic.webp'); }
 .station-print[data-station="dead-air"] { --station-art: url('/interface/display/stations/dead.webp'); }
+.station-print:is([data-station="shift-change"],[data-station="cut-creek"],[data-station="soundings"],[data-station="charter-stereo"]) {
+  --station-art: url('/interface/display/stations/county-press.webp');
+  background-size: 200% 200%;
+}
+.station-print[data-station="shift-change"] { background-position: left top; }
+.station-print[data-station="cut-creek"] { background-position: right top; }
+.station-print[data-station="soundings"] { background-position: left bottom; }
+.station-print[data-station="charter-stereo"] { background-position: right bottom; }
 .radio-strip.muted .station-print { filter: grayscale(1); opacity: .65; }
 .radio-preset { grid-template-columns: 46px 68px minmax(0,1fr) auto; gap: 10px; }
 @media (max-width: 600px) {

@@ -2,6 +2,7 @@ import type { VehicleKind, VehicleSpec } from './core/types';
 import type { VehicleDefinition, VehicleSpawnContext } from './vehicle-types';
 import { VEHICLE_ROSTER } from './vehicle-roster';
 import { HELICOPTER_ROSTER } from './helicopter-roster';
+import { WATERCRAFT_ROSTER } from './watercraft-roster';
 
 export type { VehicleAvailability, VehicleBody, VehicleCategory, VehicleDefinition, VehicleSpawnContext, VehicleTrafficZone, VehicleVisual, EmergencyService } from './vehicle-types';
 
@@ -21,7 +22,9 @@ function freezeModels(roster: readonly VehicleDefinition[]): readonly VehicleDef
 export const VEHICLE_CATALOG = freezeModels(VEHICLE_ROSTER);
 /** Aircraft use their own flight simulation and never enter a road-driving pool. */
 export const AIRCRAFT_CATALOG = freezeModels(HELICOPTER_ROSTER);
-const allModels = [...VEHICLE_CATALOG, ...AIRCRAFT_CATALOG];
+/** Hulls use harbor navigation and never consume road traffic or road dispatch slots. */
+export const WATERCRAFT_CATALOG = freezeModels(WATERCRAFT_ROSTER);
+const allModels = [...VEHICLE_CATALOG, ...AIRCRAFT_CATALOG, ...WATERCRAFT_CATALOG];
 const models = new Map(allModels.map(model => [model.id, model]));
 if (models.size !== allModels.length) throw new Error('Duplicate vehicle model identity.');
 const LEGACY_MODELS: Readonly<Record<VehicleKind, string>> = {

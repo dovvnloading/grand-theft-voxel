@@ -27,7 +27,10 @@ export const PLACES = {
   cashDesk: place(-51, 38, 'Rook & Venn return bay', 'gate'),
   diner: place(37, 42, 'Kofi Mercer'),
   counter: place(110, 92, 'Mercer’s night counter', 'griddle'),
+  counterSign: place(113.5, 92, 'Night counter sign', 'countersign'),
   saint: place(31, -9, 'Sel · Saint Electric'),
+  singerSlip: place(28, -7, 'Nia · Palace stage door', 'bellcard'),
+  workerSlip: place(36, -8, 'Kit · Freight Exchange', 'invoice'),
   nia: place(277, -573, 'Nia · stage door'),
   stageDoor: place(34, -7, 'Saint Electric · stage entrance', 'lamp'),
   kit: place(359, -331, 'Kit · Freight Exchange'),
@@ -62,8 +65,10 @@ export const STAGES = {
   m06_repo: ['Collect the Velvet lease','Approach the garage lamp outside the Grand Palace. The Meridian GT has company.',.35],
   m06_keys: ['Get past the bodyguard','The guard has the keys to the Meridian. A clean hit can make him yield. Take the car when he backs off.',.52],
   m06_drive: ['Deliver the Meridian GT','Drive the marked car to the Rook & Venn return bay. Stop and hand over the keys.',.70],
+  m06_sign: ['Hang Mercer’s counter sign','Kian has the board at East Quay. Hang it beside the griddle so the dinner crew can find Kofi.',.84],
   m06_meal: ['Take your seat','Return to Mercer. Find Kofi at the table and settle with Inez.',.91],
   m07_offer: ['Meet the man on the door','Sel Danton has two fares and one protected pickup. Meet him outside Saint Electric.',0],
+  m07_priority: ['Give one rider the door escort','Mara decides at Sel’s desk. The stage-door slip protects Nia and pays an extra $70. The freight slip gives Kit the escort. Mara drives Nia. Kian drives Kit.',.13],
   m07_pick: ['Choose the protected passenger','Pick up Nia at the Palace or Kit at the Freight Exchange. Sel pays an extra $70 for putting Nia first. Only the first passenger gets an escort. Stop in a car with a spare seat.',.22],
   m07_ride: ['Take your passenger home','Bring the same car to the marked door and stop. Keep the passenger seat and the car in one piece.',.47],
   m07_coat: ['Find Nia at coat check','Both passengers made it. Nia remembers the name on the satchel. Meet her beside the wet coat.',.92],
@@ -91,17 +96,29 @@ export type Passenger = 'nia' | 'kit';
 export interface StoryProgress {
   stage: StoryStage;
   mercer: 'protected' | 'moved' | null;
+  palletTravel?: number;
   first: Passenger | null;
   fares: number;
   privacy: 'kept' | 'sold' | null;
   ride: string | null;
 }
-export const freshStory = (): StoryProgress => ({stage:'m06_offer', mercer:null, first:null, fares:0, privacy:null, ride:null});
+export const freshStory = (): StoryProgress => ({stage:'m06_offer', mercer:null, palletTravel:0, first:null, fares:0, privacy:null, ride:null});
 export const storyJob = (stage: StoryStage) => stage === 'done' ? null : stage.slice(0,3) as JobId;
 export const storyBusy = (s: Pick<GameState,'story'|'retaliation'>) =>
   s.story.stage !== 'done' ? !s.story.stage.endsWith('_offer') :
     !!s.retaliation && !['meeting','terms','done'].includes(s.retaliation.stage);
+/** Mark the road beside the waiting rider so following the route leaves room for the passenger door. */
+export function relayCurb(key:'nia'|'kit'|'garage'|'stageDoor'):Vec2{
+  const p=PLACES[key];return {x:p.x,z:p.z+5};
+}
 export const passenger = (p: StoryProgress): Passenger => p.fares === 0 ? p.first! : p.first === 'kit' ? 'nia' : 'kit';
+export function relayOwner(q:StoryProgress):'mara'|'kian'|null{
+  if(q.stage==='m06_sign')return 'kian';
+  if(q.stage==='m06_meal')return 'mara';
+  if(q.stage==='m07_priority'||q.stage==='m07_coat')return 'mara';
+  if(q.stage!=='m07_pick'&&q.stage!=='m07_ride')return null;
+  return q.first&&passenger(q)==='kit'?'kian':'mara';
+}
 export const yardRepairRate = (s: Pick<GameState,'story'|'rewardLedger'|'campaign'>) =>
   s.story.mercer === 'protected' && s.rewardLedger.includes('m06_pay') ? 15 : s.campaign.yardProtected ? 25 : 60;
 export const dist = (a:Vec2,b:Vec2) => Math.hypot(a.x-b.x,a.z-b.z);
@@ -111,9 +128,11 @@ export function storyStops(s: StoryProgress): PlaceId[] {
     case 'm06_supplier': case 'm06_hold': return ['dock'];
     case 'm06_freight': return ['truck']; case 'm06_stock': return ['stock'];
     case 'm06_repo': case 'm06_keys': return ['car']; case 'm06_drive': return ['cashDesk'];
+    case 'm06_sign': return ['counterSign'];
     case 'm06_meal': return [s.mercer === 'moved' ? 'counter' : 'diner'];
     case 'm07_offer': case 'm09_offer': return ['saint'];
-    case 'm07_pick': return s.fares === 0 ? ['nia','kit'] : [s.first === 'kit' ? 'nia' : 'kit'];
+    case 'm07_priority': return ['singerSlip','workerSlip'];
+    case 'm07_pick': return s.first ? [passenger(s)] : ['nia','kit'];
     case 'm07_ride': return [passenger(s) === 'kit' ? 'garage' : 'stageDoor'];
     case 'm07_coat': case 'm10_offer': return ['rack'];
     case 'm08_offer': return ['motel']; case 'm08_slip': return ['slip']; case 'm08_record': return ['receiving'];

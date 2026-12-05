@@ -24,5 +24,5 @@ test('the pause overview keeps its current objective, local map and gameplay com
   const overview = pausePanel.slice(pausePanel.indexOf('id="pause-overview"'), pausePanel.indexOf('id="campaign-screen"'));
   for (const id of ['pause-objective', 'pause-detail', 'pause-map', 'pause-district']) assert.ok(overview.includes('id="' + id + '"'));
   const actions = [...overview.matchAll(/data-action="([^"]+)"/g)].map(button => button[1]);
-  assert.deepEqual(actions, ['resume', 'map', 'armory', 'store-locations', 'venues', 'restaurants', 'lottery', 'radio-menu', 'guide', 'settings', 'performance', 'recover', 'quit']);
+  assert.deepEqual(actions, ['resume', 'map', 'rail-directory', 'armory', 'store-locations', 'venues', 'restaurants', 'lottery', 'radio-menu', 'guide', 'settings', 'performance', 'recover', 'quit']);
 });

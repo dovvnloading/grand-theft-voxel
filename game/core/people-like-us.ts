@@ -1,4 +1,6 @@
-import { PEOPLE_JOBS, PLACES, REPO_CAR, SUPPLIER_TRUCK, STAGES, dist, passenger, storyBusy, storyJob, storyStops, type JobId, type PlaceId, type StoryStage, type PeopleScene } from '../people-like-us';
+import { PEOPLE_JOBS, PLACES, REPO_CAR, SUPPLIER_TRUCK, STAGES, dist, passenger, relayCurb, relayOwner, storyBusy, storyJob, storyStops, type JobId, type PlaceId, type StoryStage, type PeopleScene } from '../people-like-us';
+import { gripMercerJack, holdsMercerJack, mercerHandle, mercerLaneOpen, mercerLaneProps, releaseMercerJack } from './mercer-lane';
+import { fridayBusy, fridayDue } from '../friday-list';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { TEST_DONE } from '../siren-test';
 import { courtesyDebrief } from './mission05';
@@ -7,6 +9,7 @@ import { fight, setFightingStyle } from './night-combat';
 import { applyPlayerDamage, hasCombatStatus } from './combat';
 import { clearFootSegment } from './foot-navigation';
 import { vehicleExitPositions } from './vehicle-footprint';
+import { repairVehicleDamage, vehicleNeedsRepair } from './vehicle-damage';
 import { streetLineOfSight } from './street-senses';
 import type { GameState, NpcState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
 import type { NightView, NightPropView } from './night-work';
@@ -17,6 +20,8 @@ interface Hooks {
   emit: ActorEmit;
   pursuit(): void;
   handOver(): boolean;
+  relay(): boolean;
+  relayCars(): void;
   placeVehicle(id:typeof REPO_CAR | typeof SUPPLIER_TRUCK): VehicleState | undefined;
 }
 interface Scene {
@@ -66,6 +71,7 @@ const enemies = (s:GameState) => s.peds.filter(a=>a.id.startsWith('story-') && a
 const subject = (s:GameState, name:CastId) => s.peds.find(a=>a.id===id(name));
 export function resetStoryScene(s:GameState) {
   scenes.delete(s);
+  releaseMercerJack(s);
   s.peds = s.peds.filter(a=>!a.id.startsWith('story-'));
   s.combat.statuses = s.combat.statuses.filter(e=>!e.targetId.startsWith('story-'));
 }
@@ -77,7 +83,7 @@ function spawn(s:GameState, name:CastId, p:Vec2, health:number, face:Vec2) {
   setFightingStyle(a,cast.behavior); s.peds.push(a);
 }
 export function storyVisible(s:GameState): boolean {
-  return s.mission.completed && s.campaign.courtesy==='done' && !courtesyDebrief(s) && !s.city.freeRoam &&
+  return !fridayBusy(s) && !fridayDue(s) && s.mission.completed && s.campaign.courtesy==='done' && !courtesyDebrief(s) && !s.city.freeRoam &&
     !s.sideJob.active && !s.city.active && !s.businesses?.active && !s.night.active && !s.safehouse.inside && !s.county.ride && !s.county.work &&
     ['available','growers','buyer'].includes(s.county.stage) && s.campaign.testGate===TEST_DONE;
 }
@@ -94,18 +100,34 @@ function nearestStop(s:GameState):PlaceId|undefined {
 export function storyObjective(s:GameState):Objective | null {
   if (!storyVisible(s) || s.story.stage==='done') return null;
   const stage=s.story.stage, [title,detail,progress]=STAGES[stage], job=PEOPLE_JOBS[storyJob(stage)!];
+  const owner=relayOwner(s.story);
+  if(stage==='m06_sign'&&owner!==s.protagonists.active)return {title:'Hand the sign to Kian',detail:'Park and switch. Kian is waiting at Mercer’s new counter on East Quay.',target:null,label:'M06 · EAST QUAY',progress};
+  if(stage==='m06_meal'&&owner!==s.protagonists.active)return {title:'Return to Mara',detail:'The counter is open. Mara still has to settle with Inez.',target:null,label:'M06 · MERCER',progress};
+  if(mercerLaneOpen(s)&&s.protagonists.active==='kian'){
+    const cleared=s.story.palletTravel===1;
+    return {title:cleared?'Give Mara the clear turn':holdsMercerJack(s)?'Push the pallet into the marked bay':'Take the pallet jack',
+      detail:cleared?'Switch back to Mara for the delivery.':holdsMercerJack(s)?'Walk the handle south along the chalk stripe. You can let go at any time.':'Find the handle beside Kian’s consignment. Mara can also use the west approach.',
+      target:cleared?null:mercerHandle(s),label:'M06 · MARKET RECEIVING',progress};
+  }
+  if(owner&&owner!==s.protagonists.active)return {
+    title:owner==='kian'?'Hand Kit’s fare to Kian':'Return to Mara',
+    detail:s.story.stage==='m07_coat'?'Both riders are home. Mara has the coat claim. Switch back to her for Nia’s lead.':
+      owner==='kian'?'Park and switch to Kian. Kit asked for a ride to Reva’s garage.':'Park and switch to Mara for Nia’s ride to Saint Electric.',
+    target:null,label:'M07 · DRIVER HANDOFF',progress};
   const ride=carBy(s,s.story.ride);
   if (onCarLeg(s) && ride && s.player.vehicleId!==ride.id)
     return {title:'Return to '+ride.name,detail:'Your ticket and its passenger or cargo stay with this vehicle. Take the driver’s seat to continue.',target:ride,label:ride.name,progress};
   let key=nearestStop(s);
   if (stage==='m10_bell') key='bell';
   if (stage==='m10_anchor') key='anchor';
+  const marketHint=mercerLaneOpen(s)?(s.story.palletTravel===1?' Kian cleared the east turn.':' The west approach is open. Park and switch to Kian to clear the east turn.'):'';
   const pressure=doing(s,'m06_hold') ? ' Shutter '+Math.min(100,Math.round((scenes.get(s)?.work??0)*10))+'%.' : '';
   if (scenes.get(s)?.boarding) return {title:'Hold the car for your passenger',detail:'Keep the car stopped while your passenger reaches the door.',target:subjectRider(s)??s.player,label:'PASSENGER BOARDING',progress};
   const second=doing(s,'m07_pick') && s.story.fares===1;
-  return {title:second?'Collect the second passenger':title,
-    detail:second?'The other pickup has no escort. Step out and drive the collectors away, then stop in a passenger car.':detail+pressure,
-    target:key?stopPosition(s,key):null,label:key?PLACES[key].label.toUpperCase():job.title.toUpperCase(),progress};
+  const assigned=doing(s,'m07_pick')&&s.story.first?passenger(s.story):null;
+  return {title:assigned?(assigned==='kit'?'Collect Kit at Freight Exchange':'Collect Nia at the Palace'):second?'Collect the second passenger':title,
+    detail:second?'The other pickup has no escort. Clear the door and pull up with a passenger seat.':assigned?(assigned==='kit'?'Reva left a wagon beside Freight Exchange. Pull up by Kit and let him board.':'Take a passenger car to Nia at the Palace stage door. Her escort is waiting.'):detail+pressure+marketHint,
+    target:key?(s.player.vehicleId&&stage.startsWith('m07_')&&(key==='nia'||key==='kit'||key==='stageDoor'||key==='garage')?relayCurb(key):stopPosition(s,key)):null,label:key?PLACES[key].label.toUpperCase():job.title.toUpperCase(),progress};
 }
 function stopInReach(s:GameState,w:WorldDefinition) {
   const key=nearestStop(s);
@@ -124,7 +146,7 @@ function canBoard(s:GameState,car:VehicleState|undefined) {
 }
 const interactText:Partial<Record<StoryStage,string>>={
   m06_offer:'Look at Vince’s chair',m06_supplier:'Stand with Lou',m06_repo:'Call in the Velvet lease',
-  m06_meal:'Settle with Inez',m07_offer:'Hear Sel’s offer',m07_coat:'Ask Nia about Lark',
+  m06_sign:'Hang the night counter sign',m06_meal:'Settle with Inez',m07_offer:'Hear Sel’s offer',m07_coat:'Ask Nia about Lark',
   m08_offer:'Answer the room-six telephone',m08_slip:'Lift the pink slip',m08_record:'Hear the date on the receipt',
   m09_offer:'Speak to Sel and Nia',m09_claim:'Ask about the blue thread',m09_key:'Take Nia’s brass key',
   m10_offer:'Open the coat lining',m10_booth:'Lay out the schedule slips',m10_denny:'Hear Denny out',
@@ -138,7 +160,7 @@ function neighborhoodService(s:GameState,w:WorldDefinition) {
     const cost=s.story.mercer==='moved'?12:0;
     return {id:'meal',cost,prompt:cost?'Mercer’s hot plate · $12':'Mercer’s hot plate · on the house'} as const;
   }
-  if (car && car.health<98 && Math.abs(car.speed)<2.2 && s.rewardLedger.includes('m07_pay') && near('garage',9)) {
+  if (car && vehicleNeedsRepair(car) && Math.abs(car.speed)<2.2 && s.rewardLedger.includes('m07_pay') && near('garage',9)) {
     const cost=s.story.first==='kit'?10:30;
     return {id:'repair',cost,prompt:'Reva’s garage · $'+cost} as const;
   }
@@ -147,8 +169,17 @@ function neighborhoodService(s:GameState,w:WorldDefinition) {
 }
 export function storyPrompt(s:GameState,w:WorldDefinition):string|null {
   if (!storyVisible(s) || s.recoveryTimer>0) return null;
+  const owner=relayOwner(s.story);
+  if(owner&&owner!==s.protagonists.active)return owner==='kian'?(doing(s,'m06_sign')?'Hand the counter sign to Kian':'Hand the fare to Kian'):'Return to Mara';
+  if(mercerLaneOpen(s)&&s.protagonists.active==='kian'){
+    if(s.story.palletTravel===1)return 'Return to Mara';
+    if(holdsMercerJack(s))return 'Let go of the pallet jack';
+    const handle=mercerHandle(s);
+    return !s.player.vehicleId&&dist(s.player,handle)<2.1&&clearFootSegment(s.player,handle,w,.22)?'Take the pallet jack':null;
+  }
   const key=stopInReach(s,w); if (!key) return neighborhoodService(s,w)?.prompt ?? null;
   const car=carBy(s,s.player.vehicleId);
+  if(doing(s,'m07_priority'))return key==='singerSlip'?'Give Nia the door escort · $70 extra':'Give Kit the door escort';
   if (boarding(s)) {
     if (!car || enemies(s).length) return null;
     if (scenes.get(s)?.boarding) return 'Hold for passenger';
@@ -162,7 +193,7 @@ export function storyPrompt(s:GameState,w:WorldDefinition):string|null {
 function go(s:GameState,stage:StoryStage,h:Hooks,scene?:PeopleScene) {
   resetStoryScene(s); s.story.stage=stage;
   h.checkpoint(); h.emit('mission','story_checkpoint');
-  if (scene) h.emit('dialogue',scene);
+  if (scene) h.emit('dialogue',scene==='m07_started'?'m07_relay_offer':scene==='m07_kit'?'m07_kit_kian':scene);
 }
 function settle(s:GameState,job:JobId,amount:number,next:StoryStage,scene:PeopleScene,h:Hooks) {
   if (!h.reward(job+'_pay',amount)) return;
@@ -180,6 +211,13 @@ function fail(s:GameState,h:Hooks,reason:string) {
 }
 export function useStory(s:GameState,w:WorldDefinition,h:Hooks):boolean {
   const prompt=storyPrompt(s,w); if (!prompt) return false;
+  const owner=relayOwner(s.story);
+  if(owner&&owner!==s.protagonists.active){h.relay();return true;}
+  if(mercerLaneOpen(s)&&s.protagonists.active==='kian'){
+    if(s.story.palletTravel===1)h.relay();
+    else {gripMercerJack(s);h.checkpoint();h.emit('mission','story_checkpoint');}
+    return true;
+  }
   const key=stopInReach(s,w); const q=s.story, car=carBy(s,s.player.vehicleId);
   if (!key) {
     const service=neighborhoodService(s,w);
@@ -187,7 +225,7 @@ export function useStory(s:GameState,w:WorldDefinition,h:Hooks):boolean {
     if(s.player.cash<service.cost) { h.emit('mission','story_note',{text:'You need $'+service.cost+' for this stop.'}); return true; }
     if (service.id==='archive') { archivePlayed.set(s,s.time+15);h.emit('dialogue','m10_match');return true; }
     s.player.cash-=service.cost;
-    if (service.id==='repair' && car) car.health=100; else s.player.health=100;
+    if (service.id==='repair' && car) {car.health=100;repairVehicleDamage(car);} else s.player.health=100;
     h.checkpoint();h.emit('mission','story_checkpoint');h.emit('mission','story_service',{ref:service.id,text:service.id==='repair'?'Reva hands back the garage keys. Vehicle repaired.':'Kofi slides a hot plate across the counter. Health restored.'});
     return true;
   }
@@ -213,13 +251,16 @@ export function useStory(s:GameState,w:WorldDefinition,h:Hooks):boolean {
         h.emit('mission','story_note',{text:'The driver’s door is blocked. Move a little within the return bay and stop.'});
         break;
       }
-      q.ride=null; go(s,'m06_meal',h); break;
+      q.ride=null; go(s,q.stage==='m06_drive'?'m06_sign':'m06_meal',h); break;
+    case 'm06_sign': go(s,'m06_meal',h);h.emit('mission','story_note',{text:'Mercer’s sign is up on East Quay.'});break;
     case 'm06_meal': {
       const open=q.mercer==='protected';
       settle(s,'m06',open?340:720,'m07_offer',open?'m06_protected':'m06_shuttered',h); break;
     }
-    case 'm07_offer': begin(s,'m07','m07_pick',h); break;
+    case 'm07_offer': h.relayCars();begin(s,'m07','m07_priority',h); break;
+    case 'm07_priority': q.first=key==='workerSlip'?'kit':'nia';go(s,'m07_pick',h);break;
     case 'm07_pick': case 'm09_pick': {
+      if(q.stage==='m07_pick'&&!q.first&&key==='kit'){q.first='kit';h.relayCars();go(s,'m07_pick',h);break;}
       let sc=scenes.get(s);
       if (!sc) {sc={stage:q.stage,spawned:false,work:0};scenes.set(s,sc);}
       if (!sc.boarding) {
@@ -301,8 +342,12 @@ function armedWatch(s:GameState,a:NpcState,sc:Scene,dt:number,w:WorldDefinition,
 export function stepStory(s:GameState,dt:number,w:WorldDefinition,h:Hooks) {
   if (!storyBusy(s) || !storyVisible(s) || s.recoveryTimer>0 || s.player.health<=0) return;
   let sc=scenes.get(s);
-  if (!sc || sc.stage!==s.story.stage) {sc={stage:s.story.stage,spawned:false,work:0};scenes.set(s,sc);}
+  const enteredBeat=!sc||sc.stage!==s.story.stage;
+  if (!sc || enteredBeat) {sc={stage:s.story.stage,spawned:false,work:0};scenes.set(s,sc);}
   const q=s.story;
+  const owner=relayOwner(q);
+  if(owner&&owner!==s.protagonists.active)return;
+  if(q.stage==='m07_pick'&&(enteredBeat||s.tick%60===0))h.relayCars();
   stepArrivals(s,w,dt);
   const jobCar=carBy(s,q.ride);
   if (q.ride && (!jobCar || jobCar.health<=0 && !(jobCar.damage?.burning && !jobCar.damage.exploded))) {fail(s,h,'The job car is disabled. Returning to the last safe handoff.');return;}
@@ -318,6 +363,7 @@ export function stepStory(s:GameState,dt:number,w:WorldDefinition,h:Hooks) {
     }
     return;
   }
+  if(mercerLaneOpen(s)&&s.protagonists.active==='kian')return;
   if (q.stage==='m06_freight') { if (s.player.vehicleId===q.ride) go(s,'m06_stock',h); return; }
   if (q.stage==='m08_escape') {if (s.wanted.phase==='clear') go(s,'m08_record',h);return;}
   populate(s,sc);
@@ -359,6 +405,17 @@ export function stepStory(s:GameState,dt:number,w:WorldDefinition,h:Hooks) {
   } else if (q.stage==='m06_keys' && s.player.vehicleId===q.ride) go(s,'m06_drive',h);
   else if (q.stage==='m09_fight' && !enemies(s).length) go(s,'m09_key',h);
 }
+export function mercerAftermath(s:GameState):NightPropView[] {
+  if(s.story.mercer!=='moved')return [];
+  const paid=s.rewardLedger.includes('m06_pay'),stage=s.story.stage;
+  if(!paid&&stage!=='m06_meal'&&stage!=='m06_sign')return [];
+  const props:NightPropView[]=[
+    {id:'closed-mercer',...PLACES.apron,x:PLACES.apron.x+5,z:PLACES.apron.z-3,kind:'shutter',label:'Closed',status:'idle'},
+    {id:'counter',...PLACES.counter,status:'idle'},
+  ];
+  if(paid||stage==='m06_meal')props.push({id:'hung-counter-sign',...PLACES.counterSign,label:'Mercer’s night counter',status:'idle'});
+  return props;
+}
 export function storyView(s:GameState):NightView|null {
   const visible=storyVisible(s);
   const moved=s.story.mercer==='moved' && s.rewardLedger.includes('m06_pay');
@@ -369,10 +426,9 @@ export function storyView(s:GameState):NightView|null {
   const extra=(key:PlaceId,kind=PLACES[key].kind,label=PLACES[key].label,dx=0,dz=0)=>{
     const at=PLACES[key];props.push({id:key+'-'+kind+'-'+label,kind,label,x:at.x+dx,z:at.z+dz,status:'idle'});
   };
+  if(visible)props.push(...mercerLaneProps(s));
+  props.push(...mercerAftermath(s).filter(item=>!props.some(target=>target.id===item.id)));
   if (visible && (p.stage==='m06_freight' || p.stage==='m06_stock')) props.push({id:'open-shutter',...PLACES.dock,status:'idle',progress:1});
-  if (p.mercer==='moved' && (s.rewardLedger.includes('m06_pay') || p.stage==='m06_meal')) {
-    extra('apron','shutter','Closed',5,-3); if (!stops.includes('counter')) extra('counter');
-  }
   if (['m06_offer','m06_choice','m06_meal'].includes(p.stage) && p.mercer!=='moved' && !stops.includes('apron')) extra('apron');
   if (visible && p.stage==='m07_pick' && p.fares===0) for (const key of stops) extra(key,'contact','Door escort',3.5,-.5);
   if (visible && job && job>='m07' && !stops.includes('saint') && !stops.includes('selDoor') && !(p.stage==='m10_offer' && p.privacy==='sold')) extra('saint','contact','Sel');

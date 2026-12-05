@@ -1,6 +1,8 @@
+import { chapterNumber } from '../regions/chapter';
 import { COUNTY_PARKING, COUNTY_WORK as W } from '../county-businesses';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { fleetVehicle, releaseServicedCar } from './county-vehicles';
+import { repairVehicleDamage, vehicleNeedsRepair } from './vehicle-damage';
 import type { GameState, Objective, Vec2, VehicleState } from './types';
 
 export const WORK_KINDS=['lift','fruit','milk','breakdown'] as const;
@@ -19,7 +21,8 @@ const recoverySpots=[
   ['bw-saw-logs','Pinebreak, beside the sawn timber.'],
   ['bw-garden-van','East Allotments, behind the cold frames.'],
 ] as const;
-export const recoveryIds:readonly string[]=recoverySpots.map(([id])=>id);
+const winterCall=['bw-winter-service','Winter Pasture, at the scale behind the livestock pen.'] as const;
+export const recoveryIds:readonly string[]=[...recoverySpots,winterCall].map(([id])=>id);
 const dist=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.z-b.z);
 const workCar=(s:GameState)=>s.vehicles.find(v=>v.id===s.county.work?.vehicleId);
 const enoughRoom=(v:VehicleState,kind:WorkKind)=>kind==='lift'?resolveVehicleModel(v).seats>=2:
@@ -46,7 +49,7 @@ export function countyWorkAction(s:GameState,car:VehicleState|undefined):WorkAct
     for(const kind of WORK_KINDS)if((kind==='lift'?c.connection==='waiting':kind==='breakdown'?c.recoveries<10_000:c.freightRuns<10_000) && dist(s.player,boards[kind])<2.5)
       return {step:'sign',kind,text:signText[kind]};
   }
-  if(stopped && car.health>0 && car.health<98 && dist(car,W.repair)<4.7 && s.player.cash>=25)
+  if(stopped && car.health>0 && vehicleNeedsRepair(car) && dist(car,W.repair)<4.7 && s.player.cash>=25)
     return {step:'repair',text:'Service this vehicle at Latchford Motor · $25'};
   return null;
 }
@@ -56,8 +59,9 @@ interface WorkHooks {
   notify(text:string):void;
 }
 function dispatchRecovery(s:GameState,h:WorkHooks){
-  for(let i=0;i<recoverySpots.length;i++){
-    const [id,place]=recoverySpots[(s.county.recoveries+i)%recoverySpots.length];
+  const openCalls=chapterNumber(s.regional)>=21?[winterCall,...recoverySpots]:recoverySpots;
+  for(let i=0;i<openCalls.length;i++){
+    const [id,place]=openCalls[(s.county.recoveries+i)%openCalls.length];
     if(id===s.safehouse.garage?.id || id===s.county.parked?.id || id===s.checkpoint.vehicle.id)continue;
     const space=COUNTY_PARKING.find(p=>p.id===id)!,old=fleetVehicle(s,id);
     if(old && (old.driver || old.health<=0 || dist(old,space)>8))continue;
@@ -71,7 +75,7 @@ function dispatchRecovery(s:GameState,h:WorkHooks){
 export function applyCountyWork(s:GameState,action:WorkAction,car:VehicleState|undefined,h:WorkHooks) {
   const c=s.county,work=c.work;
   if(action.step==='repair' && car){
-    s.player.cash-=25;car.health=100;h.notify('Latchford Motor Service · $25 paid. Vehicle ready.');
+    s.player.cash-=25;car.health=100;repairVehicleDamage(car);h.notify('Latchford Motor Service · $25 paid. Vehicle ready.');
   }else if(action.step==='sign'){
     const kind=action.kind!;
     let vehicleId=null;
@@ -86,12 +90,12 @@ export function applyCountyWork(s:GameState,action:WorkAction,car:VehicleState|u
   }else if(work){
     if(action.step==='abandon'){
       if(work.kind==='breakdown'){
-        const v=workCar(s);if(v && v.health>0)v.health=Math.max(v.health,65);
+        const v=workCar(s);if(v && v.health>0){const before=v.health;v.health=Math.max(v.health,65);repairVehicleDamage(v,v.health-before);}
       }
       c.work=null;h.notify('Slip returned to the office. The desk can issue another run.');
     }else if(action.step==='load'){
       if(work.kind==='breakdown'){
-        const v=workCar(s)!;v.health=57;h.notify('Engine running on the spare lead. Take this vehicle to the striped bay at Latchford Motor.');
+        const v=workCar(s)!,before=v.health;v.health=57;repairVehicleDamage(v,Math.max(0,v.health-before));h.notify('Engine running on the spare lead. Take this vehicle to the striped bay at Latchford Motor.');
       }else{
         work.vehicleId=car!.id;work.condition=car!.health;
         h.notify(work.kind==='lift'?'Rosa is aboard. Stop beside the lunch tin at the Latchford coach bay.':
@@ -104,7 +108,7 @@ export function applyCountyWork(s:GameState,action:WorkAction,car:VehicleState|u
       const id=kind==='lift'?'county_last_connection':kind==='breakdown'?'county_recovery_'+c.recoveries:'county_freight_'+c.freightRuns;
       if(!h.reward(id,pay))return;
       if(kind==='lift')c.connection='caught';
-      else if(kind==='breakdown'){c.recoveries++;car!.health=100;releaseServicedCar(s,car!.id);}
+      else if(kind==='breakdown'){c.recoveries++;car!.health=100;repairVehicleDamage(car!);releaseServicedCar(s,car!.id);}
       else c.freightRuns++;
       s.stats.completedJobs++;c.work=null;
       h.notify((kind==='lift'?'Rosa makes the coach. The driver hands her the lunch tin.':kind==='breakdown'?'Roadside call signed off at the workshop.':'Receiver signed. The condition allowance is on the slip.')+' Paid $'+pay+'.');

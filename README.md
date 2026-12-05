@@ -13,7 +13,7 @@
 
 **Single-player · Voxel crime thriller · Keyboard or controller · WebGL 2**
 
-[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [Open doors](#twenty-open-doors) · [Businesses](#own-a-piece-of-the-working-city) · [Weapon stores](#brass--iron-nine-counters-across-the-map) · [Clothing](#three-addresses-thirty-six-ways-to-wear-the-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
+[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [City rail](#baylink-six-districts-one-city) · [Open doors](#twenty-open-doors) · [Businesses](#own-a-piece-of-the-working-city) · [Weapon stores](#brass--iron-nine-counters-across-the-map) · [Clothing](#three-addresses-thirty-six-ways-to-wear-the-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
 
 </div>
 
@@ -49,6 +49,8 @@ Thread an Aster hatchback through traffic, carry a load in a Union Panel, or fee
 
 **The car carries the consequences.** Front, rear and side impacts crumple the panels they hit, scrape the paint, shatter glass and break individual lamps. Severe engine damage costs acceleration. The chassis pitches under acceleration and braking, rolls through a turn, and settles on its suspension while the tires stay planted. Automatic gears, engine revs, lateral tire scrub and persistent skid marks give the driving more feedback.
 
+**Every tire has a condition of its own.** Punctures lose pressure, flats pull the car off line, and blowouts tear away rubber until exposed rims scrape sparks from the road. Grip, braking, wheel alignment and the car's stance change with the damage; ease off and countersteer to recover. Independent headlight and tail-light failures, broken lens fragments, road grime and persistent component wear carry across the fleet and saved vehicles. [Tire failures, component aiming and repairs](docs/50-vehicle-damage-and-wear.md).
+
 **Headlights light the street.** Dipped halogen beams project from the actual lamps onto road surfaces and nearby objects, with occlusion in high graphics mode. Parked cars shut their lights off; a crushed lamp loses its beam. No solid headlight wedges float over the asphalt.
 
 **Smoke is a warning; fire is a reason to get out.** Critical impacts or incendiary hits can start an engine fire. There is an eight-second escape window before the blast, with a visible dashboard warning. Exit with **E** or controller **Y**, move clear, or use the **extinguisher** from the arsenal. An explosion throws debris, scorches the road, damages nearby vehicles and people, and can ignite another car with its own escape window. Buildings block blast damage. Wrecks burn down into blackened shells. Repair kits and garages restore damage; saved games retain the dents and any fire already in progress. [Vehicle systems and validation](docs/38-vehicle-overhaul.md)
@@ -67,6 +69,18 @@ Thread an Aster hatchback through traffic, carry a load in a Union Panel, or fee
 
 </div>
 
+### Baylink: six districts, one city
+
+**Vesper Bay has a working elevated railway.** Two three-car Baylink sets run the **Vesper Circle**, a 2.8 km route through **Breakwater, Low Ward, Municipal, Crown Hill, Blackglass and Switchyard**. Watch them cross the streets, slow for the curves and pull into the platforms, or leave the car behind and ride across the city. Traffic continues below the open steel viaduct.
+
+Open **Pause → Baylink · City rail** for the station directory and live arrival estimates. Choose **Route to station**, park nearby and walk to the illuminated lift entrance. When a train is boarding, press **E / controller Y / touch USE** to take a seat. Travel is free between assignments, with pursuit clear. The original city missions and regional travel gates still apply.
+
+**Ride as your current character, in your current outfit.** The middle coach opens its roof to reveal the saloon. Your service card shows the next district, speed, open-door countdown and stop request. Use **E / Y / USE** underway to request the next station; use it again to cancel. At an open platform, the same control returns you to the street. Checkpoints retain a safe station entrance, and your parked car stays where you left it.
+
+Baylink's cream-and-teal trains have articulated bogies, rolling wheels, sliding platform doors, connected gangways, occupied interiors, cab controls, roof equipment and working lamps. Motor load, wheel joints, curve squeal, brake air and departure chimes follow the actual service. Each district's station has its own colors, signs, sheltered platform, tactile edge, benches, stairs and glazed lift. The harbor alignment bends around the original mission blocks, while the old freight sidings remain in place.
+
+[Station directory, construction and service notes](docs/51-baylink-circle.md)
+
 ### After hours: find the racing crew
 
 **The city now has a running day and night clock.** After 21:00, rare crews gather under work lamps in Breakwater, Switchyard and Blackglass. Find the actual cars and the painted line; the atlas only marks a meet after you discover it nearby. They will not wait all night.
@@ -84,6 +98,23 @@ Returns include the original stake; a clean-driving bonus can add to the payout.
 **Race hard, and own what you do.** A scrape is different from a deliberate ram. Repeated hostile contact brings penalties and retaliation from the rival you hit. Weapons break up the event, forfeit the pot and draw police attention. Crew reputation and individual grudges persist. Leaving the shift does not refund a paid entry. You can retire from the pause menu; discovered routes and results stay in the journal.
 
 [Street racing rules, systems and release notes](docs/street-racing.md) · [Dialogue and recording credits](docs/street-racing-audio.md)
+
+### Deadweight: clock in, then count the cost
+
+**Eight playable industrial story assignments and two repeatable legal jobs** give Mara a working route through Brine Ship Repair, Vesper Freight Exchange, Quinn Scrapworks and Union Garage. Start with inspection rounds and paid lifting work. A short manifest leads to an off-book heroin shipment, a murdered freight checker, a witness extraction and a final choice about a ledger that carries Mara's own signature. Ordinary crane and maintenance shifts stay available after qualification.
+
+Open **Pause → Industrial work · Deadweight**, choose **Route to the next shift**, then sign on **on foot at Brine's ochre work board** in eastern Breakwater. Industrial work is available to Mara between ordinary assignments, with pursuit clear. The opening job teaches the machinery; each later job adds actual inspection, carrying, combat, escort or decision objectives. The work record retains completed jobs, pay, best cargo condition and the final outcome. Continuing a saved assignment restarts its current stage from the recorded checkpoint.
+
+**Gantry 04 is playable.** Its bridge and trolley move over an open apron, the hook raises and lowers, and suspended freight swings as the operator accelerates and brakes. Center the hook, attach the load, lift clear, control the swing and land inside the marked receiving area. Hard drops damage the cargo and reduce repeatable shift pay. The work ticket shows the hook, cargo, destination, height, swing and condition.
+
+| Default gantry control | Action |
+| --- | --- |
+| **WASD / left stick** | Move the trolley and travelling bridge. |
+| **Hold Q + W/S / controller X + forward/back / touch SIGNAL + direction** | Raise or lower the hook. |
+| **E / controller Y / touch USE** | Take the console, then attach or release a load. |
+| **Space / controller B / touch DODGE** | Leave the controls; the brake holds the unfinished lift. |
+
+The working yards now have bolted crane supports, a maintenance rack, manifest desk, bottle cage, welding bench, dispatch booth, time clock, hydraulic scrap press, worn loading paint and drainage. The murder scene uses covered remains and blood governed by **Full / Reduced / Off**. Mission dialogue ships as subtitles with stable recording IDs and performance directions for later voiceover. [Mission guide and complete recording script](docs/50-industrial-deadweight.md).
 
 ### Twenty open doors
 
@@ -260,6 +291,47 @@ On *Public Nuisance*, a city complaint line starts charging by the call. An unde
 
 ## Controls and comfort
 
+### Living Waterfront: take the helm
+
+The water south of Breakwater is now a playable harbor, with seven distinct vessels,
+working skippers, leisure traffic and marine police. Walk to a marked landing on the
+southern quay and press **E** to board a nearby slow boat. The **Street atlas** shows
+the landings, vessels, channel buoys and a water route to your destination's nearest berth.
+
+| Vessel | Home landing | Character |
+| :--- | :--- | :--- |
+| **Needle 90 · Jet Ski** | Breakwater Slip | Quick acceleration, tight turns and a straddled riding position |
+| **Mako 24 · Speedboat** | Blue Hour Marina | Fast planing hull with a broad wake |
+| **Pelican 18 · Fishing Skiff** | Netters' Steps | Compact outboard fishing boat with a working skipper |
+| **Skipper 28 · Cabin Cruiser** | South Ferry Landing | Heavier leisure cruiser with cabin and passengers |
+| **Breakwater 32 · Workboat** | Brine Service Dock | Slow diesel harbor boat with substantial momentum |
+| **Beacon 26 · Rescue RIB** | Lifeboat Station | Responsive inflatable rescue launch |
+| **Vesper Marine · Interceptor** | Harbor Patrol | Fast police launch, also used by roaming marine units |
+
+**W/S** controls throttle and reverse, **A/D** turns the helm, and **Space** slows
+the hull. On a standard controller, use **RT/LT**, the **left stick** and **A**.
+The helm display shows speed in knots, heading and the nearest landing. Boats have
+their own water resistance, turning authority, reverse thrust and wave motion;
+their wakes, engine notes, occupants and navigation lights follow their actual movement.
+
+Slow below **6 knots** and press **E** (**Y** on a controller) to step ashore near a
+landing or enter the water offshore. Swim with **WASD**, hold **Shift** for faster
+strokes, and tread water to recover stamina. On a controller use the **left stick**
+and **A**. Press **E/Y** alongside a slow vessel to board, or by a landing to climb
+its ladder. Required companion extractions stay on the road; other following
+companions can wait safely ashore.
+
+Occupied civilian craft can be hijacked. The displaced skipper remains in the water
+and heads for a landing; the theft brings a marine response. Police launches patrol,
+pursue, hail and board stopped suspects, with armed escalation tied to serious wanted
+heat. Returning to the quay does not instantly end their search. Your acquired boats
+retain their identity, paint, condition and position through checkpoints, including
+an offshore save from the helm. Swimming uses the last safe checkpoint. The fleet
+retains up to **32 vessels**, including the seven authored landing boats. Further
+boats are clearly marked **Temporary use**: your active boat is still saved, while
+an abandoned temporary boat can be reclaimed once you leave the area. Existing
+retained boats are preserved, and marine police keep reserved response capacity.
+
 ### Helicopters and police air support
 
 Vesper Bay now has flyable Kestrel helicopters and armed police air support. Find the two permanent pickup locations under **Street atlas → Helicopters / Two landing sites**; both are marked **H** and accessible on foot:
@@ -385,6 +457,9 @@ Walk over a loose case or ammunition tin on foot. Use **E** at an authorized hea
 | Accelerate / brake / reverse | W / S | RT / LT |
 | Steer | A / D | Left stick |
 | Handbrake | Space | A |
+| Boat throttle / reverse and helm | W / S and A / D | RT / LT and left stick |
+| Water brake | Space | A |
+| Swim / fast stroke | WASD / Shift | Left stick / A |
 | Helicopter climb / descend | Space / C | A / B |
 | Helicopter hover brake | Shift | Click left stick |
 | Walk / sprint | WASD / Shift | Left stick / A |

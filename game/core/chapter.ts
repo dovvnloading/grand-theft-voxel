@@ -1,3 +1,4 @@
+import { freshFriday } from '../friday-list';
 import { PLACES } from '../people-like-us';
 import { DOCK, newRate } from '../retaliation-rate';
 import { APRON, TEST_DONE, TEST_CAR } from '../siren-test';
@@ -63,6 +64,7 @@ export function createMercerChapter(world:WorldDefinition):GameState {
   cp.campaignVehicles!.push({id:TEST_CAR,modelId:tuned.id,kind:tuned.kind,x:APRON.x,z:APRON.z,heading:Math.PI/2,color:tuned.spec.color,health:100});
   cp.playerPose={x:PLACES.apron.x+1.3,z:PLACES.apron.z+1.4,vehicleId:null,heading:0};
   resetCheckpoint(s,world);
+  s.friday=freshFriday(true);
   s.safehouse.stage = 'home';
   s.combat.ammo.sidearm.magazine=WEAPONS.sidearm.magazineSize;
   s.combat.ammo.sidearm.reserve=WEAPONS.sidearm.startingReserve;

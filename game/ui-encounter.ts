@@ -14,8 +14,8 @@ type Projection = (x: number, z: number, y?: number) => { x: number; y: number; 
 
 /** Presentation reads the same actors that move, fight and ride in the simulation. */
 export function updateEncounter(refs: Record<string, HTMLElement>, state: GameState, bindings: Bindings, gamepad: boolean, project: Projection, mousePointer?: PointerPosition | null): void {
-  const foot = !state.player.vehicleId;
-  const playing = !state.lottery.vacation.trip && !refs.hud.inert && !refs.hud.hidden && refs['arsenal-menu'].hidden;
+  const foot = !state.player.vehicleId && !state.rail?.ride;
+  const playing = !state.rail?.ride && !state.lottery.vacation.trip && !refs.hud.inert && !refs.hud.hidden && refs['arsenal-menu'].hidden;
   const marker = refs['neighbor-mark'], marked = playing && !state.safehouse.inside && streetMark(state);
   const markerAt = marked && Math.hypot(marked.at.x-state.player.x,marked.at.z-state.player.z)<28
     ? project(marked.at.x,marked.at.z,2) : undefined;

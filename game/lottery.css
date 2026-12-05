@@ -111,7 +111,9 @@
 }
 @media(max-height:700px){
   /* The whole counter page scrolls between its masthead and live receipt status.
-     A populated wallet can no longer consume the selected receipt's viewport. */
+     A populated wallet can no longer consume the selected receipt's viewport.
+     It is deliberately not a focus stop: focused controls scroll it into view,
+     so a controller reaches the product tabs directly from Close. */
   .lottery-body{display:block;flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#a3ac93 #e8e0c9}
   .lottery-masthead{padding-top:12px;padding-bottom:12px}.lottery-brand>span{display:none}
   .lottery-seal{width:50px;height:50px}.lottery-seal span{display:none}

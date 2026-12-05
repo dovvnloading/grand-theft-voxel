@@ -7,16 +7,29 @@ import { CAMPAIGN_DIALOGUE } from '../game/campaign-content';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { dialogueFile, dockExcerpt, SCENE_TIMES, type OpeningScene } from '../game/prologue-cues';
+import { dialogueFile, dockExcerpt, shelterExcerpt, SCENE_TIMES, type OpeningScene } from '../game/prologue-cues';
+import highWater from '../game/high-water-dialogue.json';
+import actV from '../game/act-v-dialogue.json';
+import actVTimes from '../game/act-v-times.json';
+import actVI from '../game/act-vi-dialogue.json';
+import endingDialogue from '../game/finale-dialogue.json';
 import { isRateCue, rateLine } from '../game/retaliation-rate';
 import { EVENT_DIALOGUE, MISSION_BEATS } from '../game/content';
 import { OpeningVoicePlayer } from '../game/opening-voice';
 
 test('each spoken opening turn has a cue in the corresponding shipped Opus recording', () => {
   for (const key of Object.keys({...M03_DIALOGUE, ...SIREN_DIALOGUE, ...M05_DIALOGUE, ...PEOPLE_DIALOGUE})) assert.ok(Object.hasOwn(SCENE_TIMES, key), key);
+  const recorded = [...Object.values(highWater).flat(), ...Object.values(actV).flat(), ...Object.values(actVI).flat(), ...Object.values(endingDialogue).flat()];
   for (const [scene, times] of Object.entries(SCENE_TIMES)) {
+    const shelter = shelterExcerpt(scene);
+    const regionalTurns = recorded.filter(([key, , , text, start]) => {
+      if (shelter) return key === 'av6_shelter' && Number(start) >= shelter.start && Number(start) < shelter.end;
+      if (scene === 'av_playback') return key === 'av_statement' && text === 'I took money to sign a piece of paper I knew was wrong.';
+      return key === scene;
+    }).map(([, speaker]) => ({ speaker: String(speaker) }));
     const lines = isRateCue(scene) ? [rateLine(scene)] : Object.hasOwn(MISSION_BEATS, scene)
-      ? MISSION_BEATS[scene as keyof typeof MISSION_BEATS].dialogue : PEOPLE_DIALOGUE[scene] ?? CAMPAIGN_DIALOGUE[scene] ?? M03_DIALOGUE[scene] ?? SIREN_DIALOGUE[scene] ?? M05_DIALOGUE[scene] ?? EVENT_DIALOGUE[scene] ?? (scene === 'palace_player' ? palaceLines.player : scene === 'palace_bouncer' ? palaceLines.bouncer : undefined)!;
+      ? MISSION_BEATS[scene as keyof typeof MISSION_BEATS].dialogue : PEOPLE_DIALOGUE[scene] ?? CAMPAIGN_DIALOGUE[scene] ?? M03_DIALOGUE[scene] ?? SIREN_DIALOGUE[scene] ?? M05_DIALOGUE[scene] ?? EVENT_DIALOGUE[scene] ?? (scene === 'palace_player' ? palaceLines.player : scene === 'palace_bouncer' ? palaceLines.bouncer : regionalTurns);
+    assert.ok(lines.length, `Missing dialogue for ${scene}`);
     assert.equal(times.length - 1, lines.filter(line => !line.speaker.startsWith('PAGER')).length, scene);
     assert.equal(times[0], 0);
     assert.ok(times.slice(1).every((end, i) => end > times[i]));
@@ -27,10 +40,13 @@ test('each spoken opening turn has a cue in the corresponding shipped Opus recor
     const endPage = ogg.lastIndexOf('OggS');
     assert.ok(ogg[endPage + 5] & 4);
     const length = (Number(ogg.readBigUInt64LE(endPage + 6)) - ogg.readUInt16LE(head + 10)) / 48000;
-    const excerpt = dockExcerpt(scene);
+    const excerpt = dockExcerpt(scene) ?? shelter;
     if (excerpt) assert.ok(excerpt.start >= 0 && excerpt.end > excerpt.start && excerpt.end <= length + .002, scene);
     const duration = excerpt ? excerpt.end - excerpt.start : length;
-    assert.ok(Math.abs(duration - times.at(-1)!) < .002, scene);
+    const end = times.at(-1)!;
+    // Act V records the source cut; its loudness filter can finish on a 100 ms boundary.
+    const paddedEnd = Object.hasOwn(actVTimes, scene) ? Math.ceil(end * 10) / 10 : end;
+    assert.ok(Math.min(Math.abs(duration - end), Math.abs(duration - paddedEnd)) < .002, scene);
   }
 });
 

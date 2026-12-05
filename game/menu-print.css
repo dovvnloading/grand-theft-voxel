@@ -194,3 +194,10 @@
 
 .modal-backdrop, .arsenal-backdrop { backdrop-filter: grayscale(1) blur(12px); }
 .locker-stage canvas, .locker-row img, #loadout-image { filter: grayscale(1); }
+.ending-credits { padding: 1rem 1.25rem; margin-block: 1rem; background: #eee6dc; color: #27242b; border-left: 3px solid #983f52; }
+.december-walk #wanted, .december-walk .aim-reticle, .december-walk .loadout-hud, .december-walk #vehicle-cluster, .december-walk #touch-foot-actions { display: none; }
+.ending-credits > small { color: #782f40; letter-spacing: .12em; }
+.ending-credits > h3 { margin: .3rem 0; font: bold 1.65rem Georgia, serif; }
+.ending-credits > h4 { margin: 1rem 0 .2rem; }
+.ending-credits > p { line-height: 1.45; }
+.ending-credits .text-button { margin: .4rem .5rem .2rem 0; }

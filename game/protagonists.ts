@@ -2,7 +2,13 @@ import type { GameState, Vec2 } from './core/types';
 import type { Protagonist, ProtagonistState } from './rare-types';
 import { cityCanStart } from './core/city-life';
 import { crimePlayerBusy } from './core/city-crime';
+import { STORM_BEATS, STORM_TITLES, stormOwner,sharesStormCab,stormSeatReason } from './regions/act-vi';
+import { END_BEATS, endTitle, isDecember } from './regions/finale';
+import { fridayBusy, fridayRequired } from './friday-list';
+import { mercerLaneOpen } from './core/mercer-lane';
+import { relayOwner } from './people-like-us';
 import { rateOnFootKian } from './retaliation-rate';
+import { railCheckpointPose } from './core/rail-transit';
 
 export function freshProtagonists(at: Vec2, heading = 0, vehicleId: string | null = null): ProtagonistState {
   return { active: 'mara', switchedAt: 0, poses: {
@@ -19,7 +25,37 @@ export function activeProtagonist(s: GameState): Protagonist {
 /** Ordinary travel may refresh its checkpoint only outside active encounters.
  * Flight is valid saved transport; it does not permit handing control to another lead. */
 export function checkpointTravelReason(s: GameState): string | null {
+  if (s.rail?.ride) return 'Leave the train at a station before switching characters.';
+  if (s.player.swimming) return 'Board a vessel or climb a dock ladder before saving travel or switching characters.';
+  if (s.industrial?.active) return 'Finish or leave the industrial assignment before switching characters.';
   if (s.lottery?.vacation.trip) return 'Return from Saltwind Cay before switching characters.';
+  if(s.regional?.pendingStatement)return s.regional.pendingStatement==='depot'?'Hear Denny out at the depot.':'Baird is still on the recorder.';
+  if (s.disturbance.call) return 'Wait for the witness report to resolve before switching.';
+  const relay=relayOwner(s.story);
+  if(relay||fridayBusy(s)||mercerLaneOpen(s)){
+    if(!mercerLaneOpen(s)&&s.protagonists.active===(relay??'kian'))return relay?(s.story.stage.startsWith('m06_')?'Finish this part of Mercer’s order before handing over.':'Finish this part of Cover Charge before handing over.'):'Finish this freight shift before switching.';
+    if(s.recoveryTimer>0||s.wanted.phase!=='clear')return 'Finish the search or recovery before handing over.';
+    if(s.safehouse.inside)return 'Step outside for the handoff.';
+    const car=s.vehicles.find(v=>v.id===s.player.vehicleId);
+    return car&&Math.abs(car.speed)>1?'Park before handing over.':null;
+  }
+  if(!s.city.freeRoam&&(!s.campaign.m03Complete||fridayRequired(s)))return s.campaign.m03Complete?'Answer Roz at Mercer’s and finish Friday List to switch freely.':'Meet Kian in Everybody Eats first.';
+  const finale=s.regional?.finale;
+  if(finale){
+    if(s.protagonists.active===END_BEATS[finale.beat].owner){
+      return isDecember(finale)?'Mara is the playable lead in this epilogue.':'Finish this part of '+endTitle(finale)+' before switching.';
+    }
+    return s.recoveryTimer>0?'Wait for recovery.':s.wanted.phase!=='clear'?'Lose the search before switching.':null;
+  }
+  const storm=s.regional?.storm;
+  if(storm){
+    if(sharesStormCab(storm))return stormSeatReason(s);
+    const wanted=stormOwner(storm);
+    if(s.protagonists.active===wanted)return 'Finish this part of '+STORM_TITLES[STORM_BEATS[storm.beat].mission]+' before switching.';
+  }
+  if(s.regional?.memorial?.active)return 'Finish the memorial visit before switching.';
+  if(s.regional?.cargo)return s.regional.cargo==='Exhibition cases'?'Deliver the exhibition cases before switching.':'Drop off your passengers before switching.';
+  if(s.highWater&&s.highWater.beat!=='done')return 'Finish this chapter handoff before switching.';
   if (s.racing?.active) return 'Finish or leave the street race before switching characters.';
   if (s.rare?.active) return 'Finish or leave this activity before switching characters.';
   if (crimePlayerBusy(s)) return 'Resolve the street incident before switching characters.';
@@ -32,16 +68,25 @@ export function checkpointTravelReason(s: GameState): string | null {
 }
 
 export function protagonistSwitchReason(s: GameState): string | null {
+  const vessel = s.vehicles.find(car => car.id === s.player.vehicleId);
+  if (vessel?.marine && !vessel.marine.moored) return 'Moor the vessel and step ashore before switching characters.';
   const flight = s.vehicles.find(car => car.id === s.player.vehicleId)?.flight;
   if (flight && (!flight.grounded || flight.altitude > .15)) return 'Land the helicopter on clear ground before switching characters.';
   return checkpointTravelReason(s);
 }
 
 export function rememberProtagonist(s: GameState): void {
-  if (!s.protagonists || s.yard || rateOnFootKian(s)) return;
-  const car = s.vehicles.find(v => v.id === s.player.vehicleId);
-  s.protagonists.poses[s.protagonists.active] = { x: car?.x ?? s.player.x, z: car?.z ?? s.player.z,
-    heading: car?.heading ?? s.player.heading, health: s.player.health, vehicleId: car && car.health > 0 ? car.id : null };
+  if (!s.protagonists || s.player.swimming) return;
+  const station = railCheckpointPose(s);
+  if (station) {
+    s.protagonists.poses[s.protagonists.active] = { ...station, health: s.player.health };
+    return;
+  }
+  if (!s.yard && !rateOnFootKian(s)) {
+    const car = s.vehicles.find(v => v.id === s.player.vehicleId);
+    s.protagonists.poses[s.protagonists.active] = { x: car?.x ?? s.player.x, z: car?.z ?? s.player.z,
+      heading: car?.heading ?? s.player.heading, health: s.player.health, vehicleId: car && car.health > 0 ? car.id : null };
+  }
   for (const pose of Object.values(s.protagonists.poses)) {
     if (pose.vehicleId && !s.vehicles.some(v => v.id === pose.vehicleId && v.health > 0)) pose.vehicleId = null;
   }

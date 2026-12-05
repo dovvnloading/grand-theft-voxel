@@ -79,8 +79,8 @@ export class VehicleLighting {
   update(state: GameState, actors: ReadonlyMap<string, THREE.Group>, focus: Vec2, world: WorldDefinition,
     dt: number, quality: 'high' | 'low', titleMode = false): void {
     this.shadowClock += Math.max(0, dt);
-    const player = state.vehicles.find(car => car.id === state.player.vehicleId && !car.flight && vehicleIgnition(car));
-    const candidates = state.vehicles.filter(car => car !== player && !car.flight && vehicleIgnition(car) && actors.get(car.id)?.visible
+    const player = state.vehicles.find(car => car.id === state.player.vehicleId && !car.flight && !car.marine && vehicleIgnition(car));
+    const candidates = state.vehicles.filter(car => car !== player && !car.flight && !car.marine && vehicleIgnition(car) && actors.get(car.id)?.visible
       && Math.hypot(car.x - focus.x, car.z - focus.z) < 49);
     candidates.sort((a, b) => {
       const score = (car: VehicleState) => (car.x - focus.x) ** 2 + (car.z - focus.z) ** 2 - (this.previousIds.includes(car.id) ? 36 : 0);

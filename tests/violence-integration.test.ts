@@ -305,8 +305,9 @@ test('witnessed traffic injuries identify the actual driver and only player-driv
     assert.ok(injury, `a real ${drivenByPlayer ? 'player' : 'traffic'} vehicle strikes the pedestrian`);
     assert.equal(injury.impact!.instigatorId, car.id); assert.ok(victim.health < 100);
     if (drivenByPlayer) {
-      assert.notEqual(s.wanted.phase, 'clear'); assert.equal(s.wanted.tier, 1);
-      assert.ok(s.events.some(event => event.key === 'disturbance_reported'));
+      assert.equal(s.wanted.phase, 'clear');
+      assert.equal(s.disturbance.call?.witness,witness.id);
+      assert.ok(!s.events.some(event => event.key === 'disturbance_reported'));
     } else {
       assert.equal(s.wanted.phase, 'clear'); assert.equal(s.wanted.tier, 0);
       assert.equal(s.disturbance.incidents.length, 0);
@@ -328,8 +329,8 @@ test('a prior collision cannot suppress the first witnessed shot and its hit and
   assert.equal(s.wanted.phase, 'clear');
   fireAt(s, victim);
   assert.ok(victim.health < 100, 'the real shot must hit a living pedestrian');
-  assert.notEqual(s.wanted.phase, 'clear'); assert.equal(s.wanted.tier, 1);
-  assert.equal(s.events.filter(event => event.key === 'disturbance_reported').length, 1);
+  assert.equal(s.wanted.phase,'clear'); assert.ok(s.disturbance.call);
+  assert.equal(s.events.filter(event => event.key === 'disturbance_reported').length, 0);
   assert.equal(s.events.some(event => event.key === 'pursuit_escalated'), false);
   assert.equal(s.disturbance.incidents.length, 2, 'retain the earlier collision plus exactly one report for this shot');
   assert.equal(s.disturbance.lastIncidentAt, s.time);
@@ -378,7 +379,7 @@ test('a wrecked or missing dispatch vehicle blocks restock before changing cash,
   }
 });
 
-test('fresh witnessed shots reactivate search or cooldown at either tier without double-counting damage and noise', () => {
+test('shots witnessed by an officer reactivate search or cooldown at either tier without double-counting damage and noise', () => {
   for (const phase of ['search', 'cooldown'] as const) for (const tier of [1, 2]) {
     const s = createCityExplorationState(WORLD), [victim, witness] = s.crowd;
     for (const [ped, x] of [[victim, 80], [witness, 85]] as const) {
@@ -393,6 +394,9 @@ test('fresh witnessed shots reactivate search or cooldown at either tier without
     // Even a recent collision must not suppress a report restarting a search.
     s.disturbance.lastIncidentAt = s.time; s.disturbance.incidents = [s.time];
     const escapes = s.stats.pursuitsEscaped;
+    const observer=structuredClone(createGame(WORLD).vehicles[0]);
+    Object.assign(observer,{id:'observing-unit',role:'police',driver:'police',x:87,z:0,health:100});
+    s.vehicles.push(observer);
     fireAt(s, victim);
     assert.ok(victim.health < 100);
     assert.equal(s.wanted.phase, 'pursuit');

@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1220 848" width="1220" height="848" role="img" aria-labelledby="title description">
+  <title id="title">Regional roads and campaign access around Vesper Bay</title>
+  <desc id="description">North is up. The existing County 8 bridge opens to lower Bellwether with the original county pass or, under this proposal, Kian’s M17 sale. Northbank opens north of Vesper at M19. Upper Bellwether opens beyond Ridge Exchange at M21. Saltmere is reached from the county's east bank at M23. At M25 gated ramps from Northbank and Upper Bellwether join the same viaduct into Charter City. The South Ferry departure remains open water.</desc>
+  <defs>
+    <pattern id="sea" patternUnits="userSpaceOnUse" width="30" height="22">
+      <rect width="30" height="22" fill="#dbe4ee"/>
+      <path d="M3 14h8m4-7h7" stroke="#c1d1df" stroke-width="1"/>
+    </pattern>
+    <clipPath id="plate"><rect x="30" y="98" width="1160" height="665"/></clipPath>
+    <style>
+      text{fill:#222a34;font-family:Arial,Helvetica,sans-serif}
+      .region{font:bold 29px Georgia,serif}.place{font-size:15px}.water{font:italic 19px Georgia,serif;fill:#405976}
+      .note{font-size:16px}.roadname{font-weight:bold;font-size:14px}.small{font-size:14px}
+      .land{stroke-width:1.8;stroke-linejoin:round}.road,.branch{fill:none;stroke-linecap:round;stroke-linejoin:round}
+      .road{stroke:#8b3641;stroke-width:5;stroke-dasharray:12 5}.branch{stroke:#8b3641;stroke-width:2.9;stroke-dasharray:7 4}
+      .old{stroke:#34435b;stroke-dasharray:none}.gate rect{fill:#79313d}.gate text{fill:white;font-size:15px;font-weight:bold;text-anchor:middle}
+      .point{fill:#fdfbf6;stroke:#333f50;stroke-width:2.4}.divider{stroke:#9d978a;stroke-width:1}
+    </style>
+  </defs>
+  <rect width="1220" height="848" fill="#faf8f1"/>
+  <text x="38" y="51" style="font:bold 35px Georgia,serif">Roads out of Vesper Bay</text>
+  <text x="40" y="80" class="note">Regional campaign plan · October 1998</text>
+  <text x="1182" y="76" class="small" text-anchor="end">Proposed siting and connections · schematic</text>
+  <g clip-path="url(#plate)">
+    <rect x="30" y="98" width="1160" height="665" fill="#eeeae0"/>
+    <!-- Main tidal channel and the open-water departure south of Breakwater. -->
+    <path d="M457 97 C452 155 475 185 456 237 S441 316 455 357 Q461 383 439 425 C425 458 446 496 429 532 C416 564 427 598 417 628 Q410 662 397 692 L353 716 Q268 679 193 695 L136 687 75 689 29 669 V765 H1191 V749 L1147 723 1098 736 1047 720 984 732 924 715 854 727 797 708 747 716 697 692 657 696 597 681 541 689 489 676 438 683 C451 633 445 587 455 555 C473 513 456 478 470 439 C481 403 486 381 485 356 Q465 303 484 256 C506 198 491 149 502 97Z" fill="url(#sea)"/>
+    <path d="M130 445 Q203 439 274 446 T451 440 L449 453 Q362 463 281 454 T130 451Z" fill="url(#sea)"/>
+    <!-- Reference areas use the existing city and county extents. New outlines are design envelopes. -->
+    <path class="land" d="M135 464H412V691H135Z" fill="#d8dce2" stroke="#8b95a0"/>
+    <path class="land" d="M449 464H703V690L657 690 598 678 542 685 487 672 440 680Q449 632 446 603L455 552Q464 506 449 464Z" fill="#e1e5d6" stroke="#94a083"/>
+    <path class="land" d="M70 199L121 160 256 145 378 159 419 195 429 261 418 314 442 379 415 430 327 437 238 426 140 432 84 399 63 327Z" fill="#eadbda" stroke="#ae9192"/>
+    <path class="land" d="M547 157L644 114 794 107 915 125 1012 156 1003 225 972 289 892 311 761 306 673 286 578 290 540 247Z" fill="#e2deeb" stroke="#a298af"/>
+    <path class="land" d="M505 378L572 340 675 334 733 348 849 327 945 350 977 405 942 446 828 467 728 454 679 441 620 451 543 438Z" fill="#d9dfca" stroke="#909c7e"/>
+    <path class="land" d="M705 615L753 584 815 574 873 553 952 555 1037 575 1110 607 1162 661 1151 701 1114 722 1054 707 985 721 925 704 856 717 795 697 750 702 709 679Z" fill="#eaded0" stroke="#ad9887"/>
+    <!-- Existing streets are shown only where needed to locate the proposed gateways. -->
+    <path class="road old" d="M345 576L376 578 412 581H448Q477 581 492 589T534 584L570 573 601 572 651 580"/>
+    <path class="branch old" d="M651 580L640 558 625 542 620 523 633 504 610 477"/>
+    <path class="branch old" d="M345 576L354 555 359 527 355 502 354 467"/>
+    <path class="road" d="M354 467L345 450 345 424 326 402"/>
+    <path class="branch" d="M326 402Q245 424 166 372L150 316 201 285 278 297 326 333 326 402M166 372L241 343 326 333"/>
+    <path class="road" d="M610 477L631 467 658 447 677 421 724 404"/>
+    <path class="branch" d="M724 404L798 379 868 387 889 414 833 429 750 419 724 404"/>
+    <path class="road" d="M326 333L361 317 415 294Q487 266 532 265L627 260 704 243 757 229"/>
+    <path class="road" d="M798 379L780 351 742 330 699 304 627 260"/>
+    <path class="branch" d="M757 229L814 197 896 208 932 247 881 267 796 260 757 229"/>
+    <path class="branch" d="M467 583Q498 607 524 625T595 640L664 634M651 580Q686 605 664 634"/>
+    <path class="road" d="M664 634L692 647 715 655 757 651"/>
+    <path class="branch" d="M757 651L795 673 851 690 914 678 980 684 1053 675 1112 689M757 651L808 632 872 615 931 622 994 642 1065 653 1112 689"/>
+
+    <text x="121" y="233" class="region">Northbank</text>
+    <text x="121" y="257" class="place">Works belt and hillside blocks</text>
+    <circle cx="326" cy="402" r="4.5" class="point"/><text x="314" y="395" text-anchor="end" class="place">Foundry Gate</text>
+    <text x="670" y="160" class="region">Charter City</text><text x="671" y="182" class="place">Exchange and Exhibition Grounds</text>
+    <circle cx="757" cy="229" r="4.5" class="point"/>
+    <text x="523" y="394" class="region" style="font-size:25px">Upper Bellwether</text>
+    <circle cx="724" cy="404" r="4.5" class="point"/><text x="737" y="446" class="place">Clay Cut</text>
+
+    <text x="152" y="507" class="region">Vesper Bay</text>
+    <text x="153" y="531" class="place">Existing six-district city</text>
+    <circle cx="345" cy="576" r="4.5" class="point"/><text x="336" y="568" text-anchor="end" class="place">Switchyard</text>
+    <circle cx="159" cy="681" r="4.5" class="point"/><text x="169" y="680" class="place">South Ferry · Breakwater</text>
+    <text x="454" y="545" class="region" style="font-size:24px">Bellwether</text>
+    <text x="455" y="565" class="place">Existing county</text>
+    <circle cx="610" cy="477" r="4.5" class="point"/><text x="598" y="492" text-anchor="end" class="small">Ridge Exchange</text>
+    <circle cx="651" cy="580" r="4.5" class="point"/><text x="646" y="603" text-anchor="end" class="small">Latchford</text>
+    <text x="386" y="606" class="roadname">County 8</text>
+    <text x="817" y="598" class="region">Saltmere Reach</text>
+    <circle cx="757" cy="651" r="4.5" class="point"/><text x="748" y="679" class="small">Netmarket</text>
+    <circle cx="1112" cy="689" r="4.5" class="point"/><text x="1100" y="685" text-anchor="end" class="small">Gull Head</text>
+    <text x="227" y="736" class="water">South Ferry departure · open Atlantic</text>
+
+    <!-- Leaders terminate at the controlled approach, never at the mission destination. -->
+    <g fill="none" stroke="#79313d" stroke-width="1.4">
+      <path d="M298 445h32l15 5m-5 0h10"/>
+      <path d="M669 466h-12l-8-11m-3-3 7 7"/>
+      <path d="M688 672v-17l6-7m-4 4 8-8"/>
+      <path d="M453 263v13l-18 11m-1-5 4 9"/>
+      <path d="M773 319h-13l-18 11m-3 4 6-8"/>
+    </g>
+    <g class="gate" transform="translate(249,433)"><rect width="49" height="23" rx="4"/><text x="24.5" y="16.5">M19</text></g>
+    <text x="234" y="423" class="roadname">Works Bridge</text>
+    <g class="gate" transform="translate(669,455)"><rect width="49" height="23" rx="4"/><text x="24.5" y="16.5">M21</text></g>
+    <text x="726" y="472" class="roadname">Cut Creek bridge</text>
+    <g class="gate" transform="translate(664,672)"><rect width="49" height="23" rx="4"/><text x="24.5" y="16.5">M23</text></g>
+    <text x="648" y="714" class="roadname" text-anchor="end">Cannery Causeway</text>
+    <g class="gate" transform="translate(430,240)"><rect width="49" height="23" rx="4"/><text x="24.5" y="16.5">M25</text></g>
+    <text x="429" y="233" class="roadname">Viaduct · west ramp</text>
+    <g class="gate" transform="translate(773,308)"><rect width="49" height="23" rx="4"/><text x="24.5" y="16.5">M25</text></g>
+    <text x="829" y="325" class="roadname">ridge ramp</text>
+
+    <g transform="translate(1136,145)"><path d="M0 -20L-7 6 0 1 7 6Z" fill="#34435b"/><text y="27" text-anchor="middle" class="roadname">N</text></g>
+  </g>
+  <rect x="30" y="98" width="1160" height="665" fill="none" stroke="#a4a197"/>
+  <g transform="translate(42,797)">
+    <path d="M0 0h38" class="road old"/><text x="49" y="5" class="note">Existing approach</text>
+    <path d="M227 0h38" class="road"/><text x="277" y="5" class="note">Proposed road</text>
+    <g class="gate" transform="translate(456,-12)"><rect width="48" height="23" rx="4"/><text x="24" y="16.5">M19</text></g>
+    <text x="516" y="5" class="note">First eligible mission</text>
+  </g>
+  <text x="42" y="829" class="small">County 8 opens with its existing pass or Kian’s M17 sale. Both Charter ramps open at M25. New shoreline and footprints are provisional.</text>
+</svg>

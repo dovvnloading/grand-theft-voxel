@@ -1,5 +1,8 @@
 import { HomeSoundscape, type InteriorFrame } from './home-soundscape';
 import { HelicopterAudio, type HelicopterSound } from './helicopter-audio';
+import { MarineAudio, type MarineSound } from './marine-audio';
+import { RailAudio } from './rail-audio';
+import type { RailTransitState } from './core/rail-transit';
 import { AnimalAudio } from './animal-audio';
 import type { AnimalState } from './core/animals';
 import { VenueSoundscape, type VenueAudioFrame } from './venue-soundscape';
@@ -24,6 +27,7 @@ import { WEAPONS as STREET_WEAPONS, type Equipment as StreetEquipment } from './
 import { arsenalWeaponMechanism, weaponMechanism } from './render/weapon-presentation';
 import { reloadMilestones } from './weapon-feedback';
 import type { WeaponLock } from './core/weapon-targeting';
+import type { VehicleConditionFeedback } from './vehicle-feedback';
 
 /**
  * Web Audio mixing and procedural sound for LOW WATER. Continuous voices are
@@ -38,7 +42,7 @@ export type AudioCue = 'pager' | 'impact' | 'reward' | 'interact' | 'repair' | '
   | 'gunshot' | 'automatic' | 'scattergun' | 'reload' | 'empty' | 'body-impact' | 'metal-impact' | 'concrete-impact' | 'explosion'
   | 'precision-shot' | 'heavy-shot' | 'suppressed-shot' | 'electric' | 'flame' | 'throw' | 'heal' | 'armor' | 'spray' | 'launch'
   | 'bullet-hit' | 'bike-mount' | 'wreck' | 'draw' | 'holster' | 'ready' | 'busted' | 'down' | 'fail' | 'cash'
-  | 'yard-latch' | 'yard-land';
+  | 'yard-latch' | 'yard-land' | 'tire-pop' | 'tire-air' | 'lamp-break';
 export type InterfaceCue = 'ui-move' | 'ui-select' | 'ui-back';
 const RECORDED: Partial<Record<AudioCue, CityFoley>> = {
   pager: 'pager', swing: 'swing', hit: 'hit', dodge: 'dodge', alert: 'alert', repair: 'repair', door: 'door', ignition: 'ignition',
@@ -61,9 +65,14 @@ const WEAPON_SOUND = {
 } as const;
 
 export interface AudioFrame {
+  rail?: RailTransitState;
+  railTime?: number;
   animals?: readonly AnimalState[];
   helicopters?: readonly HelicopterSound[];
   helicopter?: boolean;
+  watercraft?: readonly MarineSound[];
+  marine?: boolean;
+  swimming?: boolean;
   listenerAltitude?: number;
   venue?: VenueAudioFrame;
   home?:InteriorFrame;
@@ -98,6 +107,8 @@ export interface AudioFrame {
   engineRevs?: number;
   engineRunning?: boolean;
   tireSlip?: number;
+  /** The driven vehicle's physical tire state; clock/id changes reset transient history. */
+  vehicleDamage?: VehicleConditionFeedback & { id: string; time: number };
   engineFamily?: EngineFamily;
   driving?: DrivingSound;
   emergency?: Partial<Record<EmergencyTone, Vec2>>;
@@ -128,7 +139,7 @@ const scores = {
   'iron-radio': { bpm: 108, roots: [33, 33, 36, 31], chord: [0, 7, 12], kick: [0, 3, 8, 11, 14], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14], bass: [0, 2, 3, 6, 8, 11, 14], keys: [0, 3, 8, 14], drum: 1090, bassWave: 'sawtooth' },
   'wvb-civic': { bpm: 106, roots: [48, 45, 50, 43], chord: [0, 4, 7, 11, 14], kick: [0, 8], snare: [4, 12], hat: [2, 6, 10, 14], bass: [0, 4, 8, 12], keys: [0, 6, 10, 13], drum: 1260, bassWave: 'sine' },
   'dead-air': { bpm: 93, roots: [35, 35, 38, 33], chord: [0, 3, 7, 10], kick: [0, 3, 7, 10], snare: [4, 12, 15], hat: [1, 3, 6, 9, 12, 14], bass: [0, 5, 8, 13], keys: [3, 11], drum: 1520, bassWave: 'triangle' },
-} satisfies Record<Exclude<RadioStationId, 'blue-hour'>, {
+} satisfies Record<Exclude<(typeof import('./radio-content').RADIO_STATIONS)[number]['id'], 'blue-hour'>, {
   bpm: number; roots: number[]; chord: number[]; kick: number[]; snare: number[]; hat: number[];
   bass: number[]; keys: number[]; drum: number; bassWave: OscillatorType;
 }>;
@@ -164,11 +175,28 @@ export class AudioEngine {
   private venueRoom?: VenueSoundscape;
   private indoor = false;
   private homeOutput?:AudioNode;
+  private chapterEffects=new Map<string,Promise<AudioBuffer>>();
+  async chapterEffect(cue:'paper'|'case'):Promise<void>{
+    const ctx=this.context, bus=this.effects;
+    if(!ctx||!bus||!this.enabled||this.paused)return;
+    let pending=this.chapterEffects.get(cue);
+    if(!pending){
+      pending=fetch((import.meta.env.BASE_URL??'./')+'audio/high-water/'+cue+'.ogg')
+        .then(r=>{if(!r.ok)throw Error('Missing Foley');return r.arrayBuffer();}).then(b=>ctx.decodeAudioData(b));
+      this.chapterEffects.set(cue,pending);
+    }
+    try{const buffer=await pending;if(this.context!==ctx||this.paused||!this.enabled)return;
+      const sound=ctx.createBufferSource();sound.buffer=buffer;sound.connect(bus);sound.onended=()=>sound.disconnect();sound.start();
+    }catch{this.chapterEffects.delete(cue);}
+  }
   home(cue: HomeFoleyCue): void { if (this.enabled && (!this.paused || cue === 'cabinet')) this.homeFoley?.play(cue); }
   tuneHome() { return this.homeRoom?.tune(); }
   private arsenal?: WeaponSoundBank;
   private city?: CitySoundBank;
   private helicopters?: HelicopterAudio;
+  private watercraft?: MarineAudio;
+  private rail?: RailAudio;
+  private nextMarineHorn = 0;
   streetReaction(ped: StreetSpeaker, cue: string | NeighborLine, caption: (active:boolean)=>void): void {
     if (this.racing.busy) return;
     void this.city?.streetVoices.react(ped,cue,caption);
@@ -220,6 +248,12 @@ export class AudioEngine {
   private surfGain?: GainNode;
   private surfFoam?: GainNode;
   private tireGain: GainNode | null = null;
+  private rimGrindGain?: GainNode;
+  private rimRingGain?: GainNode;
+  private rimRing?: OscillatorNode;
+  private nextTireFlap = 0;
+  private vehicleDamageAudio?: { id: string; time: number; puncturedMask: number; blownMask: number; lampMask: number };
+  private lastVehicleDamageEvent = -1;
   private nextVehicleCrackle = 0;
   private siren: OscillatorNode | null = null;
   private sirenHarmony: OscillatorNode | null = null;
@@ -288,7 +322,7 @@ export class AudioEngine {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if(!enabled)this.animalSounds?.silence();
+    if(!enabled) { this.animalSounds?.silence(); this.watercraft?.silence(); this.rail?.silence(); }
     this.racing.update(!!this.opening?.scene || !!this.testimony?.scene, enabled);
     this.theme?.setEnabled(enabled);
     if (!enabled) { this.homeRoom?.pause(); this.venueRoom?.pause(); this.clearCombatAudio(); this.arsenal?.silence(); this.city?.silence(); this.testimony?.stop(); }
@@ -329,7 +363,7 @@ export class AudioEngine {
     this.setMusicVolume(fallbackVolume);
   }
 
-  connectRadio(element: HTMLAudioElement): ((volume: number) => void) | undefined {
+  connectRadio(element: HTMLAudioElement,layer='music'): ((volume: number) => void) | undefined {
     const context = this.context;
     if (this.disposed || !context || !this.radioFilter || !context.createMediaElementSource) return;
     const source = this.keep(context.createMediaElementSource(element));
@@ -337,6 +371,7 @@ export class AudioEngine {
     trim.gain.value = 0;
     source.connect(trim);
     trim.connect(this.radioFilter);
+    if(import.meta.env?.DEV)void import('../scripts/regional-review/mix').then(m=>m.observeRegionalMix(context,layer,trim,()=>element.currentSrc));
     let last = 0;
     return volume => {
       if (this.context !== context || volume === last) return;
@@ -349,7 +384,7 @@ export class AudioEngine {
   setPaused(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused;
-    if(paused)this.animalSounds?.silence();
+    if(paused) { this.animalSounds?.silence(); this.watercraft?.silence(); this.rail?.silence(); }
     this.racing.setPaused(paused);
     this.theme?.setPaused(paused);
     if (paused) { this.clearCombatAudio(); this.sprintingOnFoot = false; }
@@ -405,17 +440,20 @@ export class AudioEngine {
       this.noiseHit(now + .46, 2.3, .16, 88, 'lowpass', this.ambience);
     }
     this.thunderActive = thunder;
-    const runningOnFoot = !frame.paused && !frame.inVehicle && !frame.indoors && !!frame.walking && !!frame.sprinting;
+    const runningOnFoot = !frame.paused && !frame.inVehicle && !frame.indoors && !frame.swimming && !!frame.walking && !!frame.sprinting;
     if (this.sprintingOnFoot && !frame.walking && !frame.inVehicle && !frame.indoors) city?.footScuff();
     this.sprintingOnFoot = runningOnFoot;
     if (this.flame && now > this.flame.until) this.flame = undefined;
     if (this.spray && now > this.spray.until) this.spray = undefined;
     this.updateWeaponAudio(frame, now);
     this.updateSeekerAudio(frame, now);
-    if (!frame.paused && !frame.inVehicle && frame.walking && this.effects && now >= this.nextFootstep) {
+    if (this.enabled && !frame.paused && !frame.inVehicle && frame.walking && this.effects && now >= this.nextFootstep) {
       const gait = frame.sneaking ? 'sneak' : frame.sprinting ? 'sprint' : 'walk';
       const snow = frame.snowCover ?? 0;
-      if (frame.vacation) {
+      if (frame.swimming) {
+        this.noiseHit(now, .26, frame.sprinting ? .068 : .042, 1200, 'lowpass', this.effects, .045);
+        this.noiseHit(now + .14, .21, .026, 2100, 'bandpass', this.effects, .045);
+      } else if (frame.vacation) {
         const jetty = Math.abs(frame.x ?? 0) < 3.5 && (frame.z ?? 0) > 28;
         this.noiseHit(now, jetty ? .075 : .11, frame.sprinting ? .064 : .038, jetty ? 420 : 1450, jetty ? 'lowpass' : 'bandpass', this.effects, .012);
         if (jetty) this.noiseHit(now + .025, .04, .015, 940, 'bandpass', this.effects);
@@ -427,7 +465,7 @@ export class AudioEngine {
         this.noiseHit(now, .12, weight, 980, 'bandpass', this.effects, .012);
         this.noiseHit(now + .050, .105, weight * .52, 2600, 'lowpass', this.effects, .019);
       } else if (!city?.footstep(listener!, gait, frame.puddle, frame.wet, snow)) this.noiseHit(now, .065, frame.sneaking ? .018 : frame.sprinting ? .07 : .045, 650, 'lowpass', this.effects);
-      this.nextFootstep = now + (frame.sneaking ? .53 : frame.sprinting ? .24 : .36);
+      this.nextFootstep = now + (frame.swimming ? frame.sprinting ? .42 : .65 : frame.sneaking ? .53 : frame.sprinting ? .24 : .36);
     }
 
     const speaking = !!this.opening?.scene || !!this.testimony?.scene || this.racing.speaking;
@@ -436,11 +474,25 @@ export class AudioEngine {
     if (frame.helicopters?.length && !this.helicopters && this.effects) this.helicopters = new HelicopterAudio(context, this.effects);
     this.helicopters?.update(frame.helicopters ?? [], listener ?? { x: 0, z: 0 }, frame.listenerAltitude ?? 0,
       !this.enabled || frame.paused || !!frame.indoors, speaking ? .48 : 1 - clamp((frame.radioSpeech ?? 0) * .35, 0, .35));
+    if (frame.watercraft?.length && !this.watercraft && this.effects) this.watercraft = new MarineAudio(context, this.effects);
+    this.watercraft?.update(frame.watercraft ?? [], listener ?? { x: 0, z: 0 },
+      !this.enabled || frame.paused || !!frame.indoors || !!frame.vacation || !listener,
+      speaking ? .48 : 1 - clamp((frame.radioSpeech ?? 0) * .35, 0, .35));
+    if (frame.rail && !this.rail && this.effects) this.rail = new RailAudio(context, this.effects);
+    this.rail?.update(frame.rail, listener ?? { x: 0, z: 0 }, frame.railTime ?? 0,
+      !this.enabled || frame.paused || !!frame.indoors || !!frame.vacation || !listener,
+      speaking || !!frame.dialogueBusy, frame.listenerAltitude ?? 0);
+    const roadVehicle = !frame.helicopter && !frame.marine;
+    if (frame.marine && frame.horn && !frame.paused && this.enabled && this.effects && now >= this.nextMarineHorn) {
+      this.tone(154, now, .62, .07, 'sine', this.effects, 150);
+      this.tone(231, now, .61, .035, 'triangle', this.effects, 225);
+      this.nextMarineHorn = now + .9;
+    }
     city?.update({
       listener: listener!, inVehicle: frame.inVehicle, vehicleKind: frame.vehicleKind, vehicleBody: frame.vehicleBody, vehicleHealth: frame.vehicleHealth ?? 100,
-      engineRevs: frame.engineRevs, engineRunning: !frame.helicopter && frame.engineRunning, tireSlip: frame.helicopter ? 0 : frame.tireSlip, engineFamily: frame.engineFamily, driving: frame.helicopter ? undefined : frame.driving, emergency: frame.emergency,
+      engineRevs: frame.engineRevs, engineRunning: roadVehicle && frame.engineRunning, tireSlip: roadVehicle ? frame.tireSlip : 0, engineFamily: frame.engineFamily, driving: roadVehicle ? frame.driving : undefined, emergency: frame.emergency,
       sidewalkDensity: frame.sidewalkDensity, vehicleFire: frame.vehicleFire,
-      speed: frame.helicopter ? 0 : speed, throttle: frame.helicopter ? 0 : throttle, handbrake: !frame.helicopter && frame.handbrake, braking: frame.braking, puddle: frame.puddle, horn: frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,
+      speed: roadVehicle ? speed : 0, throttle: roadVehicle ? throttle : 0, handbrake: roadVehicle && frame.handbrake, braking: roadVehicle ? frame.braking : 0, puddle: roadVehicle ? frame.puddle : 0, horn: roadVehicle && frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,
       pursuit: frame.pursuit, patrol: frame.patrol, traffic: frame.traffic ?? [], station: frame.station, radioOn: !!frame.radioOn, speaking,
       flame: this.flame, spray: this.spray, panic: frame.panic, musician: frame.musician,
       crowd: frame.crowd, sidewalk: frame.sidewalk, dialogueBusy: frame.dialogueBusy || this.racing.busy,
@@ -454,7 +506,7 @@ export class AudioEngine {
     // Keep the engine and rain under the spoken station. Mission speech takes precedence.
     const radioPresence = clamp((frame.radioSpeech ?? 0) * 2, 0, 1);
     const ambienceGain = frame.vacation ? .62 : frame.indoors ? .085 : speaking ? .40 : .70 * (1 - .31 * radioPresence);
-    const vehicleGain = frame.inVehicle && !frame.helicopter ? (speaking ? .50 : 1 - .40 * radioPresence) : 0;
+    const vehicleGain = frame.inVehicle && roadVehicle ? (speaking ? .50 : 1 - .40 * radioPresence) : 0;
     if (this.ambience) this.target(this.ambience.gain, ambienceGain, .18);
     if (this.vehicle) this.target(this.vehicle.gain, vehicleGain, .16);
     const revs = frame.engineRevs === undefined ? clamp((speed * 1.65 + throttle * 19) / 110, 0, 1) : clamp(frame.engineRevs, 0, 1);
@@ -479,6 +531,7 @@ export class AudioEngine {
       const slide = (frame.wet ?? .9) >= .38 ? 'car-slip-sustain-wet' : 'car-slip-sustain-dry';
       this.target(this.tireGain.gain, tireSlip > .28 && city?.ready(slide) ? 0 : clamp(tireSlip, 0, 1) * .075, .055);
     }
+    this.updateVehicleDamageAudio(frame, now);
     if (frame.vehicleFire && listener && this.enabled && !frame.paused && this.effects && now >= this.nextVehicleCrackle && !city?.ready('car-fire') && !city?.ready('wpn-flame')) {
       const distance = Math.hypot(frame.vehicleFire.x - listener.x, frame.vehicleFire.z - listener.z);
       const level = Math.max(0, 1 - distance / 50) ** 2 * clamp(frame.vehicleFire.intensity, 0, 1);
@@ -503,7 +556,9 @@ export class AudioEngine {
     // At most two lookahead steps in an ordinary frame; never catch up a backlog.
     let scheduled = 0;
     while (this.nextStep < now + 0.11 && scheduled < 2) {
-      const score = this.radioStation === 'blue-hour' ? undefined : scores[this.radioStation];
+      const relay={ 'shift-change':'iron-radio','cut-creek':'wvb-civic','soundings':'dead-air','charter-stereo':'saint-fm' } as const;
+      const channel=this.radioStation in relay?relay[this.radioStation as keyof typeof relay]:this.radioStation;
+      const score = channel in scores ? scores[channel as keyof typeof scores] : undefined;
       if (this.musicVolume > 0) {
         if (score) this.scheduleStationStep(this.nextStep, this.step, score);
         else this.scheduleMusicStep(this.nextStep, this.step);
@@ -521,11 +576,20 @@ export class AudioEngine {
     }
   }
 
-  playPhoneRing(listener: Vec2): void {
+  playStormSignal(parade:boolean):void{
+    const ctx=this.context,bus=this.ambience;
+    if(!ctx||ctx.state!=='running'||!this.enabled||this.paused||!bus)return;
+    const notes=parade?[196,246.94,293.66,246.94]:[587.33,440];
+    notes.forEach((pitch,i)=>{const start=ctx.currentTime+i*(parade ? .32 : .45);
+      this.tone(pitch,start,parade ? .25 : .37,parade ? .032 : .024,'triangle',bus);
+      if(parade)this.tone(pitch/2,start,.24,.017,'sine',bus);
+    });
+  }
+  playPhoneRing(listener:Vec2,source:Vec2=HARBOR_PHONE):void {
     const ctx = this.context;
     if (!ctx || ctx.state !== 'running' || !this.enabled || this.paused || !this.effects) return;
-    if (this.city?.play('payphone', 0, HARBOR_PHONE, 32)) return;
-    const level = .055 * Math.max(0, 1 - Math.hypot(listener.x - HARBOR_PHONE.x, listener.z - HARBOR_PHONE.z) / 32);
+    if (this.city?.play('payphone',0,source,32)) return;
+    const level = .055 * Math.max(0, 1 - Math.hypot(listener.x-source.x, listener.z-source.z) / 32);
     for (const offset of [0, .31]) {
       for (const frequency of [440, 480]) this.tone(frequency, ctx.currentTime + offset, .22, level, 'triangle', this.effects);
     }
@@ -605,6 +669,26 @@ export class AudioEngine {
         this.noiseHit(now, 0.19, 0.23, 510, 'lowpass', this.effects);
         this.tone(63, now, 0.21, 0.15, 'sine', this.effects, 28);
         break;
+      case 'tire-pop': {
+        const level = clamp(options.strength ?? 1, 0, 1);
+        this.noiseHit(now, .045, .22 * level, 2200, 'highpass', this.effects, .002);
+        this.tone(112, now, .16, .16 * level, 'sine', this.effects, 31);
+        this.noiseHit(now + .025, .48, .085 * level, 2100, 'bandpass', this.effects, .018);
+        break;
+      }
+      case 'tire-air': {
+        const level = clamp(options.strength ?? 1, 0, 1);
+        this.noiseHit(now, .62, .055 * level, 3600, 'highpass', this.effects, .035);
+        break;
+      }
+      case 'lamp-break': {
+        const level = clamp(options.strength ?? 1, 0, 1);
+        this.noiseHit(now, .04, .075 * level, 4900, 'highpass', this.effects, .002);
+        this.tone(2850, now + .018, .09, .023 * level, 'sine', this.effects, 1700);
+        this.tone(4230, now + .044, .075, .016 * level, 'triangle', this.effects, 2700);
+        this.noiseHit(now + .09, .12, .025 * level, 6100, 'bandpass', this.effects);
+        break;
+      }
       case 'swing':
         this.noiseHit(now, .13, .075, 1450, 'bandpass', this.effects);
         break;
@@ -989,6 +1073,14 @@ export class AudioEngine {
   }
 
   vehicleDoor(entering: boolean, family?: EngineFamily, alreadyRunning = false, body?: VehicleBody, at?: Vec2): void {
+    if (body === 'watercraft') {
+      if (!this.enabled || this.paused || this.disposed || this.context?.state !== 'running' || !this.effects) return;
+      const now = this.context.currentTime;
+      this.noiseHit(now, .16, .055, 440, 'lowpass', this.effects, .014);
+      this.tone(125, now + .025, .16, .025, 'triangle', this.effects, 70);
+      this.noiseHit(now + .09, .24, .035, 1700, 'bandpass', this.effects, .035);
+      return;
+    }
     const door = body === 'bus' ? 'door-bus' : body === 'van' || body === 'minibus' ? 'door-van' : 'door-open';
     const special = door !== 'door-open' && this.streetFoley(door, 0, at);
     if (!special) {
@@ -1006,6 +1098,55 @@ export class AudioEngine {
 
   vehicleShutdown(family: EngineFamily, at?: Vec2): void {
     this.streetFoley(family === 'delivery-diesel' || family === 'heavy-diesel' ? 'shutdown-diesel' : 'shutdown-petrol', .05, at);
+  }
+
+  /** Nearby traffic uses authoritative receipts; the occupied car uses its state below. */
+  vehicleDamageEvent(event: GameEvent, listener: Vec2, drivenVehicleId?: string | null): void {
+    if (!event.key.startsWith('vehicle_tire_') || event.id === this.lastVehicleDamageEvent) return;
+    this.lastVehicleDamageEvent = event.id;
+    if (event.ref === drivenVehicleId || event.x === undefined || event.z === undefined) return;
+    const distance = Math.hypot(event.x - listener.x, event.z - listener.z);
+    const strength = clamp(1 - distance / 46, 0, 1) ** 2;
+    if (strength < .015) return;
+    if (event.key === 'vehicle_tire_blowout') this.play('tire-pop', distance / 343, { x: event.x, z: event.z }, { strength });
+    else if (event.key === 'vehicle_tire_puncture') this.play('tire-air', distance / 343, { x: event.x, z: event.z }, { strength });
+  }
+
+  private updateVehicleDamageAudio(frame: AudioFrame, now: number): void {
+    const damage = frame.vehicleDamage;
+    const audible = this.enabled && !frame.paused && frame.inVehicle && !frame.helicopter && !frame.marine && !frame.indoors;
+    const previous = this.vehicleDamageAudio;
+    // Never replay a puncture when entering an already damaged car or restoring a save.
+    const continuous = audible && damage && previous?.id === damage.id
+      && damage.time >= previous.time && damage.time - previous.time < .5;
+    if (continuous) {
+      if (damage.blownMask & ~previous.blownMask) this.play('tire-pop');
+      else if (damage.puncturedMask & ~previous.puncturedMask) this.play('tire-air');
+      if (damage.lampMask & ~previous.lampMask) this.play('lamp-break');
+    }
+    this.vehicleDamageAudio = damage && audible ? { id: damage.id, time: damage.time,
+      puncturedMask: damage.puncturedMask, blownMask: damage.blownMask, lampMask: damage.lampMask } : undefined;
+    const flap = audible ? clamp(damage?.tireFlap ?? 0, 0, 1) : 0;
+    const hz = audible ? clamp(damage?.wheelHz ?? 0, 0, 24) : 0;
+    const surface = frame.x !== undefined && frame.z !== undefined ? surfaceAt({ x: frame.x, z: frame.z }) : 'asphalt';
+    const scrape = audible ? clamp(damage?.rimScrape ?? 0, 0, 1)
+      * (surface === 'gravel' ? .18 : 1) * (1 - clamp(frame.wet ?? 0, 0, 1) * .28) : 0;
+    if (this.vehicle && scrape > .01 && !this.rimGrindGain) {
+      // Two continuous voices for the whole occupied car, irrespective of failed wheel count.
+      this.rimGrindGain = this.loopNoise(this.vehicle, 0, 2300, 'bandpass', 1.2);
+      this.rimRingGain = this.keep(this.context!.createGain()); this.rimRingGain.gain.value = 0;
+      this.rimRingGain.connect(this.vehicle);
+      this.rimRing = this.loopTone('triangle', 710, this.rimRingGain, 1);
+    }
+    if (this.rimGrindGain) this.target(this.rimGrindGain.gain, scrape * .075, .065);
+    if (this.rimRingGain) this.target(this.rimRingGain.gain, scrape * (.012 + .004 * Math.sin(now * 17)), .035);
+    if (this.rimRing) this.target(this.rimRing.frequency, 520 + hz * 29 + Math.sin(now * 23) * 35, .035);
+    if (flap > .015 && hz > .35 && this.vehicle && now >= this.nextTireFlap) {
+      // A flattened carcass strikes once per revolution; no catch-up burst after a stalled frame.
+      this.noiseHit(now, .048, flap * .065, 540, 'lowpass', this.vehicle, .002);
+      this.tone(91 + hz * 2, now, .065, flap * .032, 'triangle', this.vehicle, 43);
+      this.nextTireFlap = now + 1 / clamp(hz, .6, 16);
+    } else if (flap <= .015) this.nextTireFlap = now;
   }
 
   /** Collision feedback scaled by the simulation impulse. */
@@ -1051,6 +1192,9 @@ export class AudioEngine {
     this.animalSounds?.dispose();
     this.helicopters?.dispose();
     this.helicopters = undefined;
+    this.watercraft?.dispose();
+    this.watercraft = undefined;
+    this.rail?.dispose(); this.rail = undefined;
     for (const source of this.voices) this.stopVoice(source);
     for (const source of this.continuous) {
       try { source.stop(); } catch { /* Already stopped. */ }
@@ -1084,7 +1228,11 @@ export class AudioEngine {
     limiter.attack.value = 0.006;
     limiter.release.value = 0.21;
     limiter.connect(this.master); this.homeOutput=limiter;
-    this.opening = new OpeningVoicePlayer(context, limiter);
+    const review=import.meta.env?.DEV && ['localhost','127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('review')==='high-water-mix';
+    const regionalMix=import.meta.env?.DEV && ['localhost','127.0.0.1'].includes(location.hostname) && ['act-v','act-vi','finale','early-leads'].includes(new URLSearchParams(location.search).get('mix')??'');
+    const dialogueBus=review||regionalMix?this.keep(context.createGain()):limiter;
+    if(review||regionalMix)dialogueBus.connect(limiter);
+    this.opening = new OpeningVoicePlayer(context, dialogueBus);
     this.opening.setPaused(this.paused);
     this.racing.attach(context, limiter);
     const microphone = this.keep(context.createGain());
@@ -1099,6 +1247,10 @@ export class AudioEngine {
     this.vehicle = this.keep(context.createGain());
     this.vehicle.gain.value = 0;
     this.vehicle.connect(limiter);
+    if(import.meta.env?.DEV)void import('../scripts/regional-review/mix').then(m=>{m.observeRegionalMix(context,'engine',this.vehicle!);m.observeRegionalMix(context,'street',this.ambience!);m.observeRegionalMix(context,'master',this.master!);});
+    if(regionalMix)void import('../scripts/regional-review/act-v-mix').then(m=>m.installActMix(context,dialogueBus,this.vehicle!,this.ambience!,()=>this.opening?.scene));
+    if(review){const nodes={voice:dialogueBus,engine:this.vehicle,street:this.ambience,mix:this.master};
+      void import('../scripts/high-water-qa/mix').then(({installMixReview})=>installMixReview(context,nodes));}
     this.effects = this.keep(context.createGain());
     this.effects.gain.value = 0.7;
     // Control rapid-fire/impact overlap before it reaches the shared mix, preserving dialogue and radio headroom.

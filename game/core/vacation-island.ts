@@ -76,7 +76,8 @@ export function vacationPrompt(s: GameState, world: WorldDefinition): string | n
     if (attraction.postcard && vacation.postcards.includes(attraction.postcard)) return `Enjoy ${attraction.name} · postcard collected`;
     return attraction.prompt;
   }
-  if (s.venue || s.safehouse.inside || s.player.vehicleId) return null;
+  // South Ferry serves the evacuation and its December crossing once Founders’ Night begins.
+  if (s.regional?.storm || s.venue || s.safehouse.inside || s.player.vehicleId) return null;
   const boarding = vacationBoardingPoint(world);
   if (!boarding || distance(s.player, boarding) > 2.8 || !clearFootSegment(s.player, boarding, world, .28)) return null;
   return vacationAccessReason(s) ?? `Board for ${ISLAND_NAME} · use 1 holiday voucher`;
