@@ -37,6 +37,7 @@ import { MARINAS, MARINE_BOUNDS, MARINE_OBSTACLES, MARINE_BUOYS } from './marine
 import { isWatercraft } from './core/watercraft';
 import { drawRailMap } from './ui-rail-transit';
 import { drawRampageMap } from './ui-rampage-map';
+import { drawContainmentMap } from './ui-containment';
 
 import { HOME, hasHomeKeys } from './safehouse';
 import { WORKSHOP_LOCATION } from './workshop';
@@ -354,6 +355,8 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   drawRailMap(ctx, state, x, z, full, symbolScale);
   drawRampageMap(ctx, state, x, z, scale, full, symbolScale);
   const personalIds = new Set(state.workshop?.cars.filter(car => car.status === 'out').map(car => car.id) ?? []);
+  const containmentIds = new Set(state.containment?.blocks.filter(block => block.phase !== 'withdrawing')
+    .flatMap(block => block.vehicleIds) ?? []);
   for (const vehicle of state.vehicles) {
     if (personalIds.has(vehicle.id) && vehicle.id !== state.player.vehicleId) {
       if (full || Math.hypot(vehicle.x - p.x, vehicle.z - p.z) <= span)
@@ -378,7 +381,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       paintAircraft(ctx, x(vehicle.x), z(vehicle.z), vehicle.heading, (full ? 9 : 11) * symbolScale, color);
       continue;
     }
-    if (vehicle.role !== 'police' || state.wanted.phase === 'clear') continue;
+    if (vehicle.role !== 'police' || state.wanted.phase === 'clear' || containmentIds.has(vehicle.id)) continue;
     mapSign('beacon', x(vehicle.x), z(vehicle.z), full ? 15 : 19, state.wanted.phase === 'search' ? '#dac5cc' : '#f34a6a');
   }
   for (const ped of state.peds) {
@@ -625,6 +628,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     ctx.font = `${Math.round(8 * symbolScale)}px monospace`;
     ctx.fillText('ANCHORS · LANDINGS     CYAN · WATER ROUTE     RED · MARINE POLICE', x((bounds.minX + bounds.maxX) / 2), z(MARINE_BOUNDS.maxZ + 22));
   }
+  drawContainmentMap(ctx, state, x, z, scale, full, symbolScale);
   if (marine && currentVehicle) { paintBoat(ctx, x(p.x), z(p.z), currentVehicle.heading, (full ? 9 : 12) * symbolScale, '#ffffff'); return; }
   ctx.save(); ctx.translate(x(p.x), z(p.z));
   const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);

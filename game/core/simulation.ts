@@ -70,6 +70,9 @@ import { streetLineOfSight } from './street-senses';
 import { patrolDestination, recordPatrolSighting } from './patrol-search';
 import { deployFootOfficer, ensurePoliceCrew, firedOnPeople, isCatalogFirearm, isStreetFirearm, officerCanSee, patrolCanSee, patrolExitForPursuit, stepFootOfficer, updatePoliceCrews } from './police-pursuit';
 import { responseProfile } from './police-response';
+import { createPoliceContainment } from '../police-containment';
+import { containmentReservedSlots, containmentVehicleInput, isContainmentVehicle, retirePoliceContainment,
+  stepContainmentContacts, stepPoliceContainment, type ContainmentVehicleRequest, type PoliceContainmentHooks } from './police-containment';
 import { policeAgencyMayRespond, policeUnitProfile, selectPoliceVehicle } from '../police-fleet';
 import { groundPoliceAssignments, observePoliceDispatch, policeAssignmentPriority, policeCarHasFieldCrew, policeDispatchPlan, rememberPoliceDispatch } from './police-dispatch';
 import { campaignDestination, campaignObjective, CAMPAIGN_VEHICLE_IDS, createCampaign, currentCampaignVehicle } from './campaign';
@@ -377,7 +380,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
     protagonists: freshProtagonists(starter, 0, starter.id), rare: createRareState(nightSeed), racing: createStreetRacing(nightSeed), rampage: createRampage(nightSeed), industrial: createIndustrialState(),
     vehicles: [starter, target, vehicle('parked-coupe', 'coupe', 'parked', { x: -90, z: 34 }), vehicle('parked-van', 'van', 'parked', { x: 15, z: 91 }, Math.PI / 2)],
     player: { ...copyPoint(starter), heading: 0, vehicleId: starter.id, health: 100, cash: 250, moving: false, sprinting: false, damageCooldown: 0 },
-    wanted: clearWanted(starter), street: newStreet(nightSeed), crime: createCrimeState(nightSeed),
+    wanted: clearWanted(starter), containment: createPoliceContainment(), street: newStreet(nightSeed), crime: createCrimeState(nightSeed),
     mission: { id: 'P00', stage: 'offer', completed: false, elapsed: 0, stageTime: 0, deliveryRewarded: false, rewarded: false, evidence: false, satchelRecovered: false, targetWrecked: false, failures: 0 },
     campaign: createCampaign(), story: freshStory(), city: createCityState(), businesses: createBusinessState(), night: createNightState(nightSeed), safehouse: freshSafehouse(), county: newCounty(),
     venue: null, venueWaypoint: null, holdups: freshHoldups(), armored: freshArmored(), heist: freshHeist(),
@@ -1580,6 +1583,37 @@ function vehicleComponentEvents(s: GameState, car: VehicleState, changes: readon
   }
 }
 
+/** A cordon spends an ordinary response slot and uses the same car/crew geometry. */
+function containmentHooks(s: GameState, w: WorldDefinition): PoliceContainmentHooks {
+  const candidate = (request: ContainmentVehicleRequest, relief?: VehicleState): VehicleState | undefined => {
+    const model = vehicleDefinition(request.modelId);
+    if (relief && (!s.vehicles.includes(relief) || relief.role !== 'police' || relief.driver !== 'police'
+      || !/^(patrol-|containment-)/.test(relief.id) || policeCarHasFieldCrew(s, relief)
+      || relief.id === s.player.vehicleId || relief.id === s.checkpoint?.vehicle.id
+      || s.workshop.cars.some(record => record.id === relief.id) || s.lottery.ownedCars.includes(relief.id)
+      || Object.values(s.protagonists.poses).some(pose => pose.vehicleId === relief.id))) return;
+    if (!model || s.vehicles.some(car => car.id === request.id)
+      || s.vehicles.length - (relief ? 1 : 0) >= vehiclePopulationLimit(w)) return;
+    const car = vehicle(request.id, model.kind, 'police', request.position, request.heading, model.id);
+    return clearVehiclePlacement(car, s, w) ? car : undefined;
+  };
+  return {
+    canPlace: (request, relief) => !!candidate(request, relief),
+    spawn: (request, relief) => {
+      const car = candidate(request, relief); if (!car) return;
+      ensurePoliceCrew(car); car.siren = true;
+      // The director offers only a remote, unseen crew. Validate the complete
+      // replacement first so a rejected placement cannot consume an assignment.
+      if (relief) s.vehicles.splice(s.vehicles.indexOf(relief), 1, car);
+      else s.vehicles.push(car);
+      rememberPoliceDispatch(s, car.modelId);
+      return car;
+    },
+    emit: (key, extra) => emit(s, 'pursuit', key, extra),
+    wheelEvents: (car, events) => vehicleComponentEvents(s, car, events),
+  };
+}
+
 /** Approximate the contact patch on the struck face, preserving which corner
  * meets a narrow obstacle or the other car. The footprint remains authoritative. */
 function vehicleImpactPoint(car: VehicleState, other: Vec2, nx: number, nz: number): Vec2 {
@@ -2096,6 +2130,7 @@ export function routeTo(start: Vec2, end: Vec2, w: WorldDefinition): Vec2[] {
   return findStreetRoute(start, end, w).slice(1);
 }
 function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition): GameInput {
+  const containment = containmentVehicleInput(s, car); if (containment) return containment;
   const racing = streetRaceInput(s, car, dt, w); if (racing) return racing;
   if (isAmbientTrafficDriver(car) && !scheduledRegionalBus(car.id)) return trafficInput(s, car, dt, w);
   const c = { ...EMPTY_INPUT }; if (car.health <= 0) return c; car.aiTimer -= dt;
@@ -2217,7 +2252,8 @@ function spawnPursuit(s: GameState, w: WorldDefinition, active: number, viewBoun
     ? outsideView(point, viewBounds)
     : distance(p, point) > 95;
   const heightened=s.highWater?.officerDown && districtAt(s.player.x,s.player.z)?.id==='blackglass';
-  const desired = Math.min(4, response.groundUnits + (heightened || s.highWater?.beat === 'clear' ? 1 : 0));
+  const desired = Math.max(1, Math.min(4, response.groundUnits + (heightened || s.highWater?.beat === 'clear' ? 1 : 0))
+    - containmentReservedSlots(s));
   const authoredUnmarked = !s.city.freeRoam && (s.highWater?.beat === 'clear' || s.highWater?.beat === 'cordon' ||
     s.highWater?.officerDown && districtAt(s.wanted.lastKnown.x, s.wanted.lastKnown.z)?.id === 'blackglass' ||
     s.retaliation?.alarm && ['shops', 'clinic'].includes(s.retaliation.stage) || s.story.stage === 'm08_escape' || s.campaign.courtesy === 'escape');
@@ -2229,7 +2265,7 @@ function spawnPursuit(s: GameState, w: WorldDefinition, active: number, viewBoun
   // vehicle is out of sight. Never add a fifth vehicle or erase a visible crew.
   const priority = plan.heavy ? 4 : plan.agency === 'military' ? 3 : plan.agency === 'swat' ? 2 : 1;
   const relief = active >= desired ? assignments.map(unit => unit.car).filter((car): car is VehicleState =>
-    !!car && car.driver === 'police' && car.health > 0 && !policeCarHasFieldCrew(s, car) &&
+    !!car && car.driver === 'police' && car.health > 0 && !policeCarHasFieldCrew(s, car) && !isContainmentVehicle(s, car) &&
     policeAssignmentPriority(car.modelId) < priority && distance(car, p) > 160 && offCamera(car))
     .sort((a, b) => policeAssignmentPriority(a.modelId) - policeAssignmentPriority(b.modelId) || distance(b, p) - distance(a, p))[0] : undefined;
   if (active >= desired && !relief) return;
@@ -2355,6 +2391,7 @@ function beginPursuit(s: GameState, tier = 1, reportedAt = activePosition(s)) {
     car.siren = !!car.flight || !!car.marine || policeAgencyMayRespond(policeUnitProfile(car.modelId).agency, tier);
 }
 function updatePursuit(s: GameState, dt: number, w: WorldDefinition, stopped: boolean, viewBounds?: ViewBounds) {
+  stepPoliceContainment(s, dt, w, containmentHooks(s, w), viewBounds);
   const wanted = s.wanted;
   observePoliceDispatch(s);
   const p = activePosition(s);
@@ -3163,6 +3200,11 @@ function dispatchObjective(s:GameState,w:WorldDefinition):Objective {
  * vehicle rehearsals on their original dry baseline without reading UI settings. */
 export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds, climate?: ClimateFrame) {
   if (!Number.isFinite(dt) || dt <= 0) return;
+  // A clear record or an interior transition disarms equipment before any
+  // vehicle movement, including frames that return before the pursuit director.
+  if (s.wanted.phase === 'clear' || s.wanted.phase === 'cooldown' || s.recoveryTimer > 0 || s.player.health <= 0
+    || s.safehouse.inside || s.venue || s.yard || s.rail?.ride || s.lottery.vacation.trip)
+    retirePoliceContainment(s);
   validatePlayerCover(s, input);
   if ((railRiding(s) || industrialOperating(s) || holdsMercerJack(s)) && (s.foot.cover || s.foot.coverCandidate)) releasePlayerCover(s);
   syncAnimalInjury(s, activeProtagonist(s));
@@ -3493,6 +3535,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
   }
   stepAirSupport(s, dt, physical, helicopterHooks(s, physical), viewBounds, vehiclePopulationLimit(physical));
   resolveVehiclePairs(s, physical, collisionIndex, clearVehiclePoses);
+  stepContainmentContacts(s, containmentHooks(s, physical));
   if(mercerLaneOpen(s))for(const car of s.vehicles)if(car.driver)meetMercerPalletInVehicle(s,car);
   if(s.friday&&(fridayHandling(s)||s.friday.stage==='travel'||s.friday.stage==='settle'||s.player.vehicleId===FRIDAY.lift.id||s.friday.payee&&!s.friday.leftBay))stepFriday(s,input,dt,collisionIndex,fridayHooks(s,w),liftSpeed);
   if (controlled) {

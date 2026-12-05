@@ -61,6 +61,10 @@ Thread an Aster hatchback through traffic, carry a load in a Union Panel, or fee
 
 **A pursuit is about being seen.** Put a building between you and the patrol, break contact, then stay out of sight while the search runs. Reckless collisions can bring police attention even when you aren’t following a story lead.
 
+**At three stars, watch the road ahead.** Sustained vehicle pursuits can bring a physical police roadblock on the street where you were last seen heading. A real patrol car holds the line, using one of the existing response slots. Dispatch announces its location; the wanted display and atlas show the cordon and the compass side of its open lane. Take another turn, thread the opening, or push through the car and accept the impact.
+
+**At four stars, the tires are at stake.** A reflective scissor strip unfolds ahead of the blocking car. Only the wheels that actually cross it are punctured; pressure loss, pulling, grip and later tire failure use the car's existing damage system. Brake early and aim for the marked opening. The strip can catch other vehicles too. Roadblocks need a wide, clear stretch of road, appear outside the camera with room to react, and never follow a hidden player. The equipment retracts when the pursuit clears; any damaged tires still need repairs. [Police containment rules and controls](docs/police-containment.md).
+
 <div align="center">
 
 ![A Crown Regent turns through Blackglass with a police patrol in pursuit, then breaks contact around the next block.](docs/showcase/gameplay/after-hours.gif)
