@@ -14,6 +14,23 @@ Select a marker or list entry to open its card. The card identifies the location
 
 At a distant zoom, nearby markers gather into numbered groups. Select a group to zoom into its places. The selected place and current objective stay identifiable. **You** recenters the map on your position, **World** fits the currently accessible geography, and **Route** fits the displayed route. The scale bar changes with the map's zoom.
 
+## The survey sheet
+
+The mainland atlas is drawn as a surveyed map sheet rather than a street diagram. It is built from the same world definitions the game uses, so what it shows is where things are.
+
+- **Sea and shore.** Open water, three shelf bands that deepen away from land, a drawn coastline, the tidal channel, pools and field drains, marked boat lanes and the limit of navigation.
+- **Land use.** Each city district carries its own ground tone. Parks, the county's field patchwork, woodland, beach, piers, decks and aprons are separate inks.
+- **Roads.** Through roads are brightest, streets are quieter and unpaved tracks are drawn as tracks. Bridges carry their own casing. At a distant zoom, side streets thin so the through roads read first; at a close zoom, centre lines appear.
+- **Rail.** The BAYLINK loop with its stations, and the freight line with ties.
+- **Buildings.** Footprints are tinted by use, and signed premises are lighter than anonymous ones. Yards, fences and street trees appear as you zoom in.
+- **Lettering.** Region, district, water, hamlet, station, road and premises names arrive with zoom and give way to each other instead of overprinting. City streets have no authored names, so only county and regional roads are lettered.
+
+**Key** in the map tools opens the map key: every line and area ink on the sheet, followed by the place categories.
+
+Letters across the top and numbers down the side divide the sheet into 200 m squares. The caption names the district or water under the cursor, or under the centre of the map without one, with its square, such as `Breakwater · B15`. A selected place's card gives its square too.
+
+The sheet shows only geography the campaign has opened. Bellwether County and each later region appear when they open, as before. Saltwind Cay uses the same sea, shelf and sand inks on its own sheet. The gameplay minimap keeps its existing street plan.
+
 ## Controls
 
 ### Mouse, keyboard and touch
@@ -118,12 +135,13 @@ This edition creates an initial, static world state. It does not read a campaign
 | --- | --- |
 | `game/atlas-catalog.ts` | Pure, current-state destination catalog assembled from existing content and discovery records. |
 | `game/atlas-map.ts` | Scene domains, accessible map extents, coordinate transforms, zoom constraints and shared map drawing helpers. |
+| `game/atlas-cartography.ts` | The mainland survey sheet: sea, land use, road hierarchy, rail, building footprints, lettering, sheet squares, the map key's entries and place names for the caption. Painted once per view into a cached canvas and released when the atlas closes. |
 | `game/atlas-routing.ts` | Personal route previews, current-scene position, domain eligibility, route validation and road/water/walking transfers. |
 | `game/navigation-guidance.ts` | Pure route projection, remaining distance, turn lookahead, arrival and unavailable/off-route cues. |
 | `game/atlas-preferences.ts` | Small, bounded notebook format independent of campaign persistence. |
 | `game/ui-atlas.ts` · `game/atlas.css` | Destination finder, map interaction, selection cards, notebook controls and navigation slip. |
 | `game/entry.ts` · `game/atlas-viewer.ts` | Explicit visitor entry and static world browsing without creating the game engine. |
-| `game/ui-map.ts` | Existing world cartography and live overlays, using the atlas's view transform when requested. |
+| `game/ui-map.ts` | Minimap cartography and all live overlays. The interactive atlas paints the survey sheet beneath those overlays. |
 | `game/ui.ts` · `game/main.ts` · `game/input.ts` | Existing dialog, input and route selection integration. |
 
 Existing mission routing and simulation pathfinders remain the authority for their own gameplay. The new modules consume them for personal previews without changing their policies. Static route and shoreline work is cached or bounded; catalog updates and route recalculation are throttled rather than performed for every rendered frame. These choices are implementation limits, not a claim of measured performance on every device.
@@ -147,3 +165,19 @@ Local validation below was performed after integrating `main` through `d81259d`.
 No new tests, assertions, audit suites or CI triggers are introduced by this feature. Release validation uses the repository's existing checks and manual review paths. Record browser or graphics limitations explicitly; a passing build alone does not establish rendering, device performance, controller behavior or end-to-end gameplay acceptance.
 
 The existing suites run were `input`, `navigation-scale`, `world`, `storage`, `campaign-save`, `railway` and `render-architecture`. Baseline and candidate both fail the fleet population-budget expectation, the count of neighboring roof comparisons, and the roof distinction for `city-block-12-4-456` versus `city-block-10-1-353`. The same 77 other tests pass; no test or simulation fixture was altered to change those outcomes.
+
+### Survey sheet
+
+Performed on a local development build of the survey sheet branch, based on `main` at `03a507f`, in the desktop app's browser at 1440 × 900.
+
+| Validation | Observed result |
+| --- | --- |
+| Existing TypeScript check | Passed locally (`npx tsc --noEmit`). |
+| Sheet review, opening city | Reviewed at overview, district and street zooms: district tones, road hierarchy, BAYLINK and freight rail, piers, harbor names, building footprints, premises names, sheet squares. The first pass found side streets dominating at a distance, district tones too close together, oversized overview lettering and muddy road names; all four were corrected and reviewed again. |
+| Sheet review, later territory | Bellwether County, Northbank, Upper Bellwether, Charter City and Saltmere Reach were painted in the same browser by calling the sheet with that territory opened, not by playing to those chapters. Each was reviewed at overview and at street zoom: named streets, district lettering, fields, streams and the Saltmere beach and boardwalk. |
+| Saltwind Cay sheet | Painted in the same browser with a stand-in trip position. Not reached through a lottery holiday. |
+| Far Shore | Only its sea colour changed. Not opened. |
+| Map key, caption and sheet squares | Key opened and closed from the map tools; cursor caption and the selected card's square checked against the sheet edge. A class-name clash that distorted the key's swatches was found and corrected. |
+| Gameplay session | New game started locally with the 3D renderer running. Opened the atlas, searched for Mercer Diner, previewed and set its route, returned to the street with the minimap and guidance slip following it, reopened the atlas with the route active, zoomed, dragged and opened the key. No console errors and no graphics context loss. |
+| Narrow layout | Emulated at 420 × 860. The added Key tool pushed the zoom-in button onto a second row; the narrow tool spacing was tightened and all six tools reviewed on one row. No physical touch device. |
+| Controller | Not reviewed for this change. The sheet adds no controller input. |

@@ -41,7 +41,8 @@ import { drawPoliceHuntArea, drawPoliceHuntContact, policeHuntMapDescription } f
 
 import { HOME, hasHomeKeys } from './safehouse';
 import { WORKSHOP_LOCATION } from './workshop';
-import { drawAtlasIsland, drawAtlasRail, drawAtlasRoadLabels, paintAtlasRoute, type AtlasMapView } from './atlas-map';
+import { drawAtlasIsland, drawAtlasTrains, paintAtlasRoute, type AtlasMapView } from './atlas-map';
+import { paintMainlandChart } from './atlas-cartography';
 
 const coast=Array.from({length:100},(_,i)=>{const z=WORLD.bounds.minZ+(WORLD.bounds.maxZ-WORLD.bounds.minZ)*i/99;return {x:tidalEdge(z),z};});
 const poolOutlines=POOLS.map(q=>Array.from({length:40},(_,i)=>poolBank(q,i*Math.PI/20)));
@@ -86,7 +87,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     const scale=interactive?view.scale*pixelRatio:full?Math.min(w/(FAR_SHORE.maxX-FAR_SHORE.minX+12),h/(FAR_SHORE.maxZ-FAR_SHORE.minZ+12)):Math.min(w,h)/span;
     const midX=interactive?view.center.x:full?(FAR_SHORE.minX+FAR_SHORE.maxX)/2:p.x,midZ=interactive?view.center.z:full?(FAR_SHORE.minZ+FAR_SHORE.maxZ)/2:p.z;
     const x=(v:number)=>w/2+(v-midX)*scale,z=(v:number)=>h/2+(v-midZ)*scale;
-    ctx.fillStyle='#2d2c30';ctx.fillRect(0,0,w,h);
+    ctx.fillStyle=interactive?'#131c2a':'#2d2c30';ctx.fillRect(0,0,w,h);
     for(const part of stormSites.island.parts){
       if(part.bottom>.5||part.width*part.depth<5)continue;
       ctx.fillStyle=part.solid?'#515054':part.width>90&&part.depth>60?'#858184':'#a9a8ac';
@@ -114,7 +115,14 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   const cx = interactive ? view.center.x : full ? (bounds.minX + right) / 2 : p.x, cz = interactive ? view.center.z : full ? (north + south) / 2 : p.z;
   const x = (v: number) => w / 2 + (v - cx) * scale, z = (v: number) => h / 2 + (v - cz) * scale;
   const visible = (px: number, pz: number, margin = 30 * symbolScale) => x(px) >= -margin && x(px) <= w + margin && z(pz) >= -margin && z(pz) <= h + margin;
-  ctx.fillStyle = interactive ? '#202b32' : '#1e1e21'; ctx.fillRect(0, 0, w, h);
+  // The interactive atlas is a surveyed sheet. The minimap keeps its own street plan below.
+  if (interactive) {
+    paintMainlandChart(ctx, { width: w, height: h, center: { x: cx, z: cz }, scale, ratio: pixelRatio }, { county: pass, regions });
+    // Live layers start from one known pen, whatever the last frame left behind.
+    ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#e5e4e8'; ctx.strokeStyle = '#a9a8ac';
+  } else {
+  ctx.fillStyle = '#1e1e21'; ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = interactive ? '#25363d' : '#2d2c30'; ctx.fillRect(0, z(bounds.maxZ + 1), w, h);
   ctx.fillStyle = interactive ? '#42494a' : '#363639'; ctx.fillRect(x(bounds.minX), z(bounds.minZ), worldWidth * scale, worldDepth * scale);
   if (interactive) for (const district of CITY_DISTRICTS) {
@@ -161,7 +169,8 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       ctx.strokeStyle = '#bbb8c0'; ctx.lineWidth = symbolScale; ctx.beginPath(); ctx.arc(bx, bz, r, 0, Math.PI * 2); ctx.stroke();
     }
   }
-  if(pass && (full || p.x>COUNTY_EDGE-165)) {
+  }
+  if(!interactive && pass && (full || p.x>COUNTY_EDGE-165)) {
     ctx.fillStyle='#3d3d40';ctx.fillRect(x(EAST_BANK),z(bounds.minZ),(COUNTY_END-EAST_BANK)*scale,worldDepth*scale);
     ctx.fillStyle='#424245';ctx.fillRect(x(COUNTY_EDGE),z(bounds.minZ),(EAST_BANK-COUNTY_EDGE)*scale,worldDepth*scale);
     ctx.fillStyle='#424245';ctx.fillRect(x(EAST_BANK),z(bounds.minZ),20*scale,worldDepth*scale);
@@ -199,7 +208,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     const car=state.vehicles.find(v=>v.id===state.county.parked?.id);
     if (car) mapSign('car', x(car.x), z(car.z), 17);
   }
-  for(const r of regions){
+  if(!interactive)for(const r of regions){
     const b=r.bounds;if(!full&&(p.x<b.minX-span||p.x>b.maxX+span||p.z<b.minZ-span||p.z>b.maxZ+span))continue;
     ctx.fillStyle=r.id==='upper'?'#424145':r.id==='saltmere'?'#4d524f':'#45464a';ctx.fillRect(x(b.minX),z(b.minZ),(b.maxX-b.minX)*scale,(b.maxZ-b.minZ)*scale);
     for(const road of r.roads){ctx.strokeStyle=road.surface==='gravel'?'#868589':'#a1a4a0';ctx.lineWidth=Math.max(.75,road.width*scale);ctx.beginPath();road.nodes.forEach((pt,i)=>i?ctx.lineTo(x(pt.x),z(pt.z)):ctx.moveTo(x(pt.x),z(pt.z)));ctx.stroke();}
@@ -217,8 +226,8 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       ctx.restore();
     }
   }
-  for(const gate of GATEWAYS.filter(g=>regions.some(r=>r.id===g.region))){ctx.lineWidth=Math.max(1,gate.road.width*scale);ctx.strokeStyle='#bcbbbf';ctx.beginPath();gate.road.nodes.forEach((p,i)=>i?ctx.lineTo(x(p.x),z(p.z)):ctx.moveTo(x(p.x),z(p.z)));ctx.stroke();}
-  if(regions.some(r=>r.id==='saltmere')&&(full||Math.abs(p.x-1840)<span&&Math.abs(p.z-770)<span+170)){
+  if(!interactive)for(const gate of GATEWAYS.filter(g=>regions.some(r=>r.id===g.region))){ctx.lineWidth=Math.max(1,gate.road.width*scale);ctx.strokeStyle='#bcbbbf';ctx.beginPath();gate.road.nodes.forEach((p,i)=>i?ctx.lineTo(x(p.x),z(p.z)):ctx.moveTo(x(p.x),z(p.z)));ctx.stroke();}
+  if(!interactive&&regions.some(r=>r.id==='saltmere')&&(full||Math.abs(p.x-1840)<span&&Math.abs(p.z-770)<span+170)){
     ctx.save();ctx.fillStyle='#858188';ctx.strokeStyle='#c2bec6';ctx.lineWidth=.8;
     for(const deck of BOARDWALK_DECK_PANELS){
       ctx.fillRect(x(deck.x-deck.width/2),z(deck.z-deck.depth/2),deck.width*scale,deck.depth*scale);
@@ -240,8 +249,6 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     const gx=x(gate.limit.x),gz=z(gate.limit.z),size=full?4:6;
     ctx.strokeStyle='#a9a8ac';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(gx-size,gz-size*.55);ctx.lineTo(gx+size,gz+size*.55);ctx.moveTo(gx-size,gz+size*.55);ctx.lineTo(gx+size,gz-size*.55);ctx.stroke();
   }
-  if(interactive && view.scale >= .65) drawAtlasRoadLabels(ctx,
-    [...(pass?COUNTY_ROADS:[]),...regions.flatMap(region=>region.roads),...GATEWAYS.filter(gate=>regions.some(region=>region.id===gate.region)).map(gate=>gate.road)],x,z,symbolScale);
   if (state.campaign.stage === 'm02_choice') {
     const receiving = CAMPAIGN_LOCATIONS.cargoDropoff;
     ctx.save(); ctx.translate(x(receiving.x), z(receiving.z));
@@ -343,7 +350,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     }
     ctx.restore();
   }
-  if(interactive && !places) drawAtlasRail(ctx, state, x, z, symbolScale);
+  if(interactive && !places) drawAtlasTrains(ctx, state, x, z, symbolScale);
   else drawRailMap(ctx, state, x, z, full, symbolScale);
   drawEmergencyMap(ctx, state, x, z, full, symbolScale);
   if(places || state.rampage?.active)drawRampageMap(ctx, state, x, z, scale, full, symbolScale);
@@ -602,7 +609,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     }
     ctx.restore();
   }
-  if (full) {
+  if (full && !interactive) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const district of CITY_DISTRICTS) {
       const b = district.bounds, labelX = x((b.minX + b.maxX) / 2), labelZ = z(b.minZ + 24);
