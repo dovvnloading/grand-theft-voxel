@@ -94,7 +94,8 @@ import { updatePerformanceView, updatePerformanceHud } from './ui-performance';
 import type { PerformanceCapture, PerformanceProgress } from './performance';
 import type { RadioStationId } from './radio-content';
 import type { RadioStatus } from './radio';
-import { conditions, seasonMonths, seasonNames, weatherNames, type ClimateFrame, type SeasonSetting, type WeatherSetting } from './climate';
+import { blizzardStrength, conditions, seasonMonths, seasonNames, stormSeverity, surfaceLevel, weatherNames, type ClimateFrame, type SeasonSetting, type WeatherSetting } from './climate';
+import { roadConditionsAt, roadExposureAt } from './core/weather-driving';
 
 export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; bloodIntensity: 'full' | 'reduced' | 'off'; quality: 'high' | 'low'; season: SeasonSetting; weather: WeatherSetting; subtitleScale: number; sensitivity: number; bindings: Bindings }
 export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, bloodIntensity: 'full', quality: 'high', season: 'auto', weather: 'auto', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
@@ -843,20 +844,34 @@ export class GameUI {
     const animalWarning = animalThreat ? `${animalThreat.rabid ? 'RABID ' : ''}${ANIMAL_SPECIES[animalThreat.speciesId].name.toUpperCase()} · ${animalThreat.mode === 'windup' ? 'DODGE NOW' : 'KEEP YOUR DISTANCE'}` : '';
     const injuryWarning = state.animalInjury.bleedRemaining > 0 ? 'BLEEDING · USE A MEDKIT'
       : state.animalInjury.limpRemaining > 0 ? 'LEG INJURY · MOVEMENT SLOWED' : '';
+    const drivingSurface = region ? regionalDrivingSurface(region, position) : crossing ? 'paved' : ruralBank ? countySurface(position) : 'paved';
+    const roadExposure = roadExposureAt(position.x, position.z, !!state.yard);
+    const road = vehicle && !flight && !marine
+      ? roadConditionsAt(climate, state.time, position.x, position.z, vehicle.speed, drivingSurface !== 'paved', roadExposure) : undefined;
+    const weatherWarning = road && Math.abs(vehicle!.speed) > 2
+      ? road.hydroplane > .16 ? 'AQUAPLANING · EASE OFF THROTTLE'
+        : road.grip < .30 ? 'ICE & SNOW · BRAKE EARLY'
+          : stormSeverity(climate) > .7 && road.wind > .18 ? 'STRONG CROSSWINDS · REDUCE SPEED' : '' : '';
     const warning = !vehicle ? swimming ? (state.player.swimStamina ?? 1) < .2 ? 'LOW STAMINA · TREAD WATER' : '' : animalWarning || injuryWarning : vehicle.damage?.burning ? flight ? 'ENGINE FIRE · LAND NOW' : marine ? 'ENGINE FIRE · ABANDON VESSEL' : 'ENGINE FIRE · GET OUT'
       : vehicle.health <= 0 ? 'VEHICLE DISABLED'
         : (vehicle.damage?.heat ?? 0) >= .65 ? 'ENGINE OVERHEATING'
-          : vehicle.health < 25 ? 'ENGINE DAMAGE · REPAIR NEEDED' : driving?.condition.warning || injuryWarning;
+          : vehicle.health < 25 ? 'ENGINE DAMAGE · REPAIR NEEDED' : driving?.condition.warning || injuryWarning || weatherWarning;
     this.refs['vehicle-warning'].hidden = !warning;
     if (this.refs['vehicle-warning'].textContent !== warning) this.refs['vehicle-warning'].textContent = warning;
     this.refs['vehicle-cluster'].classList.toggle('vehicle-danger', !!vehicle?.damage?.burning || !!animalThreat || !!driving?.condition.blownMask);
     this.refs['vehicle-name'].textContent = vehicle?.name ?? (kianOnFoot ? 'KIAN' : 'MARA VENN');
     let roadCondition:string=conditions[climate.weather].road;
+    const settledSnow = surfaceLevel(climate, state.time, 'snow'), settledWater = surfaceLevel(climate, state.time, 'wet');
+    if (blizzardStrength(climate) > .35) roadCondition = 'WHITEOUT · PACKED SNOW';
+    else if (settledSnow > .3) roadCondition = 'SNOW & ICE';
+    else if (settledWater > .85) roadCondition = 'STANDING WATER';
+    else if (settledWater > .35) roadCondition = 'WET ASPHALT';
     if(vehicle && (region || ruralBank || crossing)){
-      const surface=region?regionalDrivingSurface(region,position):crossing?'paved':countySurface(position), wet=conditions[climate.weather].wet>.35;
+      const surface=drivingSurface, wet=settledWater>.35;
       if([COUNTY.publicScale,COUNTY.privateScale].some(p=>Math.hypot(p.x-position.x,p.z-position.z)<5.2))roadCondition='WEIGHBRIDGE DECK';
-      else if(conditions[climate.weather].snow<.35 && surface!=='paved')roadCondition=surface==='gravel'?(wet?'WET GRAVEL':'PACKED GRAVEL'):(wet?'SOFT GROUND':'FIELD TRACK');
+      else if(settledSnow<.35 && surface!=='paved')roadCondition=surface==='gravel'?(wet?'WET GRAVEL':'PACKED GRAVEL'):(wet?'SOFT GROUND':'FIELD TRACK');
     }
+    if (road && roadExposure < .1) roadCondition = 'COVERED PAVEMENT';
     const condition = Math.round(vehicle?.health ?? state.player.health);
     this.refs['condition-label'].textContent = flight ? 'AIRFRAME CONDITION' : marine ? 'HULL CONDITION' : vehicle ? 'VEHICLE CONDITION' : 'HEALTH';
     this.refs['condition-value'].textContent = condition + '%'; this.refs['condition-bar'].style.width = condition + '%';

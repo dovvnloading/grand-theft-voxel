@@ -110,6 +110,8 @@ import { abortStreetRace, claimStreetRaceVehicle, createStreetRacing, interactSt
 import type { StreetRaceHooks } from '../street-racing-types';
 import { createIndustrialState, snapshotIndustrial, restoreIndustrial, industrialPrompt, interactIndustrial, stepIndustrial, industrialObjective, industrialPlayerInput, industrialOperating, leaveIndustrial } from './industrial';
 import type { IndustrialHooks } from '../industrial-types';
+import type { ClimateFrame } from '../climate';
+import { roadClimateAt, roadExposureAt, sampleRoadConditions, type RoadClimate } from './weather-driving';
 
 export const FIXED_STEP = 1 / 60;
 export const EMPTY_INPUT: GameInput = { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false, attack: false, dodge: false, sneak: false, command: false, aimX: 0, aimZ: 0 };
@@ -1843,51 +1845,75 @@ function resolveVehicleWorld(car: VehicleState, w: WorldDefinition, index: World
   return { moved: Math.abs(car.x - beforeX) + Math.abs(car.z - beforeZ) + Math.abs(car.heading - beforeHeading) > 1e-7,
     clear: clearPose, impulse, surface, point };
 }
-function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: number, w: WorldDefinition, index: WorldCollisionIndex, spec = vehicleSpec(car)) {
+function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: number, w: WorldDefinition, index: WorldCollisionIndex, spec = vehicleSpec(car), climate?: RoadClimate) {
   if (isHelicopter(car)) { stepHelicopter(s, car, input, dt, w, helicopterHooks(s, w)); return true; }
   if (isWatercraft(car)) { stepWatercraft(s, car, input, dt, w, watercraftHooks(s, w)); return true; }
   car.previous.x = car.x; car.previous.z = car.z; car.previous.heading = car.heading; car.damageCooldown = Math.max(0, car.damageCooldown - dt);
-  const throttle = car.health > 0 ? clamp(input.throttle, -1, 1) : 0, steering = clamp(input.steer, -1, 1);
+  let throttle = car.health > 0 ? clamp(input.throttle, -1, 1) : 0;
+  const steering = clamp(input.steer, -1, 1);
   const fx = Math.sin(car.heading), fz = -Math.cos(car.heading), forward = car.vx * fx + car.vz * fz;
   const onWeighbridge = Math.abs(car.x + 200) <= 32 && Math.abs(car.z - 40) <= 32;
   const region=regionAt(car);
   const rural = region ? regionalDrivingSurface(region,car) : lowerCounty(car) && isCountyWorld(w) ? countyDrivingSurface(car) : crossingAt(car)?'paved':null;
   const offroad = rural ? rural !== 'paved' : !onWeighbridge && !w.roads.vertical.some(x => Math.abs(car.x - x) < w.roads.width / 2) && !w.roads.horizontal.some(z => Math.abs(car.z - z) < w.roads.width / 2);
-  const brake = clamp(input.brake, 0, 1);
+  let brake = clamp(input.brake, 0, 1);
+  const exposure = roadExposureAt(car.x, car.z, !!s.yard);
+  const road = sampleRoadConditions(climate, car.x, car.z, Math.hypot(car.vx, car.vz), offroad, exposure);
+  if (road.grip < 1 && (car.driver === 'traffic' || car.driver === 'police' || car.driver === 'rival' || car.driver === 'racer')) {
+    // The route follower still owns direction. Give it a longer approach to a
+    // corner on ice, instead of letting every civilian hit it at dry-road speed.
+    const hazard = 1 - road.grip;
+    const safeSpeed = spec.topSpeed * (1 - .62 * hazard) / (1 + Math.abs(steering) * hazard * 1.4);
+    if (forward > safeSpeed) {
+      throttle = Math.min(0, throttle);
+      brake = Math.max(brake, clamp((forward - safeSpeed) / 5, 0, 1));
+    } else if (throttle > 0) throttle *= 1 - hazard * .28;
+  }
   vehicleComponentEvents(s, car, stepVehicleWear(car, dt, { throttle, brake, handbrake: input.handbrake, offroad,
     lateralSpeed: car.vx * -fz + car.vz * fx }));
   const condition = vehicleDamageHandling(car, s.time);
-  const enginePower = (.36 + .64 * clamp(car.health / 42, 0, 1)) * condition.acceleration;
+  const enginePower = (.36 + .64 * clamp(car.health / 42, 0, 1)) * condition.acceleration * road.drive;
   let acceleration = 0;
   if (throttle > 0) acceleration = spec.acceleration * enginePower * throttle * (1 - 0.38 * Math.min(1, Math.max(0, forward) / spec.topSpeed) ** 2);
-  else if (throttle < 0) acceleration = forward > 1.3 ? -spec.brakeForce * condition.braking * -throttle : spec.acceleration * enginePower * 0.65 * throttle;
+  else if (throttle < 0) acceleration = forward > 1.3 ? -spec.brakeForce * condition.braking * road.braking * -throttle : spec.acceleration * enginePower * 0.65 * throttle;
   acceleration -= Math.sign(forward) * (0.45 + Math.abs(forward) * 0.022 + forward * forward * 0.004);
   acceleration -= Math.sign(forward) * (1 - condition.topSpeed) * Math.min(8, Math.abs(forward) * .28);
-  if (brake > 0) acceleration -= Math.sign(forward) * Math.min(Math.abs(forward) / dt, spec.brakeForce * condition.braking * brake);
+  acceleration -= Math.sign(forward) * Math.min(Math.abs(forward) / dt, road.resistance);
+  if (brake > 0) acceleration -= Math.sign(forward) * Math.min(Math.abs(forward) / dt, spec.brakeForce * condition.braking * road.braking * brake);
   if (car.health <= 0) acceleration -= Math.sign(forward) * Math.min(Math.abs(forward) / dt, 5);
   car.vx += fx * acceleration * dt; car.vz += fz * acceleration * dt;
   car.steering += (steering - car.steering) * Math.min(1, 12 * dt);
-  car.heading += car.steering * spec.turnRate * (.4 + condition.grip * .6) * (car.id === TEST_CAR && s.campaign.testSport ? 1.14 : 1) * clamp(forward / 6.5, -1, 1) / (1 + Math.abs(forward) / spec.topSpeed * 0.55) * dt * (input.handbrake ? 1.28 : 1);
+  car.heading += car.steering * spec.turnRate * (.4 + condition.grip * .6) * road.steering * (car.id === TEST_CAR && s.campaign.testSport ? 1.14 : 1) * clamp(forward / 6.5, -1, 1) / (1 + Math.abs(forward) / spec.topSpeed * 0.55) * dt * (input.handbrake ? 1.28 : 1);
   car.heading += (condition.pull + condition.wobble) * clamp(forward / 12, -1, 1) * dt;
   car.heading = Math.atan2(Math.sin(car.heading), Math.cos(car.heading));
   const nx = Math.sin(car.heading), nz = -Math.cos(car.heading), rx = -nz, rz = nx;
   let longitudinal = car.vx * nx + car.vz * nz, lateral = car.vx * rx + car.vz * rz;
-  lateral *= Math.exp(-(input.handbrake ? 1.45 : spec.grip * (car.id === TEST_CAR ? (s.campaign.testSport ? 1.05 : 1.25) : 1)) * condition.grip * (offroad ? 0.83 : 1) * dt);
+  // Tire capacity is shared by acceleration/braking and cornering. Lifting off
+  // restores lateral bite; a locked handbrake leaves considerably more slide.
+  const combinedGrip = road.grip * (1 - (1 - road.grip) * .28 * Math.max(brake, Math.abs(throttle)));
+  lateral *= Math.exp(-(input.handbrake ? 1.45 : spec.grip * (car.id === TEST_CAR ? (s.campaign.testSport ? 1.05 : 1.25) : 1)) * condition.grip * combinedGrip * (offroad ? 0.83 : 1) * dt);
+  const crosswind = road.wind * (rx * .9604 + rz * .2785) / Math.max(.7, Math.sqrt(spec.mass));
+  lateral += clamp(crosswind, -2.5, 2.5) * dt;
   longitudinal = clamp(longitudinal, -spec.reverseSpeed, spec.topSpeed * (car.health < 20 ? 0.7 : 1));
   // A tire failure slows the car through rolling resistance; it never snaps velocity to a lower cap.
   const damagedLimit = (longitudinal < 0 ? spec.reverseSpeed : spec.topSpeed) * condition.topSpeed;
   if (Math.abs(longitudinal) > damagedLimit) longitudinal -= Math.sign(longitudinal) * (Math.abs(longitudinal) - damagedLimit) * Math.min(1, dt * .65);
   if (rural === 'field' || rural === 'gravel') longitudinal *= Math.exp(-(rural === 'field' ? .34 : .085) * dt);
-  if (input.handbrake) longitudinal *= Math.exp(-0.5 * dt);
+  if (input.handbrake) longitudinal *= Math.exp(-0.5 * road.braking * dt);
   if (!car.driver && Math.abs(throttle) < 0.01) longitudinal *= Math.exp(-0.8 * dt);
   car.vx = nx * longitudinal + rx * lateral; car.vz = nz * longitudinal + rz * lateral;
   // A loaded lift starts slowly in reverse. Let an engaged pedal build momentum across ticks.
   const poweringLift = car.id === YARD.lift.id && car.health > 0 && Math.abs(throttle) > .08 && !brake && !input.handbrake;
-  if (!poweringLift && Math.abs(car.vx) + Math.abs(car.vz) < .025) { car.vx = 0; car.vz = 0; }
+  // Snow can reduce a gentle pedal's first impulse below the resting cutoff.
+  // Accumulate that impulse while powered, or controller input would never get
+  // the car moving. Releasing the pedal still lets the normal rest lock engage.
+  const poweringOnSnow = road.snow > .08 && car.health > 0 && Math.abs(throttle) > .08 && !brake && !input.handbrake;
+  if (!poweringLift && !poweringOnSnow && Math.abs(car.vx) + Math.abs(car.vz) < .025) { car.vx = 0; car.vz = 0; }
   car.x += car.vx * dt; car.z += car.vz * dt;
   const preImpactX = car.vx, preImpactZ = car.vz, contact = resolveVehicleWorld(car, w, index);
   damageVehicle(s, car, contact.impulse, contact.point?.x ?? car.x, contact.point?.z ?? car.z, car.vx - preImpactX, car.vz - preImpactZ, false, contact.surface, contact.point); car.speed = Math.hypot(car.vx, car.vz);
-  car.wheelSpin += longitudinal * dt / 0.36; car.brakeLight = brake > 0.1 || throttle < -0.1 || input.handbrake;
+  const wheelSlip = Math.sign(throttle) * Math.max(0, Math.abs(throttle) - .35) * (1 - road.drive) * clamp(14 - Math.abs(longitudinal), 0, 10);
+  car.wheelSpin += (longitudinal + wheelSlip) * dt / 0.36; car.brakeLight = brake > 0.1 || throttle < -0.1 || input.handbrake;
   return contact.clear;
 }
 function resolveVehiclePairs(s: GameState, w: WorldDefinition, index: WorldCollisionIndex, clearVehiclePoses: Set<VehicleState>, cars = s.vehicles) {
@@ -2911,8 +2937,10 @@ function dispatchObjective(s:GameState,w:WorldDefinition):Objective {
   return s.sideJob.active ? { title: freight ? 'Harbor work' : 'Night work', detail: (freight?'Bring the freight vehicle to ':'Deliver the repossessed vehicle to ')+name+'. Stop and press E.', target: recoveryBay(s.regional,w.locations.yard), label: name.toUpperCase()+' · $'+(s.sideJob.payout+(freight&&s.county.stage==='buyer'?75:0)), progress: 0.5 }
     : { title: 'The city is yours', detail: clerk+' keeps paid dispatch slips at '+name+'.', target: desk, label: clerk.toUpperCase()+' · DISPATCH DESK', progress: 1 };
 }
-/** Mutates only its state argument. Run at FIXED_STEP; render previous/current transforms. */
-export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds) {
+/** Mutates only its state argument. Run at FIXED_STEP; render previous/current transforms.
+ * The game passes its resolved visual/story climate. Omission keeps authored
+ * vehicle rehearsals on their original dry baseline without reading UI settings. */
+export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds, climate?: ClimateFrame) {
   if (!Number.isFinite(dt) || dt <= 0) return;
   syncAnimalInjury(s, activeProtagonist(s));
   const before = nutritionFrame(s);
@@ -2924,12 +2952,12 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     s.interactHeld = input.interact;
     input = { ...EMPTY_INPUT, interact: input.interact };
   }
-  stepGameFrame(s, input, dt, w, viewBounds);
+  stepGameFrame(s, input, dt, w, viewBounds, climate ? roadClimateAt(climate, s.time) : undefined);
   stepNutrition(s, s.time - before.time, before);
   stepLottery(s, Math.min(dt, Math.max(0, s.time - before.time)), { emit: (type, key, extra) => emit(s, type, key, extra) });
 }
 
-function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds) {
+function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds, climate?: RoadClimate) {
   if (!Number.isFinite(dt) || dt <= 0) return;
   if (railRiding(s)) {
     dt = Math.min(dt, 1 / 20); s.time += dt; s.tick++;
@@ -2949,7 +2977,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
       if (nearby < 200) localCars.push(car);
       if (nearby < 180 && (car.driver === 'traffic' || !car.driver && Math.hypot(car.vx, car.vz) > .05)) {
         const controls = car.driver === 'traffic' ? aiInput(s, car, dt, physical) : EMPTY_INPUT;
-        if (integrateCar(s, car, controls, dt, physical, index)) clear.add(car);
+        if (integrateCar(s, car, controls, dt, physical, index, undefined, climate)) clear.add(car);
       } else {
         Object.assign(car.previous, { x: car.x, z: car.z, heading: car.heading });
         if (nearby < 200) car.damageCooldown = Math.max(0, car.damageCooldown - dt);
@@ -2996,12 +3024,12 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
         clear.add(car); continue;
       }
       const controls = car.driver === 'traffic' ? aiInput(s, car, dt, w) : EMPTY_INPUT;
-      if (integrateCar(s, car, controls, dt, w, index)) clear.add(car);
+      if (integrateCar(s, car, controls, dt, w, index, undefined, climate)) clear.add(car);
     }
     resolveVehiclePairs(s, w, index, clear, s.yard.street);
     for (const car of s.yard.street) yieldToYardVehicles(car, rigs);
     stepYard(s, s.yard, input, dt, w, index, (car, controls, spec) => {
-      integrateCar(s, car, controls, dt, w, index, spec);
+      integrateCar(s, car, controls, dt, w, index, spec, climate);
     }, (key, extra) => emit(s, 'mission', key, extra));
     if(s.retaliation){
       const cover=rateCollisionWorld(s,w), hooks=rateHooks(s,w);
@@ -3084,7 +3112,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     hearPlayerHorn(s, EMPTY_INPUT, w);
     prepareTrafficFrame(s);
     for(const car of s.vehicles) if(car.driver==='traffic' && distance(car,s.player)<150) {
-      integrateCar(s,car,aiInput(s,car,dt,w),dt,w,index);
+      integrateCar(s,car,aiInput(s,car,dt,w),dt,w,index,undefined,climate);
     }
     if(s.player.x>COUNTY_EDGE)stepCrowd(s,dt,w,(type,key,extra)=>emit(s,type,key,extra),viewBounds);
     stepCoach(s,dt,hooks); return;
@@ -3224,7 +3252,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     }
     const clearPose = integrateCar(s, car, hasCombatStatus(s, car.id, 'stun') ? { ...EMPTY_INPUT, brake: 1, handbrake: true }
       : car === controlled ? fridayDrive(s,car,streetRacePlayerInput(s, input)) : car.driver === 'traffic' || car.driver === 'police' || car.driver === 'rival' || car.driver === 'racer'
-        ? aiInput(s, car, dt, isAmbientTrafficDriver(car) ? physical : w) : EMPTY_INPUT, dt, w, collisionIndex,fridayHandlingSpec(s,car));
+        ? aiInput(s, car, dt, isAmbientTrafficDriver(car) ? physical : w) : EMPTY_INPUT, dt, w, collisionIndex,fridayHandlingSpec(s,car),climate);
     if (clearPose) clearVehiclePoses.add(car);
   }
   stepAirSupport(s, dt, physical, helicopterHooks(s, physical), viewBounds, vehiclePopulationLimit(physical));

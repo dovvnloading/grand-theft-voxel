@@ -1,4 +1,106 @@
 import * as THREE from 'three';
+import type { CityUniforms } from './city-surfaces';
+import { dropWaves, stormRunoff, weatherNoise } from './weather-surfaces';
+import { sampleWeatherMap } from './weather-map';
+
+type CountyWeatherSurface = 'building' | 'ground' | 'asphalt' | 'gravel' | 'track' | 'plain';
+
+/** Preserve the county's authored maps and material detail, then add the same
+ * saved-clock weather as the city. No additional meshes or frame updates. */
+export function applyCountyWeather(material: THREE.MeshStandardMaterial, climate: CityUniforms | undefined,
+  surface: CountyWeatherSurface): void {
+  if (!climate) return;
+  const previous = material.onBeforeCompile, cacheKey = material.customProgramCacheKey();
+  const road = surface === 'asphalt' || surface === 'gravel' || surface === 'track';
+  const gravel = surface === 'gravel' || surface === 'track';
+  material.customProgramCacheKey = () => cacheKey + '/county-weather-v1/' + surface;
+  material.onBeforeCompile = (shader, renderer) => {
+    previous.call(material, shader, renderer);
+    Object.assign(shader.uniforms, climate);
+    shader.vertexShader = 'varying vec3 countyWeatherWorld; varying float countyWeatherUp;\n' + shader.vertexShader
+      .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
+        countyWeatherUp=inverseTransformDirection(transformedNormal,viewMatrix).y;
+      `)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 countyWeatherPosition=vec4(transformed,1.);
+        #ifdef USE_INSTANCING
+          countyWeatherPosition=instanceMatrix*countyWeatherPosition;
+        #endif
+        countyWeatherWorld=(modelMatrix*countyWeatherPosition).xyz;
+      `);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 countyWeatherWorld; varying float countyWeatherUp;
+      uniform float uWet,uRain,uSnowCover,uBlizzard,uStorm,uWind,uWeatherTime;
+      uniform vec3 uHarborSky;
+      ${sampleWeatherMap}
+      ${weatherNoise}
+      ${stormRunoff}
+      ${dropWaves}
+    `).replace('#include <roughnessmap_fragment>', `
+      float countySnow=0.,countyIce=0.,countyWet=0.,countyRelief=0.;
+      if(uWet>.001 || uSnowCover>.001) {
+        vec2 ground=countyWeatherWorld.xz;
+        float up=smoothstep(.14,.82,countyWeatherUp);
+        float roof=roofHeight(weatherSite(ground));
+        float exposed=roof>.25?smoothstep(-.55,.25,countyWeatherWorld.y-roof):1.;
+        float grain=cityNoise(ground*.71),drift=cityNoise(ground*vec2(.053,.13)+grain);
+        // Authored water remains water. The ground shader supplies its surveyed
+        // pool/drain mask; a rural water finish marks the modeled troughs.
+        float land=${surface === 'ground' ? '1.-water' : surface === 'building' ? '1.-step(7.5,countyFinish)' : '1.'};
+        float basin=smoothstep(.30,.84,stormRoadPatch(ground));
+        countyWet=uWet*land*exposed*(.18+.51*up)*(.66+.34*grain);
+        countySnow=uSnowCover*land*up*exposed*(.48+.30*drift+.18*grain+.18*uBlizzard);
+        ${road ? `
+          // Lane UVs are surveyed across each continuous road ribbon, so ruts
+          // bend with County 8 and the farm tracks instead of a city grid.
+          float across=vMapUv.x,edge=abs(across-.5)*2.;
+          float wander=.014*sin(vMapUv.y*6.283)+.008*sin(vMapUv.y*18.849+.85);
+          across+=wander;
+          float tyre=${surface === 'track'
+            ? 'min(abs(across-.32),abs(across-.68))'
+            : 'min(min(abs(across-.13),abs(across-.38)),min(abs(across-.62),abs(across-.87)))'};
+          float rut=1.-smoothstep(.025,.083,tyre);
+          float pack=.26+.48*smoothstep(.55,.96,edge)+.17*grain+.22*uBlizzard-rut*(.26-.10*uBlizzard);
+          countySnow=uSnowCover*up*exposed*clamp(pack,.035,.96);
+          countyIce=uSnowCover*(.25+.75*uBlizzard)*smoothstep(.22,.82,stormRoadPatch(ground))
+            *exposed*${gravel ? '.30' : '1.'};
+          countySnow*=1.-countyIce*(.45+.18*uBlizzard);
+          countyWet=uWet*exposed*${gravel ? '(.22+.16*grain)' : '(.45+.40*basin)'};
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.19,.27,.32),countyIce*.28);
+        ` : ''}
+        countySnow=clamp(countySnow,0.,.98);
+        diffuseColor.rgb*=1.-countyWet*${gravel || surface === 'ground' ? '.25' : '.34'};
+        if(up>.1 && uRain>.01 && land>.01) {
+          float rain=uRain*up*exposed*land;
+          float impact=rainContact(ground,uWeatherTime,uRain)*rain;
+          vec2 runoff=surfaceRunoff(ground,uWeatherTime,uWind);
+          countyRelief=impact*.024+runoff.x*uStorm*rain;
+          diffuseColor.rgb+=vec3(.042,.063,.079)*impact;
+          diffuseColor.rgb=mix(diffuseColor.rgb,uHarborSky*.23,basin*countyWet*uStorm*.12);
+        }
+        vec3 powder=mix(vec3(.37,.47,.56),vec3(.78,.84,.88),.22+.48*drift+.30*grain);
+        diffuseColor.rgb=mix(diffuseColor.rgb,powder,countySnow);
+      }
+      #include <roughnessmap_fragment>
+    `).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      roughnessFactor=mix(roughnessFactor,${gravel || surface === 'ground' ? '.48' : '.21'},clamp(countyWet,0.,1.));
+      roughnessFactor=mix(roughnessFactor,.94,countySnow);
+      roughnessFactor=mix(roughnessFactor,.25,countyIce*(1.-countySnow));
+    `).replace('#include <clearcoat_normal_fragment_begin>', `
+      normal=normalize(mix(normal,nonPerturbedNormal,countySnow*.78));
+      // Derivatives run in a uniform branch, including neighboring dry pixels,
+      // so a ripple cannot introduce an undefined slope at its shoreline.
+      if(uRain>.01) {
+        vec3 screenX=dFdx(-vViewPosition),screenY=dFdy(-vViewPosition);
+        vec3 across=cross(screenY,normal),along=cross(normal,screenX);
+        float area=dot(screenX,across);
+        vec3 gradient=dFdx(countyRelief)*across+dFdy(countyRelief)*along;
+        if(abs(area)>.000001)normal=normalize(normal-clamp(gradient/area,vec3(-.32),vec3(.32))*(1.-countySnow));
+      }
+      #include <clearcoat_normal_fragment_begin>
+    `);
+  };
+}
 
 /** One lateral cross-section repeats along the lane, including through bends. */
 export function countyRoadGrain(gravel:boolean,singleTrack:boolean){
@@ -48,7 +150,7 @@ export function countryGrain(){
   texture.magFilter=THREE.LinearFilter;texture.minFilter=THREE.LinearMipmapLinearFilter;texture.generateMipmaps=true;texture.needsUpdate=true;
   return texture;
 }
-export function countyBuildingMaterial(grain:THREE.Texture){
+export function countyBuildingMaterial(grain:THREE.Texture,climate?:CityUniforms){
   const material=new THREE.MeshStandardMaterial({roughness:.85});
   material.onBeforeCompile=shader=>{
     shader.uniforms.uCountyGrain={value:grain};
@@ -80,5 +182,6 @@ export function countyBuildingMaterial(grain:THREE.Texture){
         diffuseColor.rgb*=value;
       }`);
   };
+  applyCountyWeather(material,climate,'building');
   return material;
 }

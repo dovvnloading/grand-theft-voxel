@@ -110,7 +110,7 @@ import { PerformanceCapture } from './performance';
 import { CarRadio } from './radio';
 import { availableStations, stationById, type RadioStationId } from './radio-content';
 import { districtAt } from './city-content';
-import { climateAt, climateLevel, SEASONS, stormPulse, surfaceLevel, WEATHER, windAt } from './climate';
+import { blizzardStrength, climateAt, climateLevel, conditions, SEASONS, stormGust, stormPulse, stormSeverity, surfaceLevel, WEATHER, windAt, type ClimateFrame } from './climate';
 import { version } from '../package.json';
 import { streetRaceDefinition } from './street-racing-content';
 import { industrialAvailable, industrialOffers, industrialOperating, trackIndustrial } from './core/industrial';
@@ -169,6 +169,43 @@ let pendingAttack = false, pendingDodge = false, pendingCommand = false;
 let pendingReload = false, pendingWeaponCycle = false, pendingWeaponSlot: number | undefined;
 /** 0–1: how far the M05 rain front has rolled in. */
 let storyRain = 0;
+
+function naturalClimate(current: GameState): ClimateFrame {
+  const season = isDecember(current.regional?.finale) && settings.season === 'auto' ? 'winter' : settings.season;
+  return climateAt(current.time, current.city.freeRoam, season, settings.weather);
+}
+
+function wantsStoryRain(current: GameState): boolean {
+  const forecast = naturalClimate(current);
+  return started && settings.weather === 'auto' && !current.city.freeRoam && !isDecember(current.regional?.finale)
+    && conditions[forecast.weather].snow === 0 && surfaceLevel(forecast, current.time, 'snow') === 0 && (
+    !!current.regional?.storm
+    || current.campaign.courtesy === 'paged' || current.campaign.courtesy === 'seized'
+    || current.regional?.act?.beat === 'walkOut' || current.regional?.act?.beat === 'preparation'
+    || current.regional?.beat === 'wet' || current.regional?.beat === 'testimony');
+}
+
+/** Physics, sound and picture resolve the same saved-time front and manual hold. */
+function currentClimate(current: GameState): ClimateFrame {
+  const forecast = naturalClimate(current), from = conditions[forecast.previousWeather], to = conditions[forecast.weather];
+  // The authored winter and its thaw own their surface history. Replacing the
+  // outgoing snowy front with a dry endpoint would erase accumulated snow.
+  if (!started || current.city.freeRoam || settings.weather !== 'auto' || storyRain <= 0
+      || to.snow > 0 || surfaceLevel(forecast, current.time, 'snow') > 0) return forecast;
+  if (storyRain >= 1) return { ...forecast,
+    previousWeather: from.rain > 0 ? forecast.previousWeather : 'rain',
+    weather: to.rain > 0 ? forecast.weather : 'rain' };
+  const strength = storyRain * storyRain * (3 - 2 * storyRain);
+  if (to.rain > 0) {
+    // An incoming storm retains the rain already established by the story.
+    return from.rain > 0 ? forecast : { ...forecast,
+      blend: forecast.blend + (1 - forecast.blend) * strength * conditions.rain.rain / to.rain };
+  }
+  // Let a stronger outgoing front finish naturally during the story's ramp.
+  if (from.rain * (1 - forecast.blend) > conditions.rain.rain * strength) return forecast;
+  return { ...forecast, previousSeason: forecast.season, previousWeather: forecast.weather, weather: 'rain', blend: strength };
+}
+
 let warmStoryJob = '';
 let activeSavePrefix = restored.prefix;
 let selectedEnding:FerryDestination|null=null, pendingCredits=false;
@@ -1966,7 +2003,8 @@ function frame(now: number): void {
         }else heldDeparture=undefined;
       }else heldDeparture=undefined;
       const drivingInput = started && reviewRoadControls ? reviewRoadControls(current, controls, FIXED_STEP) : controls;
-      stepGame(current, drivingInput, FIXED_STEP, WORLD, renderer.groundViewBounds());
+      if (started) storyRain = Math.max(0, Math.min(1, storyRain + (wantsStoryRain(current) ? FIXED_STEP : -FIXED_STEP) / 8));
+      stepGame(current, drivingInput, FIXED_STEP, WORLD, renderer.groundViewBounds(), currentClimate(current));
       pendingYardCall = pendingCrewHorn = false;
       pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined; accumulator -= FIXED_STEP; steps++;
       pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
@@ -2025,13 +2063,7 @@ function frame(now: number): void {
     currentStatement=undefined;
   }
   if(pendingCredits&&!ui.dialogueBusy&&ui.screen==='game'){pendingCredits=false;screen('campaign');}
-  const forecast = climateAt(current.time, current.city.freeRoam, december&&settings.season==='auto'?'winter':settings.season, settings.weather);
-  // Marr's meeting is set in the rain. With weather on auto, a front rolls in from his page until Mara breaks free.
-  const rainScene = started && settings.weather === 'auto' && !current.city.freeRoam && (!!current.regional?.storm&&!december || current.campaign.courtesy === 'paged' || current.campaign.courtesy === 'seized' || current.regional?.act?.beat==='walkOut' || current.regional?.act?.beat==='preparation' || current.regional?.beat==='wet' || current.regional?.beat==='testimony');
-  if (!paused) storyRain = Math.max(0, Math.min(1, storyRain + (rainScene ? dt : -dt) / 8));
-  const climate = storyRain > 0 && !['rain', 'storm', 'snow'].includes(forecast.weather)
-    ? { ...forecast, previousSeason: forecast.season, previousWeather: forecast.weather, weather: 'rain' as const, blend: storyRain * storyRain * (3 - 2 * storyRain) }
-    : forecast;
+  const climate = currentClimate(current);
   if(started && !paused && current.player.x>612)current.county.sheltering=climateLevel(climate,'rain')>.35 || climateLevel(climate,'snow')>.4;
   const audioPaused = paused || !started || document.hidden;
   const broadcast = started ? nightBroadcast(current) : undefined;
@@ -2077,6 +2109,7 @@ function frame(now: number): void {
     speed: vehicle?.speed ?? 0, throttle: drivingThrottle, yardPump, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: audioPaused, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking,
     rain: climateLevel(climate, 'rain'), wind: windAt(climate, current.time), wet, puddle, braking,
     snowCover: surfaceLevel(climate, current.time, 'snow'), thunder: stormPulse(climate, current.time, 1.8),
+    storm: stormSeverity(climate), blizzard: blizzardStrength(climate), gust: stormGust(climate, current.time),
     horn: !!vehicle && !vehicle.flight && (!december || !isWatercraft(vehicle)) && started && (input.horn || !!current.yard && current.time < yardHornUntil),
     engineRevs: driving?.revs, engineRunning: driving?.running, tireSlip: driving?.tireSlip,
     vehicleDamage: vehicle && driving ? { ...driving.condition, id: vehicle.id, time: current.time } : undefined,
@@ -2115,8 +2148,8 @@ function frame(now: number): void {
       caption: text => ui.streetCaption(text),
     },
     ...(current.regional?.act?.beat === 'walkOut' || preparationAfterTape ? {crowd:[]} : {}),
-    ...(insideActRoom(listener) ? {crowd:[],traffic:[],patrol:undefined,panic:undefined,thunder:0,rain:0,wind:0} : {}),
-    ...(current.safehouse.inside || current.venue || current.lottery.vacation.trip ? { crowd: [], traffic: [], patrol: undefined, panic: undefined, musician: undefined, emergency: undefined, thunder: 0, snowCover: 0, rain: 0, wind: 0 } : {}),
+    ...(insideActRoom(listener) ? {crowd:[],traffic:[],patrol:undefined,panic:undefined,thunder:0,rain:0,wind:0,storm:0,blizzard:0,gust:0} : {}),
+    ...(current.safehouse.inside || current.venue || current.lottery.vacation.trip ? { crowd: [], traffic: [], patrol: undefined, panic: undefined, musician: undefined, emergency: undefined, thunder: 0, snowCover: 0, rain: 0, wind: 0, storm: 0, blizzard: 0, gust: 0 } : {}),
     ...(current.lottery.vacation.trip ? { x: current.lottery.vacation.trip.x, z: current.lottery.vacation.trip.z, helicopters: [], animals: [], broadcast: undefined, radioOn: false, vehicleFire: undefined, sidewalk: undefined, pursuit: 'clear' as const } : {}),
     ...(current.rail?.ride ? { listenerAltitude: TRANSIT_RAIL_HEIGHT + 1.4, walking: false, sprinting: false,
       sidewalk: undefined, crowd: [], panic: undefined, musician: undefined } : {}),
