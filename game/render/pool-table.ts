@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BALL_NAMES, FOOT_SPOT, HEAD_STRING, POCKETS, POOL, TABLE, ballPaint, rackBalls } from '../pool-table';
 import { traceAim } from '../core/pool-physics';
 import { POOL_REGULARS, regularPresent, type PoolRegular } from '../pool-regulars';
@@ -130,16 +131,15 @@ function cushionShapes(): THREE.Shape[] {
 const LC = L2 + CW, WC = W2 + CW;
 interface Cut { x: number; y: number; r: number; from: number; to: number }
 const chord = (r: number, offset: number) => Math.sqrt(Math.max(0, r * r - offset * offset));
-/** Cuts in counter-clockwise order around the cushion-back rectangle, from the head rail's midpoint. */
-function railCuts(): Cut[] {
-  const centre = (index: number) => {
-    const pocket = POCKETS[index];
-    return pocket.side ? { x: 0, y: Math.sign(pocket.y) * (W2 + .03), r: .066 } : { x: pocket.x, y: pocket.y, r: .075 };
-  };
+/** Arcs where a circle at each pocket crosses the cushion-back rectangle, counter-clockwise from the head rail's midpoint.
+ * Outward arcs bulge the rail's opening around the pocket; inward arcs cut the pocket hole out of the cloth. */
+function pocketArcs(centre: (index: number) => { x: number; y: number; r: number }, inward: boolean): Cut[] {
   const cut = (index: number, fromX: number, fromY: number, toX: number, toY: number): Cut => {
-    const { x, y, r } = centre(index), from = Math.atan2(fromY - y, fromX - x);
-    let to = Math.atan2(toY - y, toX - x);
-    while (to <= from) to += Math.PI * 2;
+    const { x, y, r } = centre(index);
+    let from = Math.atan2(fromY - y, fromX - x);
+    const to = Math.atan2(toY - y, toX - x);
+    if (inward) while (from <= to) from += Math.PI * 2;
+    else while (from >= to) from -= Math.PI * 2;
     return { x, y, r, from, to };
   };
   const [tl, ts, tr, br, bs, bl] = [0, 1, 2, 3, 4, 5].map(centre);
@@ -152,29 +152,75 @@ function railCuts(): Cut[] {
     cut(0, tl.x + chord(tl.r, WC - tl.y), WC, -LC, tl.y - chord(tl.r, -LC - tl.x)),
   ];
 }
-const CUTS = railCuts();
+const CUTS = pocketArcs(index => {
+  const pocket = POCKETS[index];
+  return pocket.side ? { x: 0, y: Math.sign(pocket.y) * (W2 + .03), r: .066 } : { x: pocket.x, y: pocket.y, r: .075 };
+}, false);
+const DROPS = pocketArcs(index => POCKETS[index], true);
 
-/** The rail ring: the outer edge, and the cushion-back line bulging out around each pocket. */
-function railShape(): THREE.Shape {
-  const shape = new THREE.Shape([new THREE.Vector2(-OUT_L, -OUT_W), new THREE.Vector2(OUT_L, -OUT_W), new THREE.Vector2(OUT_L, OUT_W), new THREE.Vector2(-OUT_L, OUT_W)]);
+/** The cushion-back rectangle with each arc spliced in. */
+function arcOutline(cuts: Cut[]): THREE.Vector2[] {
   const points = [new THREE.Vector2(-LC, 0)];
-  for (const cut of CUTS) {
-    const steps = Math.max(6, Math.ceil((cut.to - cut.from) / .1));
+  for (const cut of cuts) {
+    const steps = Math.max(8, Math.ceil(Math.abs(cut.to - cut.from) / .08));
     for (let i = 0; i <= steps; i++) {
       const angle = cut.from + (cut.to - cut.from) * i / steps;
       points.push(new THREE.Vector2(cut.x + Math.cos(angle) * cut.r, cut.y + Math.sin(angle) * cut.r));
     }
   }
-  shape.holes.push(new THREE.Path(points));
+  return points;
+}
+
+function roundedRect(hx: number, hy: number, r: number): THREE.Shape {
+  const shape = new THREE.Shape();
+  shape.moveTo(-hx + r, -hy); shape.lineTo(hx - r, -hy); shape.absarc(hx - r, -hy + r, r, -Math.PI / 2, 0, false);
+  shape.lineTo(hx, hy - r); shape.absarc(hx - r, hy - r, r, 0, Math.PI / 2, false);
+  shape.lineTo(-hx + r, hy); shape.absarc(-hx + r, hy - r, r, Math.PI / 2, Math.PI, false);
+  shape.lineTo(-hx, -hy + r); shape.absarc(-hx + r, -hy + r, r, Math.PI, Math.PI * 1.5, false);
   return shape;
 }
 
-/** Table-frame shape to room geometry: extrude upward from `base` by `height` (room units). */
-function extrude(shape: THREE.Shape, base: number, height: number): THREE.BufferGeometry {
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: height / S, bevelEnabled: false, curveSegments: 12 });
-  geometry.rotateX(-Math.PI / 2); geometry.scale(S, S, S); geometry.translate(0, base, 0);
-  geometry.computeVertexNormals();
+/** A ring around the pocket-cut opening: the rail on top, and the apron below it set back by `inset`. */
+function railShape(inset = 0): THREE.Shape {
+  const shape = roundedRect(OUT_L - inset, OUT_W - inset, .035);
+  shape.holes.push(new THREE.Path(arcOutline(CUTS)));
+  return shape;
+}
+
+/** Table-frame shape to room geometry: extrude upward from `base` by `height` (room units). `bevel`, in table metres, rounds the top and bottom edges. */
+function extrude(shape: THREE.Shape, base: number, height: number, bevel = 0): THREE.BufferGeometry {
+  let geometry: THREE.BufferGeometry = new THREE.ExtrudeGeometry(shape, bevel > 0
+    ? { depth: height / S - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 3, curveSegments: 14 }
+    : { depth: height / S, bevelEnabled: false, curveSegments: 14 });
+  geometry.rotateX(-Math.PI / 2); geometry.scale(S, S, S); geometry.translate(0, base + bevel * S, 0);
+  if (bevel > 0) geometry = toCreasedNormals(geometry, Math.PI / 5);
+  else geometry.computeVertexNormals();
   return geometry;
+}
+
+/** The cloth on the slate, holed where balls drop. UVs span the cushion-back rectangle, as the cloth texture does. */
+function bedGeometry(): THREE.BufferGeometry {
+  const geometry = extrude(new THREE.Shape(arcOutline(DROPS)), BED - .04, .04);
+  const position = geometry.getAttribute('position'), uv = geometry.getAttribute('uv');
+  for (let i = 0; i < position.count; i++) uv.setXY(i, (position.getX(i) / S + LC) / (2 * LC), (-position.getZ(i) / S + WC) / (2 * WC));
+  uv.needsUpdate = true;
+  return geometry;
+}
+
+/** Lacquered walnut: pale grain the material colour tints. */
+function woodTexture(): THREE.CanvasTexture {
+  const texture = canvasTexture(512, 256, ctx => {
+    ctx.fillStyle = '#dcc6aa'; ctx.fillRect(0, 0, 512, 256);
+    for (let i = 0; i < 150; i++) {
+      const y = Math.random() * 256, dark = Math.random() < .6, wave = 1.5 + Math.random() * 3;
+      ctx.strokeStyle = dark ? `rgba(74,42,20,${.07 + Math.random() * .17})` : `rgba(255,238,214,${.05 + Math.random() * .08})`;
+      ctx.lineWidth = .6 + Math.random() * 2.4; ctx.beginPath(); ctx.moveTo(0, y);
+      for (let x = 16; x <= 512; x += 16) ctx.lineTo(x, y + Math.sin(x * .011 + i * 1.7) * wave);
+      ctx.stroke();
+    }
+  });
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.repeat.set(1, 2);
+  return texture;
 }
 
 function cueModel(kind: 'house' | 'irene' | 'teo'): THREE.Group {
@@ -282,44 +328,55 @@ export class PoolTableView {
   }
 
   private buildTable(): void {
-    const box = (w: number, h: number, d: number, color: number, x: number, y: number, z: number, roughness = .6) =>
-      this.add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness }))).position.set(x, y, z);
-    // Cabinet, apron and the bar-box coin plate at the foot.
-    box(2 * OUT_L * S * .94, BED - .16 - FLOOR, 2 * OUT_W * S * .9, DARK_WALNUT, 0, FLOOR + (BED - .16 - FLOOR) / 2, 0, .7);
-    box(2 * OUT_L * S, .11, 2 * OUT_W * S, WALNUT, 0, BED - .065, 0, .55);
-    box(2 * OUT_L * S * .955, .025, 2 * OUT_W * S * .93, 0x2a1a11, 0, BED - .135, 0, .7);
-    box(.012, .1, .34, 0xb7bbbf, OUT_L * S * .94 + .006, BED - .32, 0, .3);
-    box(.014, .045, .16, 0x0d0d0e, OUT_L * S * .94 + .008, BED - .47, 0, .8);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(.2, .06, .2, 0x2a1a11, sx * OUT_L * S * .86, FLOOR + .03, sz * OUT_W * S * .78, .8);
-    // Cloth bed.
+    const wood = woodTexture(); this.disposables.push(wood);
+    const lacquer = (color: number, roughness: number, clearcoat: number) => new THREE.MeshPhysicalMaterial({ color, map: wood, roughness, clearcoat, clearcoatRoughness: .24 });
+    const solid = (geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[]) => this.add(new THREE.Mesh(geometry, material));
+    const box = (w: number, h: number, d: number, material: THREE.Material, x: number, y: number, z: number) => solid(new THREE.BoxGeometry(w, h, d), material).position.set(x, y, z);
+    // Plinth, a cabinet with raised panels, and the apron under the rail.
+    const plinthTop = FLOOR + .07, apronBase = BED - .13, CL = OUT_L - .05, CD = OUT_W - .05;
+    solid(extrude(roundedRect(OUT_L - .03, OUT_W - .03, .02), FLOOR, plinthTop - FLOOR, .006), new THREE.MeshStandardMaterial({ color: 0x1f140d, roughness: .7 }));
+    solid(extrude(roundedRect(CL, CD, .02), plinthTop, apronBase - plinthTop, .008), lacquer(0x5e3b25, .5, .3));
+    const panel = lacquer(0x6d452a, .42, .5), panelH = apronBase - plinthTop - .12, panelY = (apronBase + plinthTop) / 2;
+    for (const side of [-1, 1]) {
+      for (const half of [-1, 1]) box(CL * S - .09, panelH, .014, panel, half * CL * S / 2, panelY, side * (CD * S + .007));
+      box(.014, panelH, 2 * CD * S - .12, panel, side * (CL * S + .007), panelY, 0);
+    }
+    solid(extrude(railShape(.008), apronBase, BED - .012 - apronBase, .006), lacquer(0x6e4329, .44, .45));
+    // The coin plate and the return slot at the foot.
+    box(.012, .1, .34, new THREE.MeshStandardMaterial({ color: NICKEL, roughness: .3, metalness: .7 }), CL * S + .02, BED - .32, 0);
+    box(.014, .045, .16, new THREE.MeshStandardMaterial({ color: 0x0d0d0e, roughness: .8 }), CL * S + .024, BED - .47, 0);
+    // Cloth over the slate, cut through at every pocket.
     const clothMap = clothTexture(); this.disposables.push(clothMap);
-    const bed = this.add(new THREE.Mesh(new THREE.BoxGeometry(2 * (L2 + CW) * S, .04, 2 * (W2 + CW) * S),
-      [CLOTH, CLOTH, new THREE.MeshStandardMaterial({ map: clothMap, roughness: .93 }), CLOTH, CLOTH, CLOTH].map(m => typeof m === 'number' ? new THREE.MeshStandardMaterial({ color: m, roughness: .95 }) : m)));
-    bed.position.y = BED - .02; bed.castShadow = false;
-    // Cushions follow the physics geometry exactly; the rail ring is cut around every pocket.
-    const cushion = new THREE.MeshStandardMaterial({ color: CUSHION, roughness: .9 });
-    for (const shape of cushionShapes()) this.add(new THREE.Mesh(extrude(shape, BED, CUSHION_TOP - BED), cushion));
-    this.add(new THREE.Mesh(extrude(railShape(), BED - .01, RAIL_TOP - BED + .01), new THREE.MeshStandardMaterial({ color: WALNUT, roughness: .38, metalness: .05 })));
-    // Pocket wells: dark leather below the cloth line, and a black drop where the physics lets balls fall.
-    const leather = new THREE.MeshStandardMaterial({ color: LEATHER, roughness: .75, side: THREE.DoubleSide }), black = new THREE.MeshBasicMaterial({ color: 0x050505 });
+    const bed = solid(bedGeometry(), [new THREE.MeshStandardMaterial({ map: clothMap, roughness: .93 }), new THREE.MeshStandardMaterial({ color: 0x1b261d, roughness: .9 })]);
+    bed.castShadow = false;
+    // Cushions follow the physics geometry exactly, with a rounded nose; the rail ring is cut around every pocket.
+    const cushion = new THREE.MeshStandardMaterial({ color: CUSHION, roughness: .88 });
+    for (const shape of cushionShapes()) solid(extrude(shape, BED, CUSHION_TOP - BED, .004), cushion);
+    solid(extrude(railShape(), BED - .01, RAIL_TOP - BED + .01, .008), lacquer(0x8a5734, .34, .65));
+    // Pockets: the rail cut faced in leather, then a leather cup below the cloth.
+    const lipLeather = new THREE.MeshPhysicalMaterial({ color: 0x2c1f17, roughness: .42, clearcoat: .55, clearcoatRoughness: .3 });
+    const leather = new THREE.MeshStandardMaterial({ color: 0x241913, roughness: .6, side: THREE.DoubleSide }), pit = new THREE.MeshBasicMaterial({ color: 0x050404 });
     for (const cut of CUTS) {
-      const well = new THREE.Mesh(new THREE.CircleGeometry((cut.r + .004) * S, 36).rotateX(-Math.PI / 2), leather);
-      well.position.set(cut.x * S, BED - .005, -cut.y * S); this.table.add(well);
-      const liner = new THREE.Mesh(new THREE.CylinderGeometry((cut.r - .001) * S, (cut.r - .001) * S, RAIL_TOP - BED + .06, 24, 1, true, cut.from + Math.PI / 2, cut.to - cut.from), leather);
-      liner.position.set(cut.x * S, (RAIL_TOP + BED - .06) / 2, -cut.y * S); this.table.add(liner);
+      const liner = new THREE.Mesh(new THREE.CylinderGeometry((cut.r - .001) * S, (cut.r - .001) * S, RAIL_TOP - BED + .012, 28, 1, true, cut.from + Math.PI / 2, cut.to - cut.from), leather);
+      liner.position.set(cut.x * S, (RAIL_TOP + BED - .012) / 2, -cut.y * S); this.table.add(liner);
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry((cut.r - .002) * S, (cut.r - .016) * S, .12, 32, 1, true), leather);
+      cup.position.set(cut.x * S, BED - .06, -cut.y * S); this.table.add(cup);
+      const bottom = new THREE.Mesh(new THREE.CircleGeometry((cut.r - .016) * S, 32).rotateX(-Math.PI / 2), pit);
+      bottom.position.set(cut.x * S, BED - .119, -cut.y * S); this.table.add(bottom);
+      // A rolled leather lip along the cut catches the lamp, so the opening reads as a pocket rather than a hole in the wood.
+      const lip = new THREE.Mesh(new THREE.TorusGeometry(cut.r * S, .0075 * S, 8, 36, cut.to - cut.from).rotateX(-Math.PI / 2).rotateY(cut.from), lipLeather);
+      lip.position.set(cut.x * S, RAIL_TOP - .005, -cut.y * S); lip.castShadow = true; this.table.add(lip);
     }
-    for (const pocket of POCKETS) {
-      const drop = new THREE.Mesh(new THREE.CircleGeometry(pocket.r * S, 36).rotateX(-Math.PI / 2), black);
-      drop.position.set(pocket.x * S, BED + .0012, -pocket.y * S); drop.renderOrder = 1; this.table.add(drop);
-    }
-    // Sights and the foot spot.
-    const sight = new THREE.MeshStandardMaterial({ color: NICKEL, roughness: .28, metalness: .75 });
-    const diamond = new THREE.BoxGeometry(.016 * S, .003, .016 * S).rotateY(Math.PI / 4);
+    // Low bounce from the floor on both long sides, so the cabinet reads as wood instead of a black block.
+    for (const side of [-1, 1]) { const bounce = new THREE.PointLight(0xffd7ae, 1.7, 2.1, 2); bounce.position.set(0, .55, side * 1.3); this.table.add(bounce); }
+    // Pearl sights inlaid in the rails, and the foot spot.
+    const sight = new THREE.MeshStandardMaterial({ color: 0xeee6d4, roughness: .3, emissive: 0x2a2620 });
+    const diamond = new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(.012, 0), new THREE.Vector2(0, .0075), new THREE.Vector2(-.012, 0), new THREE.Vector2(0, -.0075)])).rotateX(-Math.PI / 2).scale(S, 1, S);
     for (let k = 1; k < 8; k++) if (k !== 4) for (const sy of [-1, 1]) {
-      const mesh = new THREE.Mesh(diamond, sight); mesh.position.set((-L2 + k * POOL.length / 8) * S, RAIL_TOP + .0015, -sy * (W2 + CW + RW * .52) * S); this.table.add(mesh);
+      const mesh = new THREE.Mesh(diamond, sight); mesh.position.set((-L2 + k * POOL.length / 8) * S, RAIL_TOP + .0008, -sy * (W2 + CW + RW * .52) * S); this.table.add(mesh);
     }
     for (let j = 1; j < 4; j++) for (const sx of [-1, 1]) {
-      const mesh = new THREE.Mesh(diamond, sight); mesh.position.set(sx * (L2 + CW + RW * .52) * S, RAIL_TOP + .0015, -(-W2 + j * POOL.width / 4) * S); this.table.add(mesh);
+      const mesh = new THREE.Mesh(diamond, sight); mesh.position.set(sx * (L2 + CW + RW * .52) * S, RAIL_TOP + .0008, -(-W2 + j * POOL.width / 4) * S); mesh.rotation.y = Math.PI / 2; this.table.add(mesh);
     }
     const spot = new THREE.Mesh(new THREE.CircleGeometry(.007 * S, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xe9e3d3, roughness: .9 }));
     spot.position.set(FOOT_SPOT.x * S, BED + .001, 0); this.table.add(spot);

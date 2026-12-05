@@ -143,6 +143,8 @@ This change was type-checked, then played locally in Chrome against the dev serv
 - the lamp shade stayed over the cloth at 6% opacity;
 - ball in hand never ended. A press and release within one frame was also lost, and the ghost spot left the cloth and turned rose in a corner.
 
+After a review of the table geometry, the table was rebuilt and checked in a table-only preview at the match camera, a corner close-up and a room-angle side view. The rebuild adds lacquered walnut rails with rounded edges, pearl sights, pocket holes cut through the cloth into leather cups with a rolled lip, cushions with a rounded nose, and a panelled cabinet on a plinth lit by a low floor bounce.
+
 Confirmed in the browser: the panel and regulars list, a staked rack against a regular, the table framing, the racked balls, placing the cue ball and Mara getting down on the shot with the cue and guide. The run stopped when the browser lost its WebGL context on this memory-starved machine. Still open in the running game:
 
 - the stroke, the break and how it scatters the rack at full power
