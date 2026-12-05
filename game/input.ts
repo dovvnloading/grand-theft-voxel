@@ -30,6 +30,8 @@ export class InputController {
   continuousCommand = false;
   /** Cash-counter context gives the command binding a deliberate held action. */
   holdupControls = false;
+  /** The citation's secondary action uses Q / X, with radio and companion commands suspended. */
+  trafficStopControls = false;
   private holdupHeld = false;
   private holdupGesture = false;
   private holdupButtonKeys = new Set<string>();
@@ -274,6 +276,7 @@ export class InputController {
         if (this.inHelicopter) lift = this.padCollectiveReleased ? Number(!!buttons[0]) - Number(!!buttons[1]) : 0;
         sprint = !!buttons[0] || !!buttons[10];
         interact ||= !!buttons[3] && !this.lastButtons[3];
+        if (this.trafficStopControls) command ||= !!buttons[2] && !this.lastButtons[2];
         if (this.yardControls) yardWork ||= !!buttons[1];
         if (!this.inVehicle) {
           attack = rt > .35;
@@ -293,7 +296,7 @@ export class InputController {
       if (buttons[8] && !this.lastButtons[8]) this.onMap();
       if (wasEnabled && this.enabled) {
         if (!this.inVehicle && buttons[11] && !this.lastButtons[11]) this.onLocker();
-        if (this.inVehicle && buttons[2] && !this.lastButtons[2]) this.onRadio();
+        if (this.inVehicle && !this.trafficStopControls && buttons[2] && !this.lastButtons[2]) this.onRadio();
         if (this.inVehicle && buttons[14] && !this.lastButtons[14]) this.onTune(-1);
         if (this.inVehicle && buttons[15] && !this.lastButtons[15]) this.onTune(1);
         if (buttons[4] && !this.lastButtons[4]) this.onZoom(1);

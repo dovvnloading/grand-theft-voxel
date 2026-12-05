@@ -126,6 +126,8 @@ export function patrolCanSee(s: GameState, car: VehicleState, target: Vec2, w: W
   if (car.flight || (s.vehicles.find(ride => ride.id === s.player.vehicleId)?.flight?.altitude ?? 0) > 5) return false;
   const range = s.wanted.tier <= 1 ? 38 : s.wanted.tier === 2 ? 42 : 46;
   return car.role === 'police' && car.driver === 'police' && car.health > 0 && !car.damage?.burning &&
+    (!car.policeCrew || !car.policeCrew.detached && car.policeCrew.members.some(member =>
+      member.station === 'driver' && member.state === 'aboard' && member.health > 0)) &&
     !hasCombatStatus(s, car.id, 'stun') && withinPoliceView(car, target, range, s.wanted.phase === 'pursuit' ? 2.05 : 1.7) &&
     streetLineOfSight(s, car, target, w);
 }
@@ -229,7 +231,7 @@ export function updatePoliceCrews(s: GameState, _dt: number, w: WorldDefinition,
     }
     if (crew.detached) continue;
     const outside = crew.members.some(member => member.state === 'deployed' || member.state === 'returning');
-    if (!crewMayPursue(s, crew)) {
+    if (!crewMayPursue(s, crew) && s.trafficLaw?.stop?.patrolId !== car.id) {
       car.siren = false;
       if (crew.mode !== 'aboard') crew.mode = 'regrouping';
     }
@@ -413,6 +415,19 @@ export function stepFootOfficer(s: GameState, officer: NpcState, playerCar: Vehi
   }
   const car = s.vehicles.find(candidate => candidate.id === foot.carId);
   const target = playerCar ?? s.player;
+  // Road citations have their own outcome. The ordinary arrest timer, tackle
+  // and firearm branches must never run while an officer is writing a ticket.
+  const trafficStop = s.trafficLaw?.stop;
+  if (trafficStop?.officerId === officer.id && s.wanted.phase === 'clear') {
+    resetHold(foot); foot.sightProgress = 0; foot.action = 'chase';
+    officer.mode = 'patrol'; officer.actionTimer = 0;
+    const contact = playerCar && playerCar.speed < .8 ? approachDoor(s, officer, playerCar, w)
+      : !playerCar ? target : undefined;
+    if (contact && distance(officer, contact) > (playerCar ? .8 : 1.65))
+      walkTo(officer, contact, 2.8, dt, s, w, playerCar ? .65 : 1.5);
+    officer.heading = headingTo(officer, target);
+    return false;
+  }
   if ((playerCar?.flight?.altitude ?? 0) > 1.8) {
     resetHold(foot); foot.sightProgress = 0;
     return returnToCar(s, officer, car, dt, w);

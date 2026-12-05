@@ -44,6 +44,7 @@ import './weapon-store-atlas.css';
 import './rail.css';
 import { ensureRailTransit, railBoardingReason } from './core/rail-transit';
 import { interact } from './core/simulation';
+import { performTrafficStopAction } from './core/simulation';
 import { TRANSIT_STATIONS, TRANSIT_RAIL_HEIGHT } from './rail-transit';
 import './clothing.css';
 import './workshop.css';
@@ -352,6 +353,15 @@ function questSuccessSound(delay = 0): void {
 const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'store-close', 'clothing-close', 'workshop-close', 'restaurant-close', 'lottery-close', 'store-clear-route', 'workshop-clear-route', 'helipad-clear-route', 'quit']);
 // In-game buttons with their own sound, or none.
 const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'cabinet-store', 'cabinet-take', 'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health', 'clothing-buy', 'clothing-equip', 'workshop-commit', 'restaurant-buy', 'lottery-buy', 'lottery-reveal', 'lottery-claim']);
+// These paused-menu transactions can start work, move the player, or replace a
+// checkpoint. They must not bypass a live roadside encounter.
+const TRAFFIC_STOP_BLOCKED_ACTIONS = new Set([
+  'workshop-commit', 'cabinet-store', 'cabinet-take', 'restaurant-buy',
+  'lottery-buy', 'lottery-reveal', 'lottery-claim', 'clothing-buy', 'clothing-equip',
+  'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health',
+  'business-buy', 'business-start', 'business-repeat', 'business-collect', 'business-retry', 'business-abandon',
+  'storm-help', 'storm-start', 'boardwalk', 'ending-confirm', 'ending-replay', 'ending-sandbox', 'ending-leave-sandbox',
+]);
 
 function holdupReceipt(): string { return JSON.stringify(state.checkpoint.holdups ?? null); }
 
@@ -390,6 +400,9 @@ function workshopTravelNeedsSave(): boolean {
 }
 function saveCheckpoint(): boolean {
   if (state.yard && !state.retaliation) return false;
+  // A roadside encounter stays live until it is resolved; a paid receipt saves
+  // only after the core has cleared the stop and committed the cash debit.
+  if (state.trafficLaw?.stop) return false;
   inventorySaveAt = performance.now();
   try {
     if (state.lottery.vacation.trip || state.industrial.active || state.racing.active || state.businesses.active || state.rare.active || workshopTravelNeedsSave() || !checkpointTravelReason(state)) captureCheckpoint(state, WORLD);
@@ -642,6 +655,17 @@ ui.onAction = (action, value) => {
   if (!QUIET_ACTIONS.has(action)) menuSound(BACK_ACTIONS.has(action) ? 'ui-back' : 'ui-select');
 };
 function handleAction(action: string, value?: string): void {
+  if (action === 'traffic_pay' || action === 'traffic_refuse' || action === 'traffic_surrender') {
+    if (!started || ui.screen !== 'game' || arsenal.opened) return;
+    performTrafficStopAction(state, action === 'traffic_pay' ? 'pay' : action === 'traffic_refuse' ? 'refuse' : 'surrender', WORLD);
+    input.clear(); pendingInteract = false; pendingCommand = false;
+    return;
+  }
+  if (started && state.trafficLaw?.stop && TRAFFIC_STOP_BLOCKED_ACTIONS.has(action)) {
+    screen('game');
+    ui.notify('Resolve the traffic stop before starting work, travelling, or using a service.', 'TRAFFIC STOP', 6);
+    return;
+  }
   if (action === 'workshop') {
     if (!started || state.yard) return;
     screen('workshop'); ui.workshop.open(state); return;
@@ -1745,6 +1769,15 @@ function handleEvent(event: GameEvent): void {
     }
   }
   if (event.type === 'mission' || event.type === 'pursuit' || event.type === 'recovery' || event.type === 'reward' || event.key === 'm03_alarm') radioPriority = 1.4;
+  if (event.type === 'pursuit' && event.key.startsWith('traffic_') && event.text) {
+    const paid = event.key === 'traffic_paid';
+    ui.notify(event.text, paid ? 'CITATION PAID · RELEASED'
+      : event.key === 'traffic_escalated' ? 'FAILURE TO COMPLY'
+      : event.key === 'traffic_lost' ? 'TRAFFIC STOP ENDED' : 'TRAFFIC DIVISION', paid ? 7 : 6);
+    if (paid) { audio.play('forms'); saveCheckpoint(); }
+    else if (event.key === 'traffic_stop' || event.key === 'traffic_escalated') audio.play('pager');
+    else if (event.key === 'traffic_citation') audio.play('forms');
+  }
   if (event.type === 'pursuit' && event.key.startsWith('helicopter_') && event.text) {
     ui.notify(event.text, event.key === 'helicopter_lock' ? 'AIR SUPPORT · TAKE COVER' : 'POLICE DISPATCH', 5);
     if (event.key !== 'helicopter_theft') audio.play('alert');
@@ -2057,7 +2090,8 @@ function frame(now: number): void {
   input.driveBy = !input.inHelicopter && equipped !== 'unarmed' && !!WEAPONS[equipped].oneHanded;
   input.continuousCommand = industrialOperating(state) || state.rare.active?.id === 'K03';
   const till = holdupStatus(state, WORLD);
-  input.holdupControls = started && ui.screen === 'game' && !arsenal.opened && !!till?.canHold;
+  input.trafficStopControls = state.trafficLaw?.stop?.phase === 'citation';
+  input.holdupControls = started && ui.screen === 'game' && !arsenal.opened && !state.trafficLaw?.stop && !!till?.canHold;
   const sampled = input.sample(); pendingInteract ||= sampled.interact;
   if (started && ui.screen === 'game' && !state.retaliation && state.yard?.outcome && pendingInteract) begin(false, true);
   if (state.yard?.lead === 'mara' && input.yardControls) pendingYardCall ||= !!sampled.yardWork || !!sampled.command;
