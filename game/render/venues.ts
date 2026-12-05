@@ -19,6 +19,9 @@ import { createHoldupAlarm, poseHoldupClerk, poseHoldupPlayer } from './holdup-r
 import { heistVenueScene } from '../core/heist';
 import { HEIST_VENUE_ID } from '../heist-types';
 import { BankSet, dressBank } from './bank-interior';
+import { InteriorReflections, roomProjector } from './interior-reflections';
+import { PoolTableView } from './pool-table';
+import { POOL_VENUE_ID, type PoolPresentation, type PoolSide } from '../pool-types';
 
 type Rig={root:THREE.Bone;leftArm:THREE.Bone;rightArm:THREE.Bone;leftLeg:THREE.Bone;rightLeg:THREE.Bone};
 type Resident={body:THREE.Group;definition:VenueResident;floor:number;phase:number;seat:number;forward:number};
@@ -105,6 +108,8 @@ function poseResident(item:Resident,time:number,live:boolean,reducedMotion:boole
 /** The scene is scoped to one room and released on departure, including all map textures. */
 export class VenueInterior {
   private readonly scene=new THREE.Scene();
+  private readonly reflections=new InteriorReflections(this.scene);
+  private readonly reflectionPosition=new THREE.Vector3(0,1.7,0);
   private readonly camera=new THREE.OrthographicCamera();
   private readonly focus=new THREE.Vector3();
   private readonly shell=new THREE.Group();
@@ -118,7 +123,7 @@ export class VenueInterior {
   private key=new THREE.DirectionalLight(0xffe4bf,1.35);
   private ambient=new THREE.HemisphereLight(0xc9d7d3,0x69614d,.92);
   private accents:THREE.PointLight[]=[];
-  private practicals:THREE.PointLight[]=[];
+  private practicals:(THREE.PointLight|THREE.SpotLight)[]=[];
   private danceFloor?:THREE.InstancedMesh;
   private cues:THREE.Mesh[]=[];
   private alarm?:ReturnType<typeof createHoldupAlarm>;
@@ -129,6 +134,9 @@ export class VenueInterior {
   private cueMaterial=new THREE.MeshBasicMaterial({color:0xd6b77a,transparent:true,opacity:.8,depthWrite:false});
   private cueGeometry=new THREE.RingGeometry(.26,.31,4);
   private lastLive:boolean|undefined;
+  private pool?:PoolTableView;
+  /** The pool controller's presentation, set by the renderer each frame. */
+  poolView:PoolPresentation|null=null;
   constructor(){
     this.scene.background=new THREE.Color(0x182322);this.scene.add(this.shell,this.actor,this.key,this.key.target,this.ambient);
     this.key.position.set(-8,15,7);this.key.target.position.set(0,0,-1);this.key.castShadow=true;this.key.shadow.mapSize.set(1536,1536);this.key.shadow.bias=-.00045;this.key.shadow.normalBias=.025;
@@ -136,7 +144,7 @@ export class VenueInterior {
   private build(v:VenueDefinition):void{
     this.clearRoom();this.definition=v;this.lastLive=undefined;this.scene.background=new THREE.Color(v.palette.trim).multiplyScalar(.31);
     const kit=new VenueBatch();buildVenueShell(kit,v);
-    v.props.forEach((prop,i)=>{if(v.style==='radio'&&prop.kind==='mirror')studioGlazing(kit,this.shell,prop,v.palette.trim);else dressVenueProp(kit,prop,v,i);});
+    v.props.forEach((prop,i)=>{if(v.id===POOL_VENUE_ID&&prop.kind==='pool-table'){this.pool=new PoolTableView(this.scene,prop);return;}if(v.style==='radio'&&prop.kind==='mirror')studioGlazing(kit,this.shell,prop,v.palette.trim);else dressVenueProp(kit,prop,v,i);});
     const till=HOLDUP_TARGETS.find(target=>target.venueId===v.id);
     if(till){
       const x=(Math.sign(till.position.x)||1)*(v.width/2-.65),z=-v.depth/2+.11;
@@ -160,8 +168,10 @@ export class VenueInterior {
     const extent=Math.max(v.width,v.depth)/2+2;Object.assign(this.key.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,near:.5,far:40});this.key.shadow.camera.updateProjectionMatrix();
     const colored=!!v.liveHours;this.ambient.intensity=colored?.65:.91;this.key.intensity=colored?.78:1.23;
     const addLight=(color:number,power:number,x:number,y:number,z:number,range:number)=>{const light=new THREE.PointLight(color,power,range,2);light.position.set(x,y,z);this.scene.add(light);return light;};
-    this.practicals.push(addLight(v.palette.light,colored?40:55,-v.width*.25,3.5,-v.depth*.13,Math.max(10,v.width*.70)));
-    this.practicals.push(addLight(0xffd8a1,36,v.width*.29,3.25,v.depth*.19,Math.max(9,v.width*.61)));
+    for(const light of [roomProjector(v.palette.light,colored?68:88,-v.width*.25,3.5,-v.depth*.13,Math.max(10,v.width*.70)),
+      roomProjector(0xffd8a1,62,v.width*.29,3.25,v.depth*.19,Math.max(9,v.width*.61))]){
+      this.scene.add(light,light.target);this.practicals.push(light);
+    }
     this.practicals.push(addLight(0x9fc7cd,18,0,2.65,-v.depth*.44,9));
     if(colored){this.accents.push(addLight(v.palette.accent,75,-v.width*.31,3.0,-v.depth*.26,Math.max(9,v.width*.6)));this.accents.push(addLight(v.style==='disco'?0xe7a36e:0x68bfc9,58,v.width*.31,3.0,-v.depth*.11,Math.max(9,v.width*.6)));}
     v.residents.forEach((resident,index)=>{
@@ -186,7 +196,7 @@ export class VenueInterior {
     });
     for(const action of v.interactions){const cue=new THREE.Mesh(this.cueGeometry,this.cueMaterial);cue.name=`venue-action-${action.id}`;cue.rotation.x=-Math.PI/2;cue.position.set(action.x,floorHeight(v,action)+.024,action.z);this.scene.add(cue);this.cues.push(cue);}
   }
-  draw(renderer:THREE.WebGLRenderer,s:GameState,width:number,height:number,zoom:number,reducedMotion=false,reducedFlashes=false):void{
+  draw(renderer:THREE.WebGLRenderer,s:GameState,width:number,height:number,zoom:number,reducedMotion=false,reducedFlashes=false,alpha=1):void{
     const p=s.venue;if(!p)return;const v=venueById(p.venueId);if(!v)return;if(this.definition?.id!==v.id)this.build(v);
     const active=holdupTarget(s.holdups.active?.targetId),reported=holdupTarget(s.holdups.pending?.targetId);
     const incident=active?.venueId===v.id?active:reported?.venueId===v.id?reported:undefined;
@@ -201,8 +211,10 @@ export class VenueInterior {
     else if(bankIncident&&!s.player.moving)poseHoldupPlayer(this.actor,1);
     else if(p.activity==='dance')poseDancer(this.actor,s.time,.8,reducedMotion);
     else if(p.activity==='listen'){const rig=this.actor.userData.characterRig as Rig|undefined;if(rig){rig.rightArm.rotation.set(1.85,0,.16);rig.root.rotation.z=reducedMotion?0:Math.sin(s.time*.6)*.025;}}
+    this.pool?.update(s.time,p.pool,this.poolView,this.actor,{x:p.x,z:p.z,moving:s.player.moving},alpha,reducedMotion);
     const live=venueIsLive(v,s.time),night=worldClock(s.time).darkness;
-    if(this.lastLive!==live){this.lastLive=live;this.ambient.intensity=v.liveHours?(live?.65:.98):.91;this.key.intensity=v.liveHours?(live?.78:1.18):1.23;}
+    // The room dims a little while the table is framed, so the table lamp carries the shot.
+    {const dim=1-.3*(this.pool?.eased??0);this.lastLive=live;this.ambient.intensity=(v.liveHours?(live?.65:.98):.91)*dim;this.key.intensity=(v.liveHours?(live?.78:1.18):1.23)*dim;}
     this.residents.forEach(resident=>{
       poseResident(resident,s.time,live,reducedMotion);
       if(!(incident||bankIncident)||!resident.body.visible)return;
@@ -226,8 +238,11 @@ export class VenueInterior {
     if(this.danceFloor){const material=this.danceFloor.material as THREE.MeshBasicMaterial;material.color.setScalar(live?(reducedFlashes?1:.92+.06*Math.sin(s.time*.44)):.33);}
     if(this.practicals[2])this.practicals[2].intensity=18*(1-night*.45);
     if(this.cashCue&&this.cashTargetId)this.cashCue.visible=s.wanted.phase==='clear'&&!s.holdups.pending&&!incident&&(s.holdups.records[this.cashTargetId]?.cooldownUntil??0)<=s.time&&Math.hypot(p.x-this.cashCue.position.x,p.z-this.cashCue.position.z)<3.6;
-    for(let i=0;i<this.cues.length;i++){const action=v.interactions[i],cashOverlap=this.cashCue?.visible&&Math.hypot(action.x-this.cashCue.position.x,action.z-this.cashCue.position.z)<.6;this.cues[i].visible=!incident&&!bankIncident&&!cashOverlap&&Math.hypot(p.x-action.x,p.z-action.z)<3.6;}
-    this.frameRoom(p,width,height,zoom);
+    for(let i=0;i<this.cues.length;i++){const action=v.interactions[i],cashOverlap=this.cashCue?.visible&&Math.hypot(action.x-this.cashCue.position.x,action.z-this.cashCue.position.z)<.6;this.cues[i].visible=!p.pool&&!incident&&!bankIncident&&!cashOverlap&&Math.hypot(p.x-action.x,p.z-action.z)<3.6;}
+    this.frameRoom(p,width,height,zoom);if(this.pool&&this.pool.eased>0)this.frameTable(width,height);
+    this.reflections.update(renderer,`${v.id}/${live?'evening':'day'}`,this.reflectionPosition,
+      [this.actor,...this.residents.map(resident=>resident.body),...this.cues,...(this.cashCue?[this.cashCue]:[]),
+        ...(this.bank?.reflectionExclusions??[])]);
     renderer.setRenderTarget(null);renderer.render(this.scene,this.camera);
   }
   private frameRoom(p:Vec2,width:number,height:number,zoom:number):void{
@@ -256,10 +271,25 @@ export class VenueInterior {
     const z=f.centerZ-f.tilt*x+THREE.MathUtils.clamp((p.z-f.centerZ)*.65,-f.travelZ,f.travelZ);
     this.focus.set(x,.5,z);frameCamera(this.camera,this.focus,width,height,f.span,20,20.8,1.8);
   }
+  /** Swing from the room view to the table as a rack starts, and back as it ends. */
+  private frameTable(width:number,height:number):void{
+    const t=this.pool!.eased,shot=this.pool!.tableCamera(width,height),camera=this.camera,aspect=Math.max(1,width)/Math.max(1,height);
+    const view=THREE.MathUtils.lerp(camera.top-camera.bottom,shot.height,t);
+    this.focus.lerp(shot.focus,t);camera.quaternion.slerp(shot.quaternion,t);
+    camera.position.copy(this.focus).addScaledVector(new THREE.Vector3(0,0,1).applyQuaternion(camera.quaternion),24);
+    camera.left=-view*aspect/2;camera.right=view*aspect/2;camera.top=view/2;camera.bottom=-view/2;
+    camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
+  }
+  capturePool(s:GameState):void{this.pool?.capture(s.venue?.pool);}
+  poolTableAt(clientX:number,clientY:number,rect:DOMRect):{x:number;y:number}|null{return this.pool&&this.pool.eased>.5?this.pool.tableAt(this.camera,clientX,clientY,rect):null;}
+  poolScreen(x:number,y:number,rect:DOMRect):{x:number;y:number}|null{return this.pool?this.pool.screenOf(this.camera,x,y,rect):null;}
+  poolReady(side:PoolSide,s:GameState):boolean{return this.pool?.ready(side,s.venue?.pool)??false;}
   private clearRoom():void{
+    this.reflections.clear();
+    this.pool?.dispose();this.pool=undefined;
     for(const resident of this.residents)disposeModel(resident.body);this.residents=[];
     this.cashCue?.removeFromParent();this.cashCue=undefined;this.cashTargetId=undefined;this.bank?.dispose();this.bank=undefined;
-    for(const light of [...this.accents,...this.practicals]){light.removeFromParent();light.dispose();}this.accents=[];this.practicals=[];this.cues.forEach(cue=>cue.removeFromParent());this.cues=[];
+    for(const light of [...this.accents,...this.practicals]){light.removeFromParent();if(light instanceof THREE.SpotLight)light.target.removeFromParent();light.dispose();}this.accents=[];this.practicals=[];this.cues.forEach(cue=>cue.removeFromParent());this.cues=[];
     for(const child of [...this.shell.children])disposeVenueGeometry(child);this.shell.clear();this.danceFloor=undefined;this.alarm=undefined;this.definition=undefined;
   }
   dispose():void{this.clearRoom();disposeModel(this.actor);this.key.shadow.dispose();this.cueMaterial.dispose();this.cashCueMaterial.dispose();this.cueGeometry.dispose();}

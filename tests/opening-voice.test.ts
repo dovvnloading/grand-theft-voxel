@@ -121,3 +121,25 @@ test('M11 streams one take and never crosses into the next speaker on a switch o
   player.dispose();
 });
 
+test('a cold NO SCRIPT excerpt retains its first word instead of expiring while decoding', async t => {
+  let finish!: (response: Response) => void;
+  t.mock.method(globalThis, 'fetch', () => new Promise<Response>(resolve => { finish = resolve; }));
+  const starts: number[] = [];
+  const gain = { connect() {}, disconnect() {}, gain: { linearRampToValueAtTime() {}, cancelScheduledValues() {}, setTargetAtTime() {} } };
+  const ctx = {
+    currentTime: 0, state: 'running', decodeAudioData: async () => ({ duration: 8.16 }), createGain: () => gain,
+    createBufferSource: () => ({ connect() {}, disconnect() {}, stop() {}, start(_: number, offset: number) { starts.push(offset); } }),
+  };
+  const player = new OpeningVoicePlayer(ctx as unknown as AudioContext, {} as AudioNode, false);
+  player.prepare('no-script-hx_pickup', 'audio/late-drop/hx-pickup.ogg');
+  player.play('no-script-hx_pickup', 0);
+  ctx.currentTime = 2;
+  assert.equal(player.time, 0, 'the 1.415-second line still has its full cue after a slow initial decode');
+  finish(new Response(new Uint8Array(2)));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(starts, [0]);
+  ctx.currentTime += .4;
+  assert.ok(Math.abs(player.time! - .4) < .001);
+  player.dispose();
+});
+

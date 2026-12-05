@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { VehicleDefinition } from '../vehicle-types';
+import { REGIONAL_DETAIL_MODELS } from '../vehicle-trim';
 
 type Part = (material: THREE.Material, x: number, y: number, z: number,
   width: number, height: number, depth: number, name?: string) => THREE.Mesh;
@@ -14,11 +15,7 @@ export interface RegionalVehicleDetailKit {
   bedLoad?: string;
 }
 
-const regionalDetails = new Set([
-  'ironwood-millrunner', 'meridian-avenue', 'sterling-regency', 'kestrel-gts',
-  'radian-turbo', 'mariner-club', 'bramble-farmstead',
-]);
-export const hasRegionalVehicleDetails = (modelId: string): boolean => regionalDetails.has(modelId);
+export const hasRegionalVehicleDetails = (modelId: string): boolean => REGIONAL_DETAIL_MODELS.has(modelId);
 
 /** Factory equipment is fixed per model. Finish and wheel variation remain in
  * the production renderer, while random accessories must not cover this kit.

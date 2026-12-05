@@ -1,5 +1,6 @@
 import { clearFootSegment } from './foot-navigation';
 import { COUNTY_EDGE, isCountyWorld, nearestCountyLane } from '../bellwether';
+import { policeHuntOrder } from './police-hunt';
 import type { GameState, Vec2, VehicleState, WantedState, WorldDefinition } from './types';
 
 export function recordPatrolSighting(wanted: WantedState, target: Vec2, time: number) {
@@ -10,6 +11,8 @@ export function recordPatrolSighting(wanted: WantedState, target: Vec2, time: nu
 }
 
 export function patrolDestination(s: GameState, car: VehicleState, w: WorldDefinition): Vec2 {
+  const order = policeHuntOrder(s, car.id);
+  if (order) return order.target;
   const evidence = s.wanted, at = evidence.lastKnown;
   const patrols = s.vehicles.filter(v => v.role === 'police' && v.driver === 'police' && v.health > 0 &&
     !v.damage?.burning && !v.flight && !v.marine);

@@ -1,11 +1,13 @@
 import { coverAimLine, coverCanFire, playerFireHeight } from './cover';
+import { impactStreetProp, blastStreetProps, meleeStreetProps } from './street-damage';
 import { WEAPON_CATALOG, WEAPON_ORDER, WEAPONS, type FirearmId, type WeaponId, type WeaponDefinition } from '../weapon-catalog';
 import { resolveVehicleModel, vehicleSpec } from '../vehicle-catalog';
 import { worldCollisionIndex } from '../navigation';
 import { extinguishVehicleFire, repairVehicleDamage, vehicleNeedsRepair } from './vehicle-damage';
 import { vehicleComponentAimLine } from './vehicle-component-targeting';
+import { streetPropAimLine } from './street-prop-targeting';
 import { clearWeaponLock, createWeaponLock, guideRocket, seekerLineOfSight, stepWeaponLock, type WeaponLock } from './weapon-targeting';
-import { animalAimLine, animalBody, animalTargets, clearAnimalContact, emitAnimalDamage, isAnimalTarget, projectileCoverHeight, rayAnimal, type AnimalTarget } from './animal-targeting';
+import { animalAimLine, animalBody, animalTargets, clearAnimalContact, emitAnimalDamage, isAnimalTarget, projectileCoverHeight, projectileCoverDimensions, rayAnimal, type AnimalTarget } from './animal-targeting';
 import { clearAnimalInjury } from './animal-injuries';
 import type { DamageSource, GameEvent, GameEventType, GameInput, GameState, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 
@@ -225,8 +227,9 @@ export function traceShot(s: GameState, origin: Vec2, dx: number, dz: number, ra
   const obstacles = worldCollisionIndex(world).query(Math.min(origin.x, endX), Math.min(origin.z, endZ),
     Math.max(origin.x, endX), Math.max(origin.z, endZ));
   for (const obstacle of obstacles) {
+    const [width, depth] = projectileCoverDimensions(obstacle, height, endHeight);
     accept({ kind: 'world', id: obstacle.id }, atHeight(0, projectileCoverHeight(obstacle),
-      (from, limit) => rayBox(from, dx, dz, obstacle.x, obstacle.z, obstacle.width / 2, obstacle.depth / 2, limit)));
+      (from, limit) => rayBox(from, dx, dz, obstacle.x, obstacle.z, width / 2, depth / 2, limit)));
   }
   for (const car of s.vehicles) {
     const bottom = car.flight?.altitude ?? 0;
@@ -377,6 +380,9 @@ function area(s: GameState, weapon: WeaponDefinition, origin: Vec2, world: World
         addStatus(s, weapon, 'player', 'player', weapon.effect);
     }
   }
+  // Evaluate actor cover before the blast changes the street. The prop layer
+  // also snapshots its visible targets before removing any of their bodies.
+  if (source === 'explosion') blastStreetProps(s, world, origin, radius, weapon.damage * damageScale, emit, 'player');
   for (const status of s.combat.statuses) reactToStatus(s, status);
 }
 
@@ -515,6 +521,8 @@ function melee(s: GameState, weapon: WeaponDefinition, world: WorldDefinition, e
     }
     if (++accepted >= (halfArc > .8 ? 3 : 1)) break;
   }
+  if (weapon.effect !== 'stun') meleeStreetProps(s, world, s.player, direction, weapon.range,
+    weapon.vehicleDamage, emit);
   hooks.noise(s.player, weapon.noiseRadius, { weapon: weapon.id, phase: 'swing' });
 }
 
@@ -642,8 +650,12 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
   const aimZ = aimLength > EPSILON ? s.foot.aimZ / aimLength : -Math.cos(s.player.heading);
   const origin = { x: s.player.x, z: s.player.z };
   const animalPitch = animalAimLine(s, world, origin, aimX, aimZ, weapon.range, fireHeight, pointerDistance);
-  const pitch = vehicleComponentAimLine(s, world, origin, aimX, aimZ, weapon.range, fireHeight, pointerDistance,
+  const targetPitch = vehicleComponentAimLine(s, world, origin, aimX, aimZ, weapon.range, fireHeight, pointerDistance,
     animalPitch.slope ? animalPitch : coverAimLine(s, aimX, aimZ, weapon.range, pointerDistance));
+  const pitch = streetPropAimLine(world, origin, aimX, aimZ, weapon.range, fireHeight, pointerDistance, targetPitch, line => {
+    const hit = traceShot(s, origin, aimX, aimZ, line.range, world, undefined, fireHeight, line.endHeight);
+    return { distance: hit.distance, body: hit.kind !== 'world' && hit.kind !== 'none', worldId: hit.kind === 'world' ? hit.id : undefined };
+  });
   s.player.heading = Math.atan2(aimX, -aimZ);
   const hits = new Map<string, AggregatedHit>();
   const movement = s.player.moving ? 1 : 0;
@@ -713,6 +725,8 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
     } else if (hit.kind === 'vehicle' || hit.kind === 'world') {
       const before = hit.kind === 'vehicle' ? hit.target.health : 0;
       if (hit.kind === 'vehicle' && before > 0) hooks.damageVehicle(hit.target, damage, directionX, directionZ, source, { x: hit.x, z: hit.z, y: hitY });
+      if (hit.kind === 'world') impactStreetProp(s, world, hit.id, { source, damage,
+        dx: directionX, dz: directionZ, strength, instigatorId: 'player' }, emit);
       emit('combat', 'damage_impact', {
         x: hit.x, z: hit.z,
         impact: { source, targetId: hit.id, targetKind: hit.kind, instigatorId: 'player',

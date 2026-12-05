@@ -15,11 +15,15 @@ import { Finish, type CityUniforms } from './city-surfaces';
 import { at, frontDoorX, gap, type Lot, type Region, type Road } from '../regions/atlas';
 import { REGIONS, GATEWAYS, regionById } from '../regions/world';
 import type { Vec2 } from '../core/types';
+import { registerPracticalLights, unregisterPracticalLights, type PracticalLamp } from './practical-lighting';
 
 type Draw=(batch:CityBatch,group:THREE.Group)=>void;
 interface Tile {x:number;z:number;draw:Draw[];group?:THREE.Group}
 interface ShopHours { body:THREE.Group; screen:THREE.Group; counter:THREE.Group; closed:THREE.Group; id:string }
 const SIZE=128;
+function practical(group:THREE.Group,source:PracticalLamp):void {
+  (group.userData.practicalLamps??=[]).push(source);
+}
 function counterHours(l:Lot,block:THREE.Group):ShopHours {
   const body=new THREE.Group(),screen=new THREE.Group(),counter=new THREE.Group(),closed=new THREE.Group();
   const width=l.id==='north-canteen'?5.7:22, height=2.16;
@@ -147,6 +151,8 @@ function frontage(batch:CityBatch,g:THREE.Group,l:Lot,r:Region):StreetActivity|u
           ground.rotation.x=-Math.PI/2;ground.position.set(x+side*4.4,.16,face+f*6.8);g.add(ground);
         }
         b(0xffe2a8,x,3.64,face+f*5.73,canopy*.88,.18,.28,.78);
+        practical(g,{x,z:face+f*5.73,height:3.52,color:0xffe2a8,size:22,strength:.26,
+          target:{x,y:.05,z:face+f*8.5}});
         lettering(g,'EMERGENCY  •  OPEN',x,4.14,face+f*5.75,11.2,'#fff0c5','#793832',f,1);
       }
     }
@@ -196,7 +202,7 @@ function intersection(batch:CityBatch,p:Vec2,r:Road,urban:boolean){
   for(const [width,y,h,ink,finish] of [[r.width+shoulder,-.01,.16,0xa09680,Finish.paving],[r.width,.059,.10,asphalt,r.surface==='gravel'?Finish.setts:Finish.asphalt]] as const)
     for(const [w,d] of [[.40,.99],[.72,.87],[.87,.72],[.99,.40]])batch.box(ink,p.x,y,p.z,width*w,h,width*d,0,0,finish);
 }
-function lane(batch:CityBatch,a:Vec2,p:Vec2,r:Road,region?:Region){
+function lane(batch:CityBatch,group:THREE.Group,a:Vec2,p:Vec2,r:Road,region?:Region){
   const b=batch.box.bind(batch),dx=p.x-a.x,dz=p.z-a.z,length=gap(a,p),yaw=Math.atan2(dx,dz),x=(a.x+p.x)/2,z=(a.z+p.z)/2;
   const c=Math.cos(yaw),s=Math.sin(yaw),deck=r.surface==='deck',dirt=r.surface==='gravel',urban=region&&region.id!=='upper';
   const ox=(t:number,v:number)=>a.x+s*t+c*v,oz=(t:number,v:number)=>a.z+c*t-s*v;
@@ -209,6 +215,7 @@ function lane(batch:CityBatch,a:Vec2,p:Vec2,r:Road,region?:Region){
       b(0x6a716a,ox(t,v),2.7,oz(t,v),.18,5.4,.18);
       b(0x6c756b,ox(t,v-side*.6),5.38,oz(t,v-side*.6),1.4,.13,.16,0,yaw);
       b(0xeed9a0,ox(t,v-side*1.12),5.25,oz(t,v-side*1.12),.65,.15,.41,.45,yaw);
+      practical(group,{x:ox(t,v-side*1.12),z:oz(t,v-side*1.12),height:5.15,color:0xeed9a0,size:18,strength:.21});
     }
   }
   if(deck){
@@ -269,8 +276,9 @@ export class RegionalStreets {
    let t=this.tiles.get(k);if(!t){t={x:ix,z:iz,draw:[]};this.tiles.set(k,t);}t.draw.push(draw);
  }
  private clear(g:THREE.Group){
+   unregisterPracticalLights(this.scene,g);
    this.activities.delete(g);
-   for(const shop of this.shops)if(shop.body.parent===g)this.shops.delete(shop);
+   for(const shop of this.shops)if(shop.body.parent===g){unregisterPracticalLights(this.scene,shop.counter);this.shops.delete(shop);}
    const materials=new Set<THREE.Material>();
    g.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();if(o instanceof THREE.InstancedMesh)o.dispose();for(const m of ([] as THREE.Material[]).concat(o.material))materials.add(m);if(o.customDepthMaterial)materials.add(o.customDepthMaterial);}});
    for(const m of materials){if('map' in m && m.map instanceof THREE.Texture && m.map!==this.pressSheet)m.map.dispose();m.dispose();}
@@ -304,7 +312,7 @@ export class RegionalStreets {
      }
      if(i>0)this.add(a.x,a.z,b=>intersection(b,a,r,!!region&&region.id!=='upper'));
      this.add((a.x+p.x)/2,(a.z+p.z)/2,(b,g)=>{
-       lane(b,a,p,r,region);
+       lane(b,g,a,p,r,region);
        if(region)dressRegionalRoad(b,region,r,a,p,lettering.bind(null,g),i===0);
      });
    });
@@ -321,7 +329,15 @@ export class RegionalStreets {
          const entries=this.activities.get(g);
          if(entries)entries.push(activity);else this.activities.set(g,[activity]);
        }
-       if(l.id==='north-canteen'||l.id==='north-market')this.shops.add(counterHours(l,g));
+       if(l.id==='north-canteen'||l.id==='north-market'){
+         const shop=counterHours(l,g);this.shops.add(shop);
+         const x=shop.body.position.x,z=shop.body.position.z+l.front*(l.id==='north-canteen'?2.53:.45);
+         const offsets=l.id==='north-canteen'?[0]:[-6,6];
+         registerPracticalLights(this.scene,shop.counter,offsets.map(offset=>({
+           x:x+offset,z,height:2.98,color:l.id==='north-canteen'?0xe9b676:0xd7ce9b,size:14,strength:.22,
+           target:{x:x+offset,y:.05,z:z+l.front*3},
+         })));
+       }
      });
      for(const f of fixtures(r))this.add(f.x,f.z,(b,g)=>{
        if(f.kind==='board')this.billboard(b,g,REGIONS.indexOf(r),f.x,f.z);
@@ -375,7 +391,12 @@ export class RegionalStreets {
      const near=new Set<Tile>(),x=Math.floor(p.x/SIZE),z=Math.floor(p.z/SIZE);
      for(let i=x-2;i<=x+2;i++)for(let j=z-2;j<=z+2;j++){const t=this.tiles.get(i+','+j);if(t)near.add(t);}
      for(const t of this.loaded)if(!near.has(t)&&t.group){this.clear(t.group);this.scene.remove(t.group);t.group=undefined;}
-     for(const t of near)if(!t.group){const g=t.group=new THREE.Group(),b=new CityBatch(this.uniforms);for(const d of t.draw)d(b,g);b.build(g);this.scene.add(g);}
+     for(const t of near)if(!t.group){
+       const g=t.group=new THREE.Group(),b=new CityBatch(this.uniforms);
+       for(const d of t.draw)d(b,g);
+       b.build(g);this.scene.add(g);
+       registerPracticalLights(this.scene,g,g.userData.practicalLamps??[]);
+     }
      this.loaded=near;
    }
    for(const shop of this.shops){

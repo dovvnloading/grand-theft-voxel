@@ -1,13 +1,22 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Collider, GameState, VehicleDamageState, VehicleState, ViewBounds, WorldDefinition } from '../core/types';
-import { helicopterCanSee, HELICOPTER_ROTOR_HEIGHT } from '../core/helicopters';
+import { helicopterCanSee, helicopterSearchFocus, HELICOPTER_ROTOR_HEIGHT } from '../core/helicopters';
+import { policeIdentifies } from '../core/police-identification';
 import { vehicleLampStrength } from '../core/vehicle-damage';
 import type { VehicleDefinition } from '../vehicle-types';
 import { worldCollisionIndex } from '../navigation';
 
-type FlightPose = { flight?: VehicleState['flight']; health?: number; damage?: Partial<VehicleDamageState>; driver?: string | null; siren: boolean };
+type FlightPose = { flight?: VehicleState['flight']; health?: number; damage?: Partial<VehicleDamageState>; driver?: string | null; siren: boolean; speed?: number };
+/** Interpolated airframe attitude between fixed simulation steps. */
+export interface HelicopterAttitude { pitch: number; roll: number }
+/** Centre of mass under the mast, in the root's frame: the airframe tilts about this point. */
+const PIVOT_Y = 1.5, PIVOT_Z = -1.47;
 interface HelicopterRig {
+  /** Pivots at the rotor mast's centre of mass; carries pitch, roll, skid squash and hover bob. */
+  attitude: THREE.Group;
+  /** The rotor disc tilts slightly ahead of the airframe, toward the commanded attitude. */
+  disc: THREE.Group;
   fuselage: THREE.Group; mainRotor: THREE.Group; tailRotor: THREE.Group;
   rotorBlur: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   tailBlur: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
@@ -70,13 +79,14 @@ function stencil(batch: AirframeBatch, word: string, color: number, origin: THRE
 /** Kestrel utility airframe. Nose is -Z; skids sit on local zero, matching flight altitude. */
 export function createHelicopterMesh(definition: VehicleDefinition, color?: number): THREE.Group {
   const root = new THREE.Group(); root.name = `vehicle-${definition.id}`;
-  const fuselage = new THREE.Group(); fuselage.name = 'helicopter-airframe'; root.add(fuselage);
+  const attitude = new THREE.Group(); attitude.name = 'helicopter-attitude'; attitude.position.set(0, PIVOT_Y, PIVOT_Z); root.add(attitude);
+  const fuselage = new THREE.Group(); fuselage.name = 'helicopter-airframe'; attitude.add(fuselage);
   const police = definition.visual.livery === 'police', hull = color ?? definition.spec.color;
   const cream = police ? 0xe2e7e2 : 0xe5d9b7, dark = police ? 0x172c3c : 0x314547;
   const steel = 0x778a8b, rubber = 0x1a2429, stripe = police ? 0xa9bdc0 : 0x334f51;
   fuselage.scale.set(definition.spec.width / 3.1, 1, definition.spec.length / 10.2);
   // Center the asymmetric cabin and long tail on the hull collision footprint.
-  fuselage.position.z = -1.45;
+  fuselage.position.set(0, -PIVOT_Y, -1.45 - PIVOT_Z);
   const body = new AirframeBatch(), windows = new AirframeBatch();
   body.box(hull, 0, 1.02, -.65, 2.34, .74, 4.16);
   body.box(hull, 0, 1.33, -2.42, 1.94, .53, .75, -.16);
@@ -169,7 +179,8 @@ export function createHelicopterMesh(definition: VehicleDefinition, color?: numb
   pilotBatch.box(0xbb9676, -.51, 1.70, -1.706, .20, .14, .025);
   pilot.add(pilotBatch.mesh('helicopter-pilot', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 }))); fuselage.add(pilot);
   const rotorPaint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6, metalness: .25 });
-  const mainRotor = new THREE.Group(); mainRotor.name = 'main-rotor'; mainRotor.position.set(0, HELICOPTER_ROTOR_HEIGHT - .18, -.02);
+  const disc = new THREE.Group(); disc.name = 'main-rotor-disc'; disc.position.set(0, HELICOPTER_ROTOR_HEIGHT - .18, -.02); fuselage.add(disc);
+  const mainRotor = new THREE.Group(); mainRotor.name = 'main-rotor';
   const blades = new AirframeBatch();
   for (let i = 0; i < 4; i++) {
     const a = i * Math.PI / 2;
@@ -177,9 +188,9 @@ export function createHelicopterMesh(definition: VehicleDefinition, color?: numb
     blades.box(0xe0c891, Math.sin(a) * 4.83, 0, Math.cos(a) * 4.83, .28, .065, .20, 0, a);
     blades.box(0x7d8984, Math.sin(a) * .47, .02, Math.cos(a) * .47, .13, .09, .69, 0, a);
   }
-  mainRotor.add(blades.mesh('main-rotor-blades', rotorPaint)); fuselage.add(mainRotor);
+  mainRotor.add(blades.mesh('main-rotor-blades', rotorPaint)); disc.add(mainRotor);
   const rotorBlur = new THREE.Mesh(new THREE.RingGeometry(.58, 4.97, 64), new THREE.MeshBasicMaterial({ color: 0xb1c1ba, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
-  rotorBlur.name = 'main-rotor-motion'; rotorBlur.rotation.x = -Math.PI / 2; rotorBlur.position.copy(mainRotor.position); fuselage.add(rotorBlur);
+  rotorBlur.name = 'main-rotor-motion'; rotorBlur.rotation.x = -Math.PI / 2; disc.add(rotorBlur);
   const tailRotor = new THREE.Group(); tailRotor.name = 'tail-rotor'; tailRotor.position.set(-.27, 2.56, 5.65);
   const tail = new AirframeBatch();
   for (let i = 0; i < 4; i++) {
@@ -201,24 +212,45 @@ export function createHelicopterMesh(definition: VehicleDefinition, color?: numb
   }
   Object.assign(root.userData, { kind: definition.kind, modelId: definition.id, color: color ?? definition.spec.color,
     length: definition.spec.length, width: definition.spec.width, height: definition.visual.height, visualBody: 'helicopter', lightbar: 'none', bedLoad: undefined,
-    helicopterRig: { fuselage, mainRotor, tailRotor, rotorBlur, tailBlur, paint, glass, lamps, pilot, searchlight, phase: 0, tailPhase: 0, previousTime: -1 } satisfies HelicopterRig });
+    helicopterRig: { attitude, disc, fuselage, mainRotor, tailRotor, rotorBlur, tailBlur, paint, glass, lamps, pilot, searchlight, phase: 0, tailPhase: 0, previousTime: -1 } satisfies HelicopterRig });
   return root;
 }
 
-export function poseHelicopter(model: THREE.Group, state: FlightPose, time: number, reducedFlashes: boolean, reducedMotion = false): void {
+export function poseHelicopter(model: THREE.Group, state: FlightPose, time: number, reducedFlashes: boolean, reducedMotion = false, attitude?: HelicopterAttitude): void {
   const rig = model.userData.helicopterRig as HelicopterRig | undefined; if (!rig) return;
   const flight = state.flight, rotor = flight?.rotor ?? 0, destroyed = !!state.damage?.exploded;
   const dt = rig.previousTime < 0 ? 0 : Math.max(0, Math.min(.1, time - rig.previousTime)); rig.previousTime = time;
-  const spin = dt * rotor * (reducedMotion ? 8 : 44);
+  const load = flight?.load ?? 0;
+  // Turbine governors hold rotor speed; heavy demand shows as a slight droop, not a spin-up.
+  const spin = dt * rotor * (1 - load * .05) * (reducedMotion ? 8 : 44);
   rig.phase = (rig.phase + spin) % (Math.PI * 2);
   // Each rotor wraps its own angle. Multiplying a wrapped main-rotor angle
   // by a noninteger ratio made the tail rotor jump every revolution.
   rig.tailPhase = (rig.tailPhase + spin * 1.71) % (Math.PI * 2);
   rig.mainRotor.rotation.y = -rig.phase; rig.tailRotor.rotation.x = rig.tailPhase;
-  rig.rotorBlur.material.opacity = destroyed ? 0 : THREE.MathUtils.smoothstep(rotor, .38, .90) * (reducedMotion ? .10 : .17);
+  rig.rotorBlur.material.opacity = destroyed ? 0 : THREE.MathUtils.smoothstep(rotor, .38, .90) * (reducedMotion ? .10 : .15 + load * .05);
   rig.tailBlur.material.opacity = destroyed ? 0 : THREE.MathUtils.smoothstep(rotor, .25, .85) * .21;
   rig.rotorBlur.visible = rig.rotorBlur.material.opacity > .001; rig.tailBlur.visible = rig.tailBlur.material.opacity > .001;
-  rig.fuselage.rotation.set(reducedMotion ? 0 : flight?.pitch ?? 0, 0, reducedMotion ? 0 : flight?.roll ?? 0, 'YXZ');
+  // Simulation pitch is nose-down positive and roll is right-bank positive. The nose faces -Z.
+  const pitch = attitude?.pitch ?? flight?.pitch ?? 0, roll = attitude?.roll ?? flight?.roll ?? 0;
+  const airborne = !!flight && !flight.grounded && !destroyed;
+  let bob = 0, shudderPitch = 0, shudderRoll = 0, discPitch = 0, discRoll = 0;
+  if (!reducedMotion && airborne) {
+    // A hover is never perfectly still: a slow bob and settle that fades out with forward speed.
+    const hover = rotor * (1 - THREE.MathUtils.smoothstep(state.speed ?? 0, 3, 18)), offset = model.id * 1.7;
+    bob = Math.sin(time * 1.7 + offset) * .045 * hover + Math.sin(time * 2.9 + 1.3 + offset) * .018 * hover;
+    shudderPitch = Math.sin(time * 1.3 + .6 + offset) * .012 * hover;
+    shudderRoll = Math.sin(time * 1.1 + 2.1 + offset) * .016 * hover;
+    // Translational lift and hard manoeuvres put a fine vibration through the airframe.
+    const buffet = THREE.MathUtils.smoothstep(state.speed ?? 0, 6, 16) * (1 - THREE.MathUtils.smoothstep(state.speed ?? 0, 16, 26)) * .5 + load * .5;
+    shudderPitch += Math.sin(time * 31) * .008 * buffet; shudderRoll += Math.sin(time * 27 + 1) * .009 * buffet;
+    // The disc leads the airframe toward where the cyclic is taking it.
+    discPitch = THREE.MathUtils.clamp((flight.pitchRate ?? 0) * .05, -.07, .07);
+    discRoll = THREE.MathUtils.clamp((flight.rollRate ?? 0) * .05, -.07, .07);
+  }
+  rig.attitude.rotation.set(reducedMotion ? 0 : -(pitch + shudderPitch), 0, reducedMotion ? 0 : -(roll + shudderRoll), 'YXZ');
+  rig.attitude.position.y = PIVOT_Y + bob + (reducedMotion ? 0 : flight?.squash ?? 0);
+  rig.disc.rotation.set(-discPitch, 0, -discRoll, 'YXZ');
   rig.pilot.visible = !!state.driver && !destroyed;
   const health = state.health ?? 100, damage = THREE.MathUtils.clamp((100 - health) / 100, 0, 1);
   rig.paint.color.setScalar(destroyed ? .19 : 1 - damage * .26 - (state.damage?.grime ?? 0) * .11);
@@ -271,7 +303,7 @@ export class HelicopterEffects {
   private time = 0;
   private shadowClock = 0;
   private disposed = false;
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, shadowed = true) {
     this.root.name = 'helicopter-air-and-ground-effects'; scene.add(this.root);
     for (let i = 0; i < 6; i++) {
       const root = new THREE.Group(); root.visible = false; this.root.add(root);
@@ -300,7 +332,8 @@ export class HelicopterEffects {
       const lamp = new THREE.SpotLight(0xe2eedc, 0, 145, .13, .7, 1.6);
       lamp.name = `Police airborne search projector ${i + 1}`;
       // Two shared projectors cap both light and shadow cost, regardless of fleet size.
-      lamp.castShadow = true; lamp.shadow.mapSize.set(512, 512);
+      // Constrained GPUs retain the CPU-clipped beam/pool without extra shadow samplers.
+      lamp.castShadow = shadowed; lamp.shadow.mapSize.set(512, 512);
       lamp.shadow.camera.near = .2; lamp.shadow.camera.far = 160;
       lamp.shadow.bias = -.0003; lamp.shadow.normalBias = .04;
       lamp.shadow.autoUpdate = false; lamp.shadow.needsUpdate = false;
@@ -368,18 +401,20 @@ export class HelicopterEffects {
       slot.shadow.position.set(model.position.x, height + .025, model.position.z); slot.shadow.rotation.z = -model.rotation.y;
       slot.shadow.scale.set(5.8 + gap * .10, 8.1 + gap * .14, 1); slot.shadow.material.uniforms.strength.value = 1 / (1 + gap * .038);
       slot.wash.visible = groundVisible && flight.rotor > .25 && gap < 16 && car.health > 0;
-      slot.wash.position.set(model.position.x, height + .04, model.position.z); slot.wash.scale.setScalar(13 + gap * .48);
+      slot.wash.position.set(model.position.x, height + .04, model.position.z); slot.wash.scale.setScalar(13 + gap * .48 + (flight.load ?? 0) * 3);
       slot.wash.material.uniforms.time.value = reducedMotion ? 0 : this.time + index * .36; slot.wash.material.uniforms.still.value = reducedMotion ? 1 : 0;
-      slot.wash.material.uniforms.strength.value = flight.rotor * Math.max(0, 1 - gap / 16);
+      // Pulling collective close to a surface drives a harder, wider downwash ring.
+      slot.wash.material.uniforms.strength.value = flight.rotor * Math.max(0, 1 - gap / 16) * (.7 + (flight.load ?? 0) * .6);
       const lampStrength = vehicleLampStrength(car.damage, true, 1);
       const searching = car.driver === 'police' && car.siren && car.health > 0 && lampStrength > .01 && !flight.retiring && state.wanted.phase !== 'clear' && state.wanted.phase !== 'cooldown' && gap > 3 && flight.rotor > .45;
       slot.beam.visible = slot.pool.visible = searching; if (!searching) continue;
       const lens = (model.userData.helicopterRig as HelicopterRig | undefined)?.searchlight;
       if (lens) lens.getWorldPosition(this.source);
       else this.source.copy(model.position).setY(model.position.y + .65);
-      const aiming = flight.burstRemaining > 0 && !!car.route[0];
-      const seen = !aiming && helicopterCanSee(state, car, world);
-      const p = aiming ? car.route[0] : seen ? suspectModel?.position ?? suspect : state.wanted.lastKnown;
+      const identified = policeIdentifies(state, car.id);
+      const aiming = identified && flight.burstRemaining > 0 && !!car.route[0];
+      const seen = !aiming && identified && helicopterCanSee(state, car, world);
+      const p = aiming ? car.route[0] : seen ? suspectModel?.position ?? suspect : helicopterSearchFocus(state, car);
       const sweep = !aiming && !seen && state.wanted.phase === 'search' && !reducedMotion ? Math.sin(this.time * .45 + index * 2) * 7 : 0;
       const surfaceY = this.surfaceHeight(p.x + sweep, p.z, altitude, world);
       const aimY = aiming ? flight.aimAltitude ?? surfaceY : seen && suspectCar?.flight ? (suspectModel ? suspectModel.position.y - .18 : suspectCar.flight.altitude) + 1.45 : surfaceY;
@@ -407,11 +442,13 @@ export class HelicopterEffects {
       }
       slot.pool.material.uniforms.strength.value = lampStrength;
       slot.beam.material.uniforms.warning.value = slot.pool.material.uniforms.warning.value = aiming ? 1 : 0;
-      if (lightIndex < this.lights.length && quality === 'high') {
+      // Without the shadow map a narrow beam could continue beyond the clipped wall.
+      // The existing receiver-clipped pool is the constrained-device fallback.
+      if (lightIndex < this.lights.length && quality === 'high' && this.lights[lightIndex].castShadow) {
         const light = this.lights[lightIndex], changedAircraft = this.lightAircraft[lightIndex] !== car.id;
         this.lightAircraft[lightIndex++] = car.id; light.visible = true; light.position.copy(this.source); light.target.position.copy(this.target);
         light.distance = length + 14; light.angle = Math.atan2(radius, length); light.intensity = Math.min(1500, 160 + length * 13) * lampStrength;
-        light.shadow.needsUpdate = refreshShadows || changedAircraft || !light.shadow.map;
+        light.shadow.needsUpdate = light.castShadow && (refreshShadows || changedAircraft || !light.shadow.map);
       }
     }
     this.lightAircraft.length = lightIndex;

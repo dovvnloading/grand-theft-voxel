@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createCityExplorationState } from '../game/core/chapter';
+import { captureCheckpoint, EMPTY_INPUT, FIXED_STEP, openFileOrder, resetCheckpoint, stepGame } from '../game/core/simulation';
+import { recordOpenFileReport, openFileTransferSite } from '../game/core/open-file';
+import { snapshotSuspect } from '../game/core/police-identification';
+import { restoreSave, serializeSave } from '../game/core/save';
+import { cityCanStart } from '../game/core/city-life';
+import { trafficLawEnabled } from '../game/core/traffic-law';
+import { protagonistSwitchReason } from '../game/protagonists';
+import { atlasPlaces } from '../game/atlas-catalog';
+import { atlasNavigationReason } from '../game/atlas-routing';
+import { NO_SCRIPT_VENUES } from '../game/no-script';
+import { OPEN_FILE_DEAL } from '../game/open-file';
+import { WORLD } from '../game/world';
+
+test('a real shop alarm files its original witness and a real pursuit clearance leaves the file open', () => {
+  const s = createCityExplorationState(WORLD), shop = NO_SCRIPT_VENUES[0];
+  s.vehicles = []; s.peds = []; s.crowd = []; s.events = [];
+  Object.assign(s.player, shop.loot[1].interaction, { vehicleId: null, health: 100 });
+  s.combat.equipped = 'sidearm';
+  stepGame(s, EMPTY_INPUT, FIXED_STEP, WORLD);
+  stepGame(s, { ...EMPTY_INPUT, command: true }, FIXED_STEP, WORLD);
+  assert.ok(s.noScript?.active, 'the ordinary demand input starts the robbery');
+  assert.equal(Boolean(s.openFile.active), false, 'a demand is not a report');
+  const observedAt = s.noScript.active.startedAt;
+  for (let i = 0; i < 420 && !s.openFile.active; i++) stepGame(s, EMPTY_INPUT, FIXED_STEP, WORLD);
+  const file = s.openFile.active;
+  assert.ok(file, 'the shop alarm reaches the actual dispatch integration');
+  assert.equal(file.phase, 'pending');
+  assert.equal(file.receipts[0].kind, 'robbery');
+  assert.equal(file.receipts[0].observation.observedAt, observedAt);
+  assert.deepEqual(file.receipts[0].observation.subject, { kind: 'person', protagonist: 'mara' });
+  assert.deepEqual(file.origin, shop.center);
+  const id = file.id, escaped = s.stats.pursuitsEscaped;
+  // Complete the real cooldown branch after separation and loss of police
+  // contact. The case observes that transition instead of clearing heat itself.
+  Object.assign(s.player, { x: shop.escape.x, z: shop.escape.z + 75 });
+  s.vehicles = []; s.peds = s.peds.filter(actor => actor.role !== 'officer');
+  Object.assign(s.wanted, { phase: 'cooldown', timer: .001, dispatchIn: 0, nextDispatchAt: s.time + 1_000 });
+  stepGame(s, EMPTY_INPUT, FIXED_STEP, WORLD);
+  assert.equal(s.wanted.phase, 'clear');
+  assert.equal(s.stats.pursuitsEscaped, escaped + 1);
+  assert.equal(s.openFile.active?.phase, 'pending', 'the robbery retains ownership until its departure settles');
+  for (let i = 0; i < 180 && s.noScript.active; i++) stepGame(s, EMPTY_INPUT, FIXED_STEP, WORLD);
+  assert.equal(s.noScript.active, null, 'the ordinary shop departure completes before the case opens');
+  assert.equal(s.openFile.active?.id, id);
+  assert.equal(s.openFile.active?.phase, 'open');
+  assert.equal(s.openFile.archive.length, 0);
+  assert.equal(s.openFile.serial, 1);
+});
+
+test('full save/load and checkpoint recovery preserve pending evidence without inventing a clean escape or a new driver', () => {
+  const s = createCityExplorationState(WORLD);
+  s.time = 80; s.tick = 4_800;
+  const seen = snapshotSuspect(s);
+  assert.equal(seen.subject.kind, 'vehicle');
+  assert.equal(recordOpenFileReport(s, { kind: 'robbery', tier: 2, at: seen.at, suspect: seen }, 'witness'), true);
+  s.time = 100; s.tick = 6_000;
+  for (const car of s.vehicles) if (car.driver === 'player') car.driver = null;
+  Object.assign(s.player, { vehicleId: null, x: 0, z: 0 });
+  captureCheckpoint(s, WORLD);
+  const restored = restoreSave(serializeSave(s), WORLD);
+  assert.equal(restored.openFile.active?.phase, 'pending');
+  assert.deepEqual(restored.openFile.active?.people, []);
+  assert.equal(restored.openFile.serial, 1);
+  assert.notEqual(restored.wanted.phase, 'clear', 'the unresolved report resumes its real search');
+  assert.deepEqual(restored.wanted.lastKnown, seen.at);
+  assert.deepEqual(restored.wanted.identity?.lastConfirmed, seen);
+  resetCheckpoint(restored, WORLD);
+  assert.equal(restored.openFile.active?.phase, 'pending');
+  assert.notEqual(restored.wanted.phase, 'clear');
+  assert.equal(restored.openFile.serial, 1, 'restoring a file does not feed a new incident back into intake');
+  assert.deepEqual(restored.openFile.active?.people, []);
+});
+
+test('an evidence transfer owns activity navigation while existing traffic and police systems remain enabled', () => {
+  const s = createCityExplorationState(WORLD);
+  s.time = 30;
+  const seen = snapshotSuspect(s);
+  recordOpenFileReport(s, { kind: 'violence', tier: 2, at: seen.at, suspect: seen }, 'police');
+  assert.ok(s.openFile.active);
+  s.openFile.active.phase = 'open';
+  const site = openFileTransferSite(s.openFile.active.origin, WORLD);
+  assert.ok(site, 'the city has a physically usable transfer from this case');
+  const traced = openFileOrder(s, WORLD, 'trace');
+  assert.equal(traced.ok, true, traced.message);
+  assert.equal(cityCanStart(s), true, 'a marked lead waits for the player');
+  s.openFile.operation!.phase = 'tailing';
+  assert.equal(cityCanStart(s), false, 'unrelated work cannot replace the physical operation');
+  assert.equal(cityCanStart(s, false, true, true), true, 'police and response paths retain eligibility');
+  assert.equal(trafficLawEnabled(s), true);
+  assert.match(protagonistSwitchReason(s) ?? '', /evidence transfer/);
+  assert.match(atlasNavigationReason(s) ?? '', /evidence transfer/);
+  const failed = openFileOrder(s, WORLD, 'inform', Object.keys(s.rivals.crews)[0]);
+  assert.equal(failed.ok, false, 'a paused menu cannot skip ownership and make a deal');
+});
+
+test('the atlas advertises known addresses without inventing an untraced courier and removes them when the case closes', () => {
+  const s = createCityExplorationState(WORLD);
+  s.time = 30;
+  const seen = snapshotSuspect(s);
+  recordOpenFileReport(s, { kind: 'robbery', tier: 2, at: seen.at, suspect: seen }, 'witness');
+  s.openFile.active!.phase = 'open';
+  assert.equal(atlasPlaces(s).some(place => place.id.startsWith('open-file:open-file-transfer-')), false);
+  assert.equal(s.openFile.tracked, null);
+  const routed = openFileOrder(s, WORLD, 'route-deal');
+  assert.equal(routed.ok, true, routed.message);
+  const meeting = atlasPlaces(s).find(place => place.id.startsWith('open-file:'));
+  assert.ok(meeting);
+  assert.deepEqual(meeting.position, OPEN_FILE_DEAL.at);
+  assert.equal(s.openFile.active?.phase, 'open', 'route selection does not settle the case');
+  s.openFile.active = null; s.openFile.tracked = null;
+  assert.equal(atlasPlaces(s).some(place => place.id.startsWith('open-file:')), false);
+});

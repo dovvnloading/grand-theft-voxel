@@ -3,7 +3,7 @@
   "version": "0.6.0",
   "private": true,
   "type": "module",
-  "description": "LOW WATER — an original overhead voxel crime game. Prologue and Act I campaign build.",
+  "description": "Rising Tides: Syndicate (originally LOW WATER) — an original overhead voxel crime game. Full campaign build: prologue through three finales and their epilogues.",
   "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=22"

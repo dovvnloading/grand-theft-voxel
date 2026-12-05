@@ -1,4 +1,5 @@
 import { withStormSites } from './regions/storm-sites';
+import { streetDamageWorldSource, withStreetDamageWorld, type StreetDamageState } from './street-damage';
 import { regionWorld, regionalAccess, stageForChapter, countyChannel, crossingAt } from './regions/world';
 import { chapterNumber, type RegionalProgress } from './regions/chapter';
 import { NIGHT_JOBS } from './night-work';
@@ -20,7 +21,7 @@ export const COACH_ID = 'bellwether-coach', TRUCK_ID = 'three-elms-truck', WAGON
 export type CityStop = 'switchyard' | 'municipal';
 export type FarmStage = 'available' | 'collect' | 'private' | 'public' | 'unload' | 'ticket' | 'growers' | 'buyer';
 export const FARM_STAGES: readonly FarmStage[] = ['available','collect','private','public','unload','ticket','growers','buyer'];
-export type CountyProgressSource = { regional?:RegionalProgress; mission: Pick<MissionState,'completed'>; campaign: Pick<CampaignState,'m01Complete'|'m02Complete'|'m03Complete'|'testBest'|'courtesy'>; night: Pick<NightProgress,'completed'> };
+export type CountyProgressSource = { streetDamage?: StreetDamageState; regional?:RegionalProgress; mission: Pick<MissionState,'completed'>; campaign: Pick<CampaignState,'m01Complete'|'m02Complete'|'m03Complete'|'testBest'|'courtesy'>; night: Pick<NightProgress,'completed'> };
 export function countyProgress(s: CountyProgressSource) {
   const c = s.campaign;
   const missions = [s.mission.completed, c.m01Complete, c.m02Complete, c.m03Complete, c.testBest > 0, c.courtesy === 'done'].filter(Boolean).length;
@@ -232,9 +233,10 @@ export function openCountyWorld(w:WorldDefinition):WorldDefinition {
   return result;
 }
 export function playableWorld(s:CountyProgressSource,w:WorldDefinition):WorldDefinition {
+  w=streetDamageWorldSource(w);
   const base=regionalAccess(w)?.base??w;
   const world=regionWorld(countyOpen(s)?openCountyWorld(base):base,stageForChapter(chapterNumber(s.regional)));
-  return withStormSites(world,s.regional?.storm,s.regional?.finale);
+  return withStreetDamageWorld(s.streetDamage,withStormSites(world,s.regional?.storm,s.regional?.finale));
 }
 export function countyPlace(p:Vec2):string {
   if(p.x<EAST_BANK) return 'County 8 Bridge';

@@ -6,6 +6,7 @@ import { HOME } from '../safehouse';
 import { PLACES } from '../people-like-us';
 import { DENNY_DESK, HARBOR_PHONE } from '../content';
 import { climateAt } from '../climate';
+import { worldIncidentJob } from './world-incident-types';
 import { findStreetRoute } from '../navigation';
 import { createActor, damageNpc, walkTo as walkActorTo } from './actors';
 import { applyPlayerDamage, hasCombatStatus, rayActor, traceShot } from './combat';
@@ -18,8 +19,12 @@ import { courtesyBusy, courtesyTalking } from './mission05';
 import { clearFootSegment } from './foot-navigation';
 import { setFightingStyle } from './night-combat';
 import { streetLineOfSight } from './street-senses';
+import { impactStreetProp } from './street-damage';
 import { pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
 import { recordVehicleDamage } from './vehicle-damage';
+import { bindRival, observeRivals, rivalForCast, rivalOperationBusy, rivalPowerWeight,
+  rivalVehicleDodge, settleRivals, takeRivalLedger } from './rivals';
+import { rivalMeeting } from '../rival-content';
 import type { CrimeActorView, CrimeCast, CrimeMapMarker, CrimeOutcome, CrimeProgress, CrimeScene, CrimeState, CrimeView } from './crime-types';
 import type { DamageImpact, GameEvent, GameInput, GameState, NpcState, Objective, Vec2, VehicleState, ViewBounds, WorldDefinition } from './types';
 
@@ -27,6 +32,7 @@ export type { CrimeActorView, CrimeMapMarker, CrimeOutcome, CrimeProgress, Crime
 export interface CrimeHooks {
   emit(type: GameEvent['type'], key: string, extra?: Partial<GameEvent>): void;
   capture(): void;
+  reportCrime?(tier: number, at: Vec2): void;
 }
 export const CRIME_LIMITS = Object.freeze({ scenes: 2, actors: 8, history: 24, recent: 8, cashFloor: 50,
   maximumLoss: 180, lossFraction: .15, victimCooldown: 240, grace: 45, victimGrace: 150 });
@@ -40,7 +46,7 @@ const demandFamily = (family: CrimeFamily) => family === 'mugging' || family ===
 const activeScenes = (s: GameState) => s.crime.scenes.filter(scene => scene.phase !== 'resolved');
 /** An involved lead must resolve or get clear before handing control to the other protagonist. */
 export function crimePlayerBusy(s: GameState): boolean {
-  return !!s.crime?.scenes.some(scene => scene.phase !== 'resolved' && (scene.engaged || scene.assisted
+  return rivalOperationBusy(s) || !!worldIncidentJob(s.worldIncidents?.scene) || !!s.crime?.scenes.some(scene => scene.phase !== 'resolved' && (scene.engaged || scene.assisted
     || scene.reportTime !== null || scene.playerTarget && scene.discovered));
 }
 const actorFor = (s: GameState, id: string) => s.peds.find(actor => actor.id === id);
@@ -84,7 +90,7 @@ function protectedPoint(p: Vec2, w: WorldDefinition): boolean {
 /** Offers remain available; accepting authored work cancels uncommitted street risk. */
 export function crimeAvailable(s: GameState): boolean {
   return !s.regional?.storm && !s.yard && !s.safehouse.inside && !s.recoveryTimer && s.player.health > 0 && !s.city.active &&
-    !s.night.active && !s.county.ride && !courtesyBusy(s) && !courtesyTalking(s) && cityCanStart(s) &&
+    !s.night.active && !s.county.ride && !courtesyBusy(s) && !courtesyTalking(s) && cityCanStart(s, false, true) &&
     (!s.retaliation || s.retaliation.stage === 'done' || s.city.freeRoam) &&
     (!s.palace || s.palace.phase === 'finished');
 }
@@ -180,12 +186,13 @@ function spawnScene(s: GameState, w: WorldDefinition, h: CrimeHooks, view?: View
       weather === 'storm' && definition.family === 'aftermath' ? 1.35 : 1;
     const attention = definition.gangs.reduce((sum, id) => sum + Math.max(0, s.crime.gangHeat[id] ?? 0), 0) / Math.max(1, definition.gangs.length);
     const severity = clamp(1 + (pressure - 30) * (definition.danger - 1) / 100, .4, 2.4);
-    return definition.weight * repeat * climate * severity * (1 + attention / 400);
+    const crewPower = definition.gangs.reduce((sum, id) => sum + rivalPowerWeight(s, id), 0) / definition.gangs.length;
+    return definition.weight * repeat * climate * severity * (1 + attention / 400) * crewPower;
   });
   if (!definition) return false;
   const gangId = weighted(s.crime, definition.gangs, id => {
     const gang = crimeGang(id)!;
-    return (gang.districts.includes(district.id) ? 2 : 1) * (1 + Math.max(0, s.crime.gangHeat[id] ?? 0) / 180);
+    return (gang.districts.includes(district.id) ? 2 : 1) * (1 + Math.max(0, s.crime.gangHeat[id] ?? 0) / 180) * rivalPowerWeight(s, id);
   })!;
   const playerTarget = !s.player.vehicleId && s.player.health >= 60 && s.crime.victimCooldown <= 0 &&
     !activeScenes(s).some(scene => scene.playerTarget || scene.engaged) && s.player.cash > CRIME_LIMITS.cashFloor &&
@@ -230,21 +237,106 @@ function spawnScene(s: GameState, w: WorldDefinition, h: CrimeHooks, view?: View
     const actor = createActor(id, role === 'victim' ? 'incident-local' : 'incident-hostile', positions[i], Math.PI * roll(s.crime) * 2);
     actor.health = maxHealth; actor.attackCooldown = 1.2;
     if (role === 'offender') setFightingStyle(actor, definition.danger >= 2 && i % 2 === 0 ? 'bruiser' : 'quick');
-    scene.cast.push({ id, role, side, gangId: actorGangId, name: role === 'victim' ? definition.family === 'aftermath' ? 'Shaken local' : 'Local resident' : actorGang.crew,
+    const cast: CrimeCast = { id, role, side, gangId: actorGangId, name: role === 'victim' ? definition.family === 'aftermath' ? 'Shaken local' : 'Local resident' : actorGang.crew,
       maxHealth, armed: role === 'offender' && !playerTarget && definition.family === 'gang-clash' && definition.danger === 3 && i % 2 === 0,
-      attackTarget: null });
+      attackTarget: null };
+    scene.cast.push(cast); bindRival(s, scene, cast, actor);
     s.peds.push(actor);
   }
   s.crime.scenes.push(scene);
   s.crime.recent.push(definition.id); s.crime.recent = s.crime.recent.slice(-CRIME_LIMITS.recent);
-  s.crime.cooldown = 22 + roll(s.crime) * 20;
+  s.crime.cooldown = (22 + roll(s.crime) * 20) / Math.max(.55, rivalPowerWeight(s, gangId));
   if (playerTarget) s.crime.victimCooldown = CRIME_LIMITS.victimCooldown;
   // Save the roll and cooldown, never a half-finished theft or live actor reference.
   h.capture();
   return true;
 }
 
+/** A deliberate target uses the existing actor budget and waits for an unseen, clear street. */
+function stageRivalMeeting(s: GameState, w: WorldDefinition, h: CrimeHooks, view?: ViewBounds): boolean {
+  const op = s.rivals?.operation;
+  if (!op || op.phase !== 'marked' || !h.reportCrime || s.wanted.phase !== 'clear' ||
+    s.trafficLaw?.stop || s.street.scene || s.street.ride || s.street.aid || s.worldIncidents?.scene ||
+    activeScenes(s).some(scene => scene.engaged || scene.assisted || scene.playerTarget && scene.discovered) ||
+    s.crime.scenes.length >= CRIME_LIMITS.scenes || s.crime.serial >= 999_999 ||
+    s.crime.scenes.reduce((sum, scene) => sum + scene.cast.length, 0) + 3 > CRIME_LIMITS.actors - 2) return false;
+  const origin = op.meeting, distance = gap(playerPosition(s), origin), captain = s.rivals.crews[op.gangId].captain;
+  if (distance < 34 || distance > 115 || protectedPoint(origin, w) || captain.status === 'dead' || captain.recoverUntil > s.time ||
+    s.crime.scenes.some(scene => scene.cast.some(cast => cast.rivalId === captain.id))) return false;
+  const positions: Vec2[] = [];
+  for (const offset of [-4, 4, 8]) {
+    const at = [{ x: origin.x, z: origin.z + offset }, { x: origin.x + 1.6, z: origin.z + offset },
+      { x: origin.x - 1.6, z: origin.z + offset }].find(at => safePlacement(s, at, w) &&
+      clearFootSegment(origin, at, w, .5) && positions.every(other => gap(other, at) > 1.8) &&
+      (outsideView(at, view) || !streetLineOfSight(s, playerPosition(s), at, w)));
+    if (!at) return false;
+    positions.push(at);
+  }
+  if (!safePlacement(s, origin, w)) return false;
+  const definition = CRIME_DEFINITIONS.find(def => def.gangs.includes(op.gangId) && def.family === 'evidence')
+    ?? CRIME_DEFINITIONS.find(def => def.gangs.includes(op.gangId) && def.family === 'extortion');
+  if (!definition) return false;
+  const escape = escapePoint(s, origin, w);
+  if (gap(origin, escape) < 8) return false;
+  const scene: CrimeScene = { id: ++s.crime.serial, definitionId: definition.id, district: op.district, gangId: op.gangId,
+    origin: point(origin), escape, phase: 'active', elapsed: 0, phaseTime: 0, limit: 240, warningSeconds: 0,
+    amount: 0, playerTarget: false, engaged: false, discovered: false, grabbed: false, harmedLocal: false,
+    cast: [], carTaken: false, reportTime: null, responseDelay: 10, responderArrived: false, assisted: false,
+    cleanupTime: 0, lastBark: -20, lastDamage: -5, drop: point(origin), rivalOperationId: op.id };
+  for (const [index, at] of positions.entries()) {
+    const id = `${PREFIX}${scene.id}-${index}`, actor = createActor(id, 'incident-hostile', at, -Math.PI / 2);
+    const maxHealth = index === 0 ? 72 : 58;
+    actor.health = maxHealth; actor.attackCooldown = 1.4; setFightingStyle(actor, index === 0 ? 'bruiser' : 'quick');
+    const cast: CrimeCast = { id, role: 'offender', side: 0, gangId: op.gangId,
+      name: index === 0 ? crimeGang(op.gangId)!.crew : 'Collection lookout', maxHealth,
+      armed: index === 2, attackTarget: null };
+    scene.cast.push(cast); if (index === 0) bindRival(s, scene, cast, actor);
+    s.peds.push(actor);
+  }
+  s.crime.scenes.push(scene); op.phase = 'meeting'; op.sceneId = scene.id; op.captainId = captain.id;
+  s.rivals.revision = Math.min(1_000_000_000, s.rivals.revision + 1); h.capture();
+  return true;
+}
+
+function stepRivalMeeting(s: GameState, scene: CrimeScene, dt: number, w: WorldDefinition, h: CrimeHooks): void {
+  const op = s.rivals?.operation;
+  if (!op || op.id !== scene.rivalOperationId) {
+    resolve(s, scene, 'dispersed', h, 'The collection breaks up.'); return;
+  }
+  const offenders = living(s, scene, 'offender'), p = playerPosition(s);
+  // Walking away before taking the book costs no extra lead. The same mark waits for another approach.
+  if (gap(p, scene.origin) > 135 || op.phase === 'carried' && gap(p, scene.origin) > 75) {
+    if (op.phase === 'carried') settleRivals(s, scene, 'prevented');
+    scene.phase = 'resolved'; scene.phaseTime = 0; scene.cleanupTime = scene.elapsed + 8; h.capture(); return;
+  }
+  for (const { cast, actor } of offenders) {
+    if (rivalVehicleDodge(s, cast, actor, w, (at, speed, stop) => walkTo(actor, at, speed, dt, s, w, stop))) continue;
+    const distance = gap(actor, p), sees = distance < 23 && streetLineOfSight(s, actor, p, w);
+    if (!scene.engaged) {
+      const direction = (p.x - actor.x) * Math.sin(actor.heading) - (p.z - actor.z) * Math.cos(actor.heading);
+      const close = s.foot.sneaking && !s.player.vehicleId ? 4 : 13;
+      if (sees && (distance < 2.5 || distance < close && direction > distance * .25)) {
+        scene.engaged = true;
+        receipt(h, scene, 'rival_spotted', 'The lookout has seen you. Take the book or break contact; the ledger is still at the meeting.');
+      } else {
+        actor.moving = false; actor.mode = 'waiting';
+        actor.heading = -Math.PI / 2 + Math.sin(scene.elapsed * .45 + scene.cast.indexOf(cast) * 2) * .7;
+      }
+    }
+    if (scene.engaged) fightTarget(s, scene, cast, actor, s.player, dt, w, h);
+  }
+  if (op.phase === 'carried' && !offenders.length) {
+    settleRivals(s, scene, 'prevented'); scene.phase = 'resolved'; scene.cleanupTime = scene.elapsed + 8; h.capture();
+  }
+}
+
 function removeScene(s: GameState, scene: CrimeScene, cancel = false) {
+  const operation = s.rivals?.operation;
+  if (operation?.sceneId === scene.id) {
+    operation.sceneId = null;
+    if (operation.phase === 'meeting') { operation.phase = 'marked'; operation.reported = false; operation.secured = false; }
+    s.rivals.revision = Math.min(1_000_000_000, s.rivals.revision + 1);
+  }
   const ids = new Set(scene.cast.map(actor => actor.id));
   s.peds = s.peds.filter(actor => !ids.has(actor.id));
   s.combat.statuses = s.combat.statuses.filter(status => !ids.has(status.targetId));
@@ -295,6 +387,7 @@ function resolve(s: GameState, scene: CrimeScene, outcome: CrimeOutcome, h: Crim
   scene.outcome = outcome; changePhase(scene, 'resolved'); scene.cleanupTime = scene.elapsed + 8;
   s.crime.cooldown = Math.max(s.crime.cooldown, 18);
   if (scene.playerTarget || scene.engaged) s.crime.victimCooldown = Math.max(s.crime.victimCooldown, CRIME_LIMITS.victimCooldown);
+  settleRivals(s, scene, outcome);
   // Monetary consequences and their journal record enter one checkpoint transaction.
   h.capture();
   const personalTheft = scene.playerTarget && isTheft(definition.family);
@@ -320,7 +413,8 @@ function discover(s: GameState, scene: CrimeScene, w: WorldDefinition, h: CrimeH
   const visible = members(s, scene).some(({actor}) => gap(actor, playerPosition(s)) < 48 && streetLineOfSight(s, playerPosition(s), actor, w));
   if (!visible) return;
   scene.discovered = true; s.crime.stats.witnessed++; h.capture();
-  receipt(h, scene, 'crime_started', scene.playerTarget ? personalWarning(scene) : crimeDefinition(scene.definitionId)!.telegraph);
+  receipt(h, scene, 'crime_started', scene.rivalOperationId ? 'The marked collection is here. The ledger lies between the lookouts. Its alarm calls the police when it is taken.'
+    : scene.playerTarget ? personalWarning(scene) : crimeDefinition(scene.definitionId)!.telegraph);
 }
 function dropProperty(s: GameState, scene: CrimeScene, at: Vec2, h: CrimeHooks) {
   if (scene.phase === 'dropped' || scene.phase === 'resolved') return;
@@ -355,6 +449,9 @@ function shoot(s: GameState, actor: NpcState, target: Vec2, w: WorldDefinition, 
   else if (trace.kind === 'npc') damageNpc(s, trace.target, 10, 'firearm', dx, dz, .35, h.emit, w, actor.id);
   else if (trace.kind === 'civilian') damageCivilian(s, trace.target, 9, 'firearm', dx, dz, .35, h.emit, actor.id, w);
   else if (trace.kind === 'animal') emitAnimalDamage(s, trace.id, 9, 'firearm', h.emit, actor.id, { x: dx, z: dz });
+  else if (trace.kind === 'world') impactStreetProp(s, w, trace.id, {
+    source: 'firearm', damage: 9, dx, dz, strength: .35, instigatorId: actor.id,
+  }, h.emit);
   else if (trace.kind === 'vehicle') {
     const damage = Math.min(trace.target.health, 4); trace.target.health -= damage;
     recordVehicleDamage(trace.target, damage, dx, dz, 'firearm');
@@ -367,6 +464,8 @@ function fightTarget(s: GameState, scene: CrimeScene, cast: CrimeCast, actor: Np
     clearCombatTactics(actor); return;
   }
   const targetsPlayer = !('id' in target);
+  if (targetsPlayer && rivalVehicleDodge(s, cast, actor, w, (at, speed, stop) => walkTo(actor, at, speed, dt, s, w, stop))) return;
+  const preparedMelee = rivalForCast(s, cast)?.method === 'melee';
   const aim = targetsPlayer ? playerCombatTarget(s) : target;
   const range = gap(actor, aim), visible = streetLineOfSight(s, actor, aim, w);
   const targetId = 'id' in target ? target.id : 'player';
@@ -380,7 +479,7 @@ function fightTarget(s: GameState, scene: CrimeScene, cast: CrimeCast, actor: Np
         else playerHit(s, actor, 8, 'melee', h);
       }
     }
-    actor.attackCooldown = ranged ? 2.4 : 1.35; actor.mode = 'chase';
+    actor.attackCooldown = ranged ? 2.4 : preparedMelee ? 1.1 : 1.35; actor.mode = 'chase';
     return;
   }
   if (visible && range <= 35) { actor.lastKnown = point(aim); actor.searchTimer = 3; }
@@ -394,7 +493,7 @@ function fightTarget(s: GameState, scene: CrimeScene, cast: CrimeCast, actor: Np
     return;
   }
   if ((ranged && range < 22 || range < 1.8) && actor.attackCooldown <= 0) {
-    face(actor, aim); actor.mode = 'windup'; actor.actionTimer = ranged ? 1.1 : .8; cast.attackTarget = targetId;
+    face(actor, aim); actor.mode = 'windup'; actor.actionTimer = ranged ? 1.1 : preparedMelee ? .65 : .8; cast.attackTarget = targetId;
     return;
   }
   actor.mode = 'chase';
@@ -455,6 +554,8 @@ function stepScene(s: GameState, scene: CrimeScene, input: GameInput, dt: number
     return;
   }
   discover(s, scene, w, h);
+  observeRivals(s, scene, w, h);
+  if (scene.rivalOperationId) { stepRivalMeeting(s, scene, dt, w, h); return; }
   const offenders = living(s, scene, 'offender'), victim = living(s, scene, 'victim')[0]?.actor;
   const leader = offenders[0]?.actor;
   if (scene.cast.some(cast => cast.role === 'victim') && !victim) {
@@ -469,6 +570,14 @@ function stepScene(s: GameState, scene: CrimeScene, input: GameInput, dt: number
   if (scene.harmedLocal && victim) flee(s, scene, victim, dt, w);
   if (gap(scene.origin, p) > 145 || scene.elapsed > 130) {
     resolve(s, scene, scene.playerTarget && scene.grabbed ? 'lost' : scene.playerTarget ? 'escaped' : 'dispersed', h); return;
+  }
+  if (scene.reportTime !== null && !scene.responderArrived) {
+    const prepared = offenders.filter(({ cast }) => rivalForCast(s, cast)?.method === 'reported');
+    for (const { actor } of prepared) flee(s, scene, actor, dt, w);
+    if (prepared.length && prepared.every(({ actor }) => gap(actor, scene.escape) < 2)) {
+      resolve(s, scene, 'reported', h, 'The collector recognized the warning and left. Your report still stopped the collection.'); return;
+    }
+    if (prepared.length) { response(s, scene, dt, w, h, view); return; }
   }
   if (response(s, scene, dt, w, h, view)) return;
   if (scene.grabbed && scene.phase === 'fleeing' && !scene.carTaken &&
@@ -630,15 +739,16 @@ export function stepCityCrime(s: GameState, input: GameInput, dt: number, w: Wor
   for (const scene of [...s.crime.scenes]) stepScene(s, scene, input, dt, w, h, view);
   if (s.crime.nextThink > 0) return;
   s.crime.nextThink = 1;
+  if (s.rivals?.operation) { if (!s.noScript?.active) stageRivalMeeting(s, w, h, view); return; }
   const district = districtAt(s.player.x, s.player.z);
   if (district) s.crime.districtPressure[district.id] = Math.max(0, (s.crime.districtPressure[district.id] ?? 30) - .015);
-  if (s.crime.cooldown > 0 || s.crime.scenes.length >= CRIME_LIMITS.scenes || s.wanted.phase !== 'clear' ||
-    s.street.scene || s.street.ride || s.street.aid || !district || s.crime.serial >= 999_999) return;
+  if (s.noScript?.active || s.crime.cooldown > 0 || s.crime.scenes.length >= CRIME_LIMITS.scenes || s.wanted.phase !== 'clear' ||
+    s.street.scene || s.street.ride || s.street.aid || !district || s.crime.serial >= 999_999 || !!s.worldIncidents?.scene) return;
   s.crime.cooldown = 4;
   spawnScene(s, w, h, view);
 }
 
-type CrimeAction = { scene: CrimeScene; kind: 'pay' | 'interrupt' | 'recover' | 'report' | 'escort' | 'evidence' | 'assist'; prompt: string };
+type CrimeAction = { scene: CrimeScene; kind: 'pay' | 'interrupt' | 'recover' | 'report' | 'escort' | 'evidence' | 'assist' | 'ledger'; prompt: string };
 function crimeAction(s: GameState, w: WorldDefinition): CrimeAction | undefined {
   if (!crimeAvailable(s) || s.player.vehicleId) return;
   const candidates = activeScenes(s).filter(scene => scene.discovered).sort((a,b) => Number(b.playerTarget) - Number(a.playerTarget) || gap(a.origin,s.player) - gap(b.origin,s.player));
@@ -646,6 +756,11 @@ function crimeAction(s: GameState, w: WorldDefinition): CrimeAction | undefined 
     const definition = crimeDefinition(scene.definitionId)!;
     const leader = living(s, scene, 'offender')[0]?.actor, victim = living(s, scene, 'victim')[0]?.actor;
     const reachable = (at: Vec2, distance = 3.2) => gap(s.player, at) <= distance && clearFootSegment(s.player, at, w, .12) && streetLineOfSight(s, s.player, at, w);
+    if (scene.rivalOperationId) {
+      if (scene.drop && s.rivals.operation?.id === scene.rivalOperationId && s.rivals.operation.phase === 'meeting' && reachable(scene.drop, 2.2))
+        return { scene, kind: 'ledger', prompt: 'Take the collection ledger · alarm will call police' };
+      continue;
+    }
     if (scene.phase === 'dropped' && scene.drop && reachable(scene.drop)) return { scene, kind:'recover', prompt:scene.playerTarget ? 'Secure your wallet · prevent the loss' : 'Recover and return the stolen property' };
     if (definition.family === 'aftermath' && victim && reachable(victim)) return {scene,kind:'assist',prompt:'Check on the shaken resident'};
     if (definition.family === 'escort' && victim && reachable(victim) && !scene.assisted && !scene.harmedLocal) return {scene,kind:'escort',prompt:'Walk the resident to a clear street'};
@@ -670,7 +785,11 @@ export function interactCrime(s: GameState, w: WorldDefinition, h: CrimeHooks): 
   const action = crimeAction(s, w);
   if (!action) return false;
   const {scene,kind} = action, definition = crimeDefinition(scene.definitionId)!;
-  if (kind === 'pay') resolve(s, scene, 'paid', h, `${definition.title} · $${affordableLoss(s, scene.amount)} paid. The crew lets you go.`);
+  if (kind === 'ledger') {
+    if (!h.reportCrime) return false;
+    scene.assisted = true;
+    takeRivalLedger(s, scene, { ...h, reportCrime: h.reportCrime });
+  } else if (kind === 'pay') resolve(s, scene, 'paid', h, `${definition.title} · $${affordableLoss(s, scene.amount)} paid. The crew lets you go.`);
   else if (kind === 'report') {
     scene.reportTime = scene.elapsed;
     receipt(h, scene, 'crime_reported', 'Report taken. Keep a safe distance while a patrol responder approaches.');
@@ -697,7 +816,7 @@ export function crimeActor(s: GameState, id: string): CrimeActorView | undefined
   if (!scene || !cast) return;
   const gang = crimeGang(cast.gangId), definition = crimeDefinition(scene.definitionId);
   const revealed = cast.role === 'responder' || scene.discovered && (scene.phase !== 'approach' || !definition || !isTheft(definition.family));
-  return { name:cast.name,color:cast.role === 'responder' ? 0x738ca7 : cast.role === 'victim' ? 0xb9ac93 : gang?.color ?? 0x81746c,
+  return { name:cast.name,rivalId:cast.rivalId,color:cast.role === 'responder' ? 0x738ca7 : cast.role === 'victim' ? 0xb9ac93 : gang?.color ?? 0x81746c,
     maxHealth:cast.maxHealth,weapon:cast.armed && scene.phase === 'active' ? 'sidearm' : undefined,revealed,
     faction:cast.role === 'responder' ? 'Vesper patrol' : gang?.name ?? 'Local resident',gangId:cast.gangId,role:cast.role };
 }
@@ -711,6 +830,12 @@ export function crimeView(s: GameState): CrimeView | undefined {
   const scene = [...s.crime.scenes].filter(scene => scene.discovered && scene.phase !== 'resolved' && gap(sceneTarget(s, scene), playerPosition(s)) < 95)
     .sort((a,b) => Number(b.playerTarget || b.engaged) - Number(a.playerTarget || a.engaged) || gap(sceneTarget(s,a),s.player) - gap(sceneTarget(s,b),s.player))[0];
   if (!scene) return;
+  if (scene.rivalOperationId) return { id: scene.id, title: rivalMeeting(scene.gangId)?.name ?? 'Crew collection',
+    phase: scene.drop ? 'Collection ledger' : 'Escape', detail: 'A captain, two lookouts and a collection book. The street is your approach.',
+    hint: scene.drop ? 'Reach the ledger on foot. Sneak behind the lookouts or fight through. Taking it trips the collection alarm.'
+      : 'The ledger is in your hands. Leave the crew behind and lose the police.',
+    faction: crimeGang(scene.gangId)?.crew ?? 'Collection crew', target: sceneTarget(s, scene), threatened: scene.engaged,
+    amount: 0, moneyLabel: scene.drop ? 'LEDGER · WIRED ALARM' : 'LEDGER TAKEN' };
   const definition = crimeDefinition(scene.definitionId)!, threatened = scene.playerTarget || scene.engaged;
   const hint = scene.reportTime !== null ? 'Keep clear. A patrol responder is on the way.' : scene.phase === 'dropped' ? 'Reach the property on foot and use the interaction prompt.' :
     scene.playerTarget && isTheft(definition.family) ? scene.grabbed ? 'Stop the runner and secure the property, or accept the capped loss.' : 'Keep your distance. Run, dodge, or call them out when close.' :
@@ -728,7 +853,7 @@ export function crimeView(s: GameState): CrimeView | undefined {
 export function crimeMapMarkers(s: GameState): CrimeMapMarker[] {
   if (!s.crime || s.safehouse.inside) return [];
   return activeScenes(s).filter(scene => scene.discovered && gap(sceneTarget(s,scene),playerPosition(s)) < 145).map(scene => ({id:scene.id,
-    at:sceneTarget(s,scene),label:crimeDefinition(scene.definitionId)!.title,kind:scene.drop ? 'recovery' : scene.playerTarget || scene.engaged ? 'threat' : 'incident',
+    at:sceneTarget(s,scene),label:scene.rivalOperationId ? 'Collection ledger' : crimeDefinition(scene.definitionId)!.title,kind:scene.drop ? 'recovery' : scene.playerTarget || scene.engaged ? 'threat' : 'incident',
     color:crimeGang(scene.gangId)?.color ?? 0xb89875}));
 }
 export function crimeObjective(s: GameState): Objective | null {

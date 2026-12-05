@@ -54,20 +54,31 @@ function railing(b: RoomBox, x: number, z: number, width: number): void {
 
 function bungalow(kit: VenueBatch, x: number, z: number, width: number, depth: number, color: number, number: string, porch: boolean): void {
   const b = localBox(kit, x, z), height = 2.8;
+  const wallTop = height + .2, eaveY = height + .18, ridgeY = height + 1.22;
+  const roofRun = depth / 2 + .43, roofRise = ridgeY - eaveY, roofPitch = Math.atan2(roofRise, roofRun);
+  const roofLength = Math.hypot(roofRun, roofRise), roofY = (eaveY + ridgeY) / 2, roofThickness = .16;
   b(0, .14, 0, width + .5, .28, depth + .5, 0xb5b1a0);
   b(0, height / 2 + .2, 0, width, height, depth, color);
   for (let y = .40; y < height + .2; y += .24) {
     b(0, y, depth / 2 + .013, width - .12, .025, .028, new THREE.Color(color).multiplyScalar(.78).getHex());
     for (const side of [-1, 1]) b(side * (width / 2 + .01), y, 0, .03, .025, depth, colors.cream);
   }
+  // The stepped gable meets the underside of the same slope used by the roof.
+  const gableSteps = Math.ceil(depth / .4), gableDepth = depth / gableSteps;
+  for (let step = 0; step < gableSteps; step++) {
+    const zz = -depth / 2 + (step + .5) * gableDepth;
+    const top = ridgeY - (Math.abs(zz) + gableDepth / 2) * roofRise / roofRun - roofThickness / (2 * Math.cos(roofPitch));
+    if (top > wallTop) b(0, (wallTop + top) / 2, zz, width, top - wallTop + .025, gableDepth + .01, color);
+  }
   for (const side of [-1, 1]) {
     b(side * (width / 2 - .09), height / 2 + .2, depth / 2 + .03, .18, height, .11, colors.cream);
-    b(0, height + .66, side * depth * .25, width + 1, .16, depth * .57, colors.trim, 0, 'matte', side * .37);
+    b(0, roofY, side * roofRun / 2, width + 1, roofThickness, roofLength, colors.trim, 0, 'matte', side * roofPitch);
     for (let xx = -width / 2; xx <= width / 2; xx += .43)
-      b(xx, height + .78, side * depth * .25, .035, .045, depth * .57, 0x477b70, 0, 'metal', side * .37);
-    b(0, height + .15, side * (depth / 2 + .43), width + 1.05, .13, .14, colors.cream);
+      b(xx, roofY + .105 * Math.cos(roofPitch), side * (roofRun / 2 + .105 * Math.sin(roofPitch)),
+        .035, .045, roofLength, 0x477b70, 0, 'metal', side * roofPitch);
+    b(0, eaveY - .035, side * roofRun, width + 1.05, .18, .14, colors.cream);
   }
-  b(0, height + 1.22, 0, width + 1.12, .15, .21, 0x45756c, 0, 'metal');
+  b(0, ridgeY + .09, 0, width + 1.12, .18, .25, 0x45756c, 0, 'metal');
   const front = depth / 2 + .08;
   b(0, 1.35, front, 1.35, 2.30, .13, 0x765f46);
   for (const side of [-1, 1]) b(side * .75, 1.4, front + .045, .13, 2.5, .13, colors.cream);
@@ -156,8 +167,11 @@ function buildCafe(kit: VenueBatch): void {
   }
   b(0, .6, 1.3, 9.4, 1.15, 1.4, colors.trim); b(0, 1.22, 1.3, 9.7, .14, 1.65, colors.cream);
   for (let x = -4.4; x < 4.6; x += .55) b(x, .60, 2.015, .035, .89, .035, 0x2c5d59);
-  b(0, 3.7, 0, 11.7, .22, 7.3, 0xc2a67a);
-  for (let x = -5.5; x <= 5.5; x += .55) b(x, 3.84, 0, .26, .07, 7.25, colors.cream);
+  // A weatherproof rear canopy opens into rafters above the serving side so the
+  // bartender, counter stock and player's approach remain visible from above.
+  b(0, 3.7, -2.75, 11.7, .22, 1.8, 0xc2a67a);
+  for (let x = -5.5; x <= 5.5; x += .55) b(x, 3.84, -2.75, .26, .07, 1.75, colors.cream);
+  for (let rafter = 0; rafter < 14; rafter++) b((rafter - 6.5) * .83, 3.72, .9, .12, .20, 5.5, colors.cream);
   b(0, 3.42, 3.65, 11.7, .4, .08, colors.trim);
   kit.sign({ text: 'THE LOW TIDE CAFÉ', sub: 'WELCOME COOLER / COMPLIMENTARY', x: 14, y: 3.42, z: 9.21, w: 8.3, h: .45, color: colors.trim });
   b(-3.8, 1.68, -1.55, 1.6, 2.9, 1.3, 0xa8b7ac, 0, 'metal'); b(-3.8, 1.8, -.86, 1.35, 2.15, .06, 0x527b79, 0, 'metal');
@@ -252,10 +266,11 @@ function buildSmallThings(kit: VenueBatch): void {
     for (const xx of [-1.3, 1.3]) seat(xx, .29, 0, .18, .56, .8, colors.trim);
     for (const y of [.88, 1.13]) seat(0, y, -.48, 3.4, .16, .09, colors.timber);
   }
-  path(kit, [{ x: 0, z: 28 }, { x: 0, z: 16 }, { x: -9, z: 10 }, { x: -22, z: 9 }]);
+  path(kit, [{ x: 0, z: 28 }, { x: 0, z: 16 }, { x: -9, z: 12 }, { x: -22, z: 12 }]);
+  path(kit, [{ x: -22, z: 12 }, { x: -22, z: 8.8 }], 2);
   path(kit, [{ x: 0, z: 16 }, { x: 14, z: 18 }, { x: 24, z: 13 }, { x: 34, z: 10 }]);
   path(kit, [{ x: 4, z: 15 }, { x: 4, z: 0 }, { x: 10, z: -7 }, { x: 22, z: -10 }], 2.7);
-  path(kit, [{ x: -10, z: 10 }, { x: -13, z: -3 }, { x: -18, z: -20 }, { x: -29, z: -21 }, { x: -38.5, z: -14.5 }], 2.6);
+  path(kit, [{ x: -10, z: 12 }, { x: -13, z: -3 }, { x: -18, z: -20 }, { x: -29, z: -21 }, { x: -38.5, z: -14.5 }], 2.6);
   path(kit, [{ x: -18, z: -20 }, { x: 0, z: -15 }, { x: 12, z: -10 }], 2.3);
   for (let i = 0; i < 85; i++) {
     const angle = noise(i + 42) * Math.PI * 2, r = .83 + noise(i + 500) * .11;
@@ -266,7 +281,7 @@ function buildSmallThings(kit: VenueBatch): void {
   for (const [x, z] of [[-11, 22], [24, 23], [3, -25], [-31, 20], [41, 2]]) {
     for (let i = 0; i < 9; i++) { const turn = i * 2.4; b(x + Math.sin(turn) * .65, .28, z + Math.cos(turn) * .65, .06, .55 + noise(i) * .25, .08, 0x8b9862, turn, 'matte', .2); }
   }
-  for (const [x, z, label, sub] of [[-8, 13, 'BUNGALOWS', 'REST / WEST PATH'], [6, 19, 'LOW TIDE CAFÉ', 'WELCOME COOLER / THIS WAY'], [-32, -17, 'GLASSWATER POOLS', 'LEAVE EVERY SHELL'], [12, -9, 'OLD SALT LIGHT', 'KEEP THE LIGHT']] as const) {
+  for (const [x, z, label, sub] of [[-8, 10, 'BUNGALOWS', 'REST / WEST PATH'], [6, 19, 'LOW TIDE CAFÉ', 'WELCOME COOLER / THIS WAY'], [-32, -17, 'GLASSWATER POOLS', 'LEAVE EVERY SHELL'], [12, -9, 'OLD SALT LIGHT', 'KEEP THE LIGHT']] as const) {
     b(x, 1.0, z, .12, 2.0, .12, colors.timber);
     kit.sign({ text: label, sub, x, y: 1.72, z: z + .07, w: 3.1, h: .56, color: colors.trim });
   }
@@ -291,6 +306,7 @@ export class VacationIsland {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.OrthographicCamera();
   private readonly focus = new THREE.Vector3();
+  private cameraDepth: number | undefined;
   private readonly terrain = new THREE.Group();
   private readonly buildings = new THREE.Group();
   private readonly launch = buildLaunch();
@@ -365,7 +381,7 @@ export class VacationIsland {
     this.scene.add(body); this.guests.push({ body, heading, phase: noise(x + z) * 9 });
   }
 
-  draw(renderer: THREE.WebGLRenderer, s: GameState, width: number, height: number, zoom: number,
+  draw(renderer: THREE.WebGLRenderer, s: GameState, width: number, height: number, zoom: number, dt: number,
     reducedMotion = false, reducedFlashes = false, quality: 'low' | 'medium' | 'high' = 'high'): void {
     const trip = s.lottery.vacation.trip; if (!trip) return;
     const protagonist = activeProtagonist(s), outfit = s.wardrobe.equipped[protagonist], look = `${protagonist}/${outfit}`;
@@ -393,8 +409,12 @@ export class VacationIsland {
     }
     const span = (width < 720 ? 44 : 53) * zoom;
     this.focus.set(trip.x, .6, trip.z - 1.6);
-    const depth = streetCameraDepth(trip, cameraWorld, 72, 49);
-    frameCamera(this.camera, this.focus, width, height, span, 72, depth);
+    const targetDepth = streetCameraDepth(trip, cameraWorld, 72, 49);
+    this.cameraDepth ??= targetDepth;
+    // Clear an approaching roof immediately; restore the ordinary angle gently
+    // when its collider leaves the view, matching the mainland camera's behavior.
+    this.cameraDepth = Math.min(targetDepth, THREE.MathUtils.lerp(this.cameraDepth, targetDepth, 1 - Math.exp(-2.2 * dt)));
+    frameCamera(this.camera, this.focus, width, height, span, 72, this.cameraDepth);
     renderer.setRenderTarget(null); renderer.render(this.scene, this.camera);
   }
 

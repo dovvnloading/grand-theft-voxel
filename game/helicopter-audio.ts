@@ -2,6 +2,8 @@ import type { Vec2 } from './core/types';
 
 export interface HelicopterSound extends Vec2 {
   id: string; altitude: number; rotor: number; speed: number; lift: number; occupied: boolean;
+  /** Rotor power demand, 0–1: collective, flares and steep banks load the blades. */
+  load?: number;
 }
 
 interface RotorVoice {
@@ -10,6 +12,8 @@ interface RotorVoice {
   pan: StereoPannerNode;
   filter: BiquadFilterNode;
   pulse: OscillatorNode;
+  /** Blade-slap depth: how hard each blade pass modulates the rotor noise. */
+  slap: GainNode;
   engine: OscillatorNode;
   turbine: OscillatorNode;
   sources: AudioScheduledSourceNode[];
@@ -45,12 +49,14 @@ export class HelicopterAudio {
       if (!voice) continue;
       voice.id = sample.id;
       const rotor = clamp(sample.rotor, 0, 1);
-      const load = clamp(Math.abs(sample.lift) / 9 + sample.speed / 80, 0, 1);
+      const load = clamp(sample.load ?? Math.abs(sample.lift) / 9 + sample.speed / 80, 0, 1);
       const level = (sample.occupied ? .19 : .22 / (1 + distance * .025) * (1 - distance / 200))
         * rotor * rotor * (1 + load * .2) * duck;
       this.target(voice.output.gain, Math.max(0, level), now, .12);
       this.target(voice.pan.pan, sample.occupied ? 0 : clamp((sample.x - listener.x) / 65, -.8, .8), now, .18);
       this.target(voice.pulse.frequency, 2 + rotor * 19, now, .09);
+      // Loaded blades slap harder; a light descent goes soft and airy.
+      this.target(voice.slap.gain, .26 + load * .34, now, .1);
       this.target(voice.engine.frequency, 25 + rotor * 59 + load * 7, now, .12);
       this.target(voice.turbine.frequency, 140 + rotor * 680 + load * 95, now, .18);
       this.target(voice.filter.frequency, sample.occupied ? 1350 : clamp(1750 - distance * 7, 320, 1750), now, .2);
@@ -72,7 +78,7 @@ export class HelicopterAudio {
     filter.connect(output).connect(pan).connect(this.destination);
     const rotor = keep(context.createGain()); rotor.gain.value = .55; rotor.connect(filter);
     const pulse = keep(context.createOscillator()); pulse.type = 'sine'; pulse.frequency.value = 2;
-    const depth = keep(context.createGain()); depth.gain.value = .42;
+    const depth = keep(context.createGain()); depth.gain.value = .4;
     pulse.connect(depth).connect(rotor.gain);
     const engine = keep(context.createOscillator()); engine.type = 'triangle'; engine.frequency.value = 25;
     const engineLevel = keep(context.createGain()); engineLevel.gain.value = .7;
@@ -100,7 +106,7 @@ export class HelicopterAudio {
     noise.connect(noiseLevel).connect(rotor);
     sources.push(pulse, engine, turbine, noise);
     sources.forEach(source => source.start());
-    return { id: '', output, pan, filter, pulse, engine, turbine, sources, nodes };
+    return { id: '', output, pan, filter, pulse, slap: depth, engine, turbine, sources, nodes };
   }
 
   dispose(): void {

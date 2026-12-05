@@ -39,6 +39,9 @@ export function clothingOffer(state: GameState, storeId: string, outfitId: strin
 }
 
 export function clothingAccessReason(state: GameState, store: ClothingStore): string | null {
+  if (state.noScript?.active) return 'Service is suspended while the confrontation is unresolved.';
+  if ((state.noScript?.records[store.id]?.cooldownUntil ?? 0) > state.time)
+    return 'The shop is recovering from the robbery. Come back after it reopens.';
   const holdup = holdupServiceReason(state, `clothing:${store.id}`); if (holdup) return holdup;
   if (!clothingStore(store.id)) return 'This clothing store is unavailable.';
   if (state.yard || state.recoveryTimer > 0 || state.player.health <= 0) return 'Wait until recovery is complete before shopping.';

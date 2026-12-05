@@ -1,3 +1,4 @@
+import { pagerHeldPrice } from './pager-sources';
 import { resolveVehicleModel, vehicleDefinition } from '../vehicle-catalog';
 import { vehicleAppearanceSeed } from '../vehicle-paint';
 import { buildWithPart, freshVehicleBuild, isWorkshopModel, recoveryPrice, repairPrice, slotPrice,
@@ -43,7 +44,7 @@ export function syncWorkshop(s: GameState, snapshot: WorkshopHooks['snapshot']):
   }
 }
 
-function workshopSafety(s: GameState): { ok: boolean; message: string } {
+export function workshopSafety(s: GameState): { ok: boolean; message: string } {
   if (s.yard || s.recoveryTimer > 0 || s.player.health <= 0) return refuse('The workshop is unavailable during recovery.');
   if (s.safehouse.inside || s.venue || s.rail?.ride || s.lottery.vacation.trip || s.player.swimming)
     return refuse('Visit Bell Auto on the street to use your garage.');
@@ -129,7 +130,7 @@ export function quoteWorkshop(s: GameState, w: WorldDefinition, action: Workshop
   const cost = action.kind === 'register' ? WORKSHOP_LIMITS.registration : action.kind === 'buy' ? stock?.price ?? 0
     : action.kind === 'slot' ? slotPrice(s.workshop.slots) : action.kind === 'repair' && car ? repairPrice(car)
     : action.kind === 'recover' && car ? recoveryPrice(car) : action.kind === 'paint' ? paint?.price ?? WORKSHOP_ORIGINAL_PAINT_PRICE
-    : action.kind === 'fit' && part ? car?.workshop?.owned.includes(part.id) ? 0 : part.price : 0;
+    : action.kind === 'fit' && part ? car?.workshop?.owned.includes(part.id) ? 0 : pagerHeldPrice(s, action.id, part.id) ?? part.price : 0;
   const access = workshopAccess(s, w); if (!access.ok) return refuse(access.message, cost);
   if (!Number.isSafeInteger(s.player.cash) || s.player.cash < 0) return refuse('Your cash balance is unavailable.', cost);
   if (s.player.cash < cost) return refuse(`You need ${money(cost - s.player.cash)} more for this work.`, cost);
@@ -180,6 +181,22 @@ function nextIdentity(s: GameState): { id: string; serial: number } {
   while (serial <= WORKSHOP_LIMITS.maxSerial && (s.vehicles.some(car => car.id === `personal-${serial}`)
     || s.workshop.cars.some(car => car.id === `personal-${serial}`) || s.safehouse.garage?.id === `personal-${serial}`)) serial++;
   return { id: `personal-${serial}`, serial };
+}
+/** A private sale from the Evening Register. The physical car keeps its trim, paint, condition and dash reading. */
+export function adoptClassifiedCar(s: GameState, car: VehicleState, snapshot: WorkshopHooks['snapshot']): string | null {
+  if (s.workshop.cars.length >= s.workshop.slots || s.workshop.cars.some(record => record.id === car.id)) return null;
+  const identity = nextIdentity(s);
+  if (identity.serial > WORKSHOP_LIMITS.maxSerial) return null;
+  const oldId = car.id, appearanceSeed = vehicleAppearanceSeed(car);
+  car.id = identity.id; car.role = 'parked'; car.traffic = undefined;
+  car.route = []; car.routeIndex = 0; car.siren = false;
+  car.workshop = freshVehicleBuild(car.color, appearanceSeed);
+  if (s.player.vehicleId === oldId) s.player.vehicleId = car.id;
+  const pose = s.protagonists.poses[s.protagonists.active]; if (pose.vehicleId === oldId) pose.vehicleId = car.id;
+  s.workshop.cars.push({ id: car.id, acquired: 'classified', status: 'out', vehicle: snapshot(car) });
+  s.workshop.serial = identity.serial;
+  s.workshop.revision = Math.min(1_000_000_000, s.workshop.revision + 1);
+  return car.id;
 }
 /** Cash, ownership, presence and fitted parts commit together before the checkpoint. */
 export function transaction(s: GameState, w: WorldDefinition, action: WorkshopAction, hooks: WorkshopHooks): WorkshopQuote {

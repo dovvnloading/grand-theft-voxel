@@ -1,8 +1,12 @@
+import { playTelephone, type TelephoneAnswer } from './telephone-audio';
 import { HomeSoundscape, type InteriorFrame } from './home-soundscape';
 import { onBoardwalk } from './boardwalk';
 import { HelicopterAudio, type HelicopterSound } from './helicopter-audio';
 import { MarineAudio, type MarineSound } from './marine-audio';
 import { RailAudio } from './rail-audio';
+import { StreetDamageAudio } from './street-damage-audio';
+import { streetPropCatalog, streetPropDefinition, STREET_HYDRANT_SPRAY_SECONDS, type StreetDamageState } from './street-damage';
+import { WORLD } from './world';
 import type { RailTransitState } from './core/rail-transit';
 import { AnimalAudio } from './animal-audio';
 import type { AnimalState } from './core/animals';
@@ -38,7 +42,7 @@ import type { VehicleConditionFeedback } from './vehicle-feedback';
 import type { RadioStationId } from './radio-content';
 
 export type PursuitAudioState = 'clear' | 'alert' | 'pursuit' | 'searching' | 'cooldown';
-export type AudioCue = 'pager' | 'impact' | 'reward' | 'interact' | 'repair' | 'complete' | 'swing' | 'hit' | 'dodge' | 'alert'
+export type AudioCue = 'pager' | 'notice' | 'impact' | 'reward' | 'interact' | 'repair' | 'complete' | 'swing' | 'hit' | 'dodge' | 'alert'
   | 'door' | 'ignition' | 'handoff' | 'pickup' | 'first-aid' | 'reel' | 'forms' | 'radio-toggle'
   | 'gunshot' | 'automatic' | 'scattergun' | 'reload' | 'empty' | 'body-impact' | 'metal-impact' | 'concrete-impact' | 'explosion'
   | 'precision-shot' | 'heavy-shot' | 'suppressed-shot' | 'electric' | 'flame' | 'throw' | 'heal' | 'armor' | 'spray' | 'launch'
@@ -66,6 +70,8 @@ const WEAPON_SOUND = {
 } as const;
 
 export interface AudioFrame {
+  /** Persistent street damage drives water pressure; only fresh events make impact sounds. */
+  streetDamage?: StreetDamageState;
   rail?: RailTransitState;
   railTime?: number;
   animals?: readonly AnimalState[];
@@ -117,6 +123,8 @@ export interface AudioFrame {
   engineFamily?: EngineFamily;
   driving?: DrivingSound;
   emergency?: Partial<Record<EmergencyTone, Vec2>>;
+  /** An actual working fire crew, independent of the player's extinguisher. */
+  serviceSpray?: Vec2;
   sidewalkDensity?: number;
   vehicleFire?: Vec2 & { intensity: number };
   horn?: boolean;
@@ -158,6 +166,40 @@ export class AudioEngine {
   get racingBusy(): boolean { return this.racing.busy; }
   prepareRacing(): void { this.racing.prepare(); }
   clearRacing(): void { this.racing.clear(true); this.lastRaceSignal = -Infinity; }
+  /** Union Taproom table sounds, made on the spot: ball clicks, cushion thumps, jaw knocks, drops and the cue tip. */
+  poolImpact(kind: 'ball' | 'cushion' | 'jaw' | 'pocket' | 'cue', speed: number, pan = 0): void {
+    const context = this.context, bus = this.effects;
+    if (!context || context.state !== 'running' || !bus || !this.enabled || this.paused || this.disposed) return;
+    const level = Math.min(1, speed / 4);
+    if (level < .015 && kind !== 'pocket') return;
+    const now = context.currentTime, out = context.createStereoPanner();
+    out.pan.value = Math.max(-.85, Math.min(.85, pan)); out.connect(bus);
+    const voice = (from: number, to: number, length: number, gain: number, type: OscillatorType) => {
+      const oscillator = context.createOscillator(), amp = context.createGain();
+      oscillator.type = type; oscillator.frequency.setValueAtTime(from, now); oscillator.frequency.exponentialRampToValueAtTime(to, now + length);
+      amp.gain.setValueAtTime(Math.max(.0002, gain), now); amp.gain.exponentialRampToValueAtTime(.0001, now + length);
+      oscillator.connect(amp).connect(out); oscillator.start(now); oscillator.stop(now + length + .02);
+    };
+    const noise = (length: number, gain: number, frequency: number, q: number) => {
+      const source = context.createBufferSource(), filter = context.createBiquadFilter(), amp = context.createGain();
+      source.buffer = this.poolNoise(context); filter.type = 'bandpass'; filter.frequency.value = frequency; filter.Q.value = q;
+      amp.gain.setValueAtTime(Math.max(.0002, gain), now); amp.gain.exponentialRampToValueAtTime(.0001, now + length);
+      source.connect(filter).connect(amp).connect(out); source.start(now); source.stop(now + length + .02);
+    };
+    if (kind === 'ball') { voice(3000 + 600 * level, 2500, .045, .16 * level, 'sine'); noise(.03, .12 * level, 4200, 1.4); }
+    else if (kind === 'cushion') { voice(150, 85, .09, .2 * level, 'sine'); noise(.05, .05 * level, 900, .8); }
+    else if (kind === 'jaw') { voice(420, 250, .07, .16 * level, 'triangle'); noise(.04, .08 * level, 1800, 1.2); }
+    else if (kind === 'pocket') { voice(118, 66, .17, .24 * Math.max(.4, level), 'sine'); noise(.24, .06, 600, .7); }
+    else { voice(1900, 1350, .03, .12 * Math.max(.3, level), 'triangle'); noise(.025, .1 * Math.max(.3, level), 2600, 1); }
+    setTimeout(() => out.disconnect(), 700);
+  }
+  private poolNoiseBuffer?: AudioBuffer;
+  private poolNoise(context: AudioContext): AudioBuffer {
+    if (this.poolNoiseBuffer?.sampleRate === context.sampleRate) return this.poolNoiseBuffer;
+    const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * .4), context.sampleRate), data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    return this.poolNoiseBuffer = buffer;
+  }
   racingCue(event: GameEvent, caption: RacingCaption, at?: Vec2): boolean {
     const context = this.context, bus = this.effects;
     const signal = event.key === 'racing_light' || event.key === 'racing_start' || event.key === 'racing_gate';
@@ -201,6 +243,10 @@ export class AudioEngine {
   private helicopters?: HelicopterAudio;
   private watercraft?: MarineAudio;
   private rail?: RailAudio;
+  private streetDamage?: StreetDamageAudio;
+  private streetDamageInVehicle = false;
+  private streetDamageAltitude = 0;
+  private streetDamageSpeech = false;
   private nextMarineHorn = 0;
   streetReaction(ped: StreetSpeaker, cue: string | NeighborLine, caption: (active:boolean)=>void): void {
     if (this.racing.busy) return;
@@ -330,7 +376,7 @@ export class AudioEngine {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if(!enabled) { this.animalSounds?.silence(); this.watercraft?.silence(); this.rail?.silence(); }
+    if(!enabled) { this.animalSounds?.silence(); this.watercraft?.silence(); this.rail?.silence(); this.streetDamage?.silence(); }
     this.racing.update(!!this.opening?.scene || !!this.testimony?.scene, enabled);
     this.theme?.setEnabled(enabled);
     if (!enabled) { this.homeRoom?.pause(); this.venueRoom?.pause(); this.clearCombatAudio(); this.arsenal?.silence(); this.city?.silence(); this.testimony?.stop(); }
@@ -392,7 +438,7 @@ export class AudioEngine {
   setPaused(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused;
-    if(paused) { this.animalSounds?.silence(); this.watercraft?.silence(); this.rail?.silence(); }
+    if(paused) { this.animalSounds?.silence(); this.watercraft?.silence(); this.rail?.silence(); this.streetDamage?.silence(); }
     this.racing.setPaused(paused);
     this.theme?.setPaused(paused);
     if (paused) { this.clearCombatAudio(); this.sprintingOnFoot = false; }
@@ -494,6 +540,24 @@ export class AudioEngine {
     this.rail?.update(frame.rail, listener ?? { x: 0, z: 0 }, frame.railTime ?? 0,
       !this.enabled || frame.paused || !!frame.indoors || !!frame.vacation || !listener,
       speaking || !!frame.dialogueBusy, frame.listenerAltitude ?? 0);
+    this.streetDamageInVehicle = frame.inVehicle;
+    this.streetDamageAltitude = frame.listenerAltitude ?? 0;
+    this.streetDamageSpeech = speaking || !!frame.dialogueBusy;
+    if (frame.streetDamage?.records.length && !this.streetDamage && this.effects)
+      this.streetDamage = new StreetDamageAudio(context, this.effects);
+    if (this.streetDamage) {
+      const damage = frame.streetDamage, catalog = streetPropCatalog(WORLD);
+      const sprays = damage?.records.flatMap(record => {
+        if (record.brokenAt === null) return [];
+        const prop = catalog.get(record.id), age = damage.time - record.brokenAt;
+        if (prop?.kind !== 'hydrant' || age < 0 || age >= STREET_HYDRANT_SPRAY_SECONDS) return [];
+        return [{ id: record.id, x: prop.x, z: prop.z,
+          pressure: Math.min(1, age / .18, (STREET_HYDRANT_SPRAY_SECONDS - age) / 6) }];
+      }) ?? [];
+      this.streetDamage.update(sprays, listener ?? { x: 0, z: 0 }, damage?.time ?? 0,
+        !this.enabled || frame.paused || !!frame.indoors || !!frame.vacation || !listener || !damage,
+        frame.inVehicle, this.streetDamageSpeech, frame.listenerAltitude ?? 0);
+    }
     const roadVehicle = !frame.helicopter && !frame.marine;
     if (frame.marine && frame.horn && !frame.paused && this.enabled && this.effects && now >= this.nextMarineHorn) {
       this.tone(154, now, .62, .07, 'sine', this.effects, 150);
@@ -507,7 +571,7 @@ export class AudioEngine {
       speed: roadVehicle ? speed : 0, throttle: roadVehicle ? throttle : 0, handbrake: roadVehicle && frame.handbrake, braking: roadVehicle ? frame.braking : 0, puddle: roadVehicle ? frame.puddle : 0, horn: roadVehicle && frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,
       storm: frame.storm, blizzard: frame.blizzard, gust: frame.gust,
       pursuit: frame.pursuit, patrol: frame.patrol, traffic: frame.traffic ?? [], station: frame.station, radioOn: !!frame.radioOn, speaking,
-      flame: this.flame, spray: this.spray, panic: frame.panic, musician: frame.musician,
+      flame: this.flame, spray: this.spray ?? frame.serviceSpray, panic: frame.panic, musician: frame.musician,
       crowd: frame.crowd, sidewalk: frame.sidewalk, dialogueBusy: frame.dialogueBusy || this.racing.busy,
       authoritativeWildlife: frame.animals !== undefined,
     }, dt);
@@ -676,6 +740,14 @@ export class AudioEngine {
   }
 
   /** A gameplay cue. A position makes a recorded take pan and fade from the listener. */
+  /** A page arriving: the pager's own chirp. City notices use 'notice' instead. */
+  pagerAlert(): void { this.play('pager'); }
+  /** Receiver, keypad, ring and line for a payphone call. Returns seconds until the other end answers. */
+  telephone(digits: string, rings: number, answer: TelephoneAnswer, talk: number): number {
+    const context = this.context;
+    if (!context || context.state !== 'running' || !this.enabled || this.paused || !this.effects || this.disposed) return 1.2;
+    return playTelephone(context, this.effects, digits, rings, answer, talk);
+  }
   play(cue: AudioCue, delay = 0, at?: Vec2, options: AudioCueOptions = {}): void {
     const context = this.context;
     if (!context || context.state !== 'running' || !this.enabled || this.paused || !this.effects || this.disposed) return;
@@ -690,6 +762,10 @@ export class AudioEngine {
     try { switch (cue) {
       case 'pager':
         for (let i = 0; i < 3; i++) this.tone(1244, now + i * 0.13, 0.075, 0.034, 'square', this.effects);
+        break;
+      case 'notice':
+        this.tone(988, now, .06, .022, 'sine', this.effects);
+        this.tone(1319, now + .085, .08, .018, 'sine', this.effects);
         break;
       case 'impact':
         this.noiseHit(now, 0.19, 0.23, 510, 'lowpass', this.effects);
@@ -1175,6 +1251,18 @@ export class AudioEngine {
     } else if (flap <= .015) this.nextTireFlap = now;
   }
 
+  /** Fresh material contacts are separate from generic car/body collision audio. */
+  streetDamageEvent(event: GameEvent, listener: Vec2, world: WorldDefinition = WORLD): void {
+    const context = this.context;
+    if (!context || context.state !== 'running' || !this.effects || !this.enabled || this.paused || this.indoor || this.disposed
+      || !event.ref || event.key !== 'street_prop_hit' && event.key !== 'street_prop_broken') return;
+    const prop = streetPropDefinition(world, event.ref);
+    if (!prop) return;
+    this.streetDamage ??= new StreetDamageAudio(context, this.effects);
+    this.streetDamage.impact(event.ref, prop.kind, prop, listener, event.value ?? .5, event.key === 'street_prop_broken',
+      this.streetDamageInVehicle, this.streetDamageSpeech, this.streetDamageAltitude);
+  }
+
   /** Collision feedback scaled by the simulation impulse. */
   collision(impulse: number, at: Vec2, scrape = false, surface?: VehicleCollisionSurface): void {
     const context = this.context;
@@ -1221,6 +1309,7 @@ export class AudioEngine {
     this.watercraft?.dispose();
     this.watercraft = undefined;
     this.rail?.dispose(); this.rail = undefined;
+    this.streetDamage?.dispose(); this.streetDamage = undefined;
     for (const source of this.voices) this.stopVoice(source);
     for (const source of this.continuous) {
       try { source.stop(); } catch { /* Already stopped. */ }

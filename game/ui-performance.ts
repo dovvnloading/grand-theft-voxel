@@ -28,7 +28,7 @@ export const performanceDialog = `
  <p id="performance-work-note" class="performance-explainer">Frame work measures time spent running the game and submitting its draw commands. It excludes asynchronous GPU execution and display presentation. Compare it with the frame interval above to distinguish game work from time waiting between callbacks.</p>
  <div class="performance-table-wrap"><table class="performance-table"><caption>Rendering load during the sample</caption><thead><tr><th scope="col">Resource</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">Peak</th></tr></thead><tbody id="performance-resources"></tbody></table></div>
  <p class="fine-print">Geometry and texture counts are allocated rendering resources, not memory in bytes. This measures browser frame delivery, not GPU execution time or a hardware certification. Add your device and browser details when sharing the report.</p>
- <div class="performance-actions"><button id="capture-start" class="primary-button compact" data-action="capture-start">START CAPTURE & DRIVE ${sign('right')}</button><button id="capture-stop" class="text-button" data-action="capture-stop" hidden>STOP CAPTURE</button><button id="capture-export" class="text-button" data-action="capture-export" disabled>DOWNLOAD REPORT ${sign('save')}</button></div>
+ <div class="performance-actions"><button id="capture-start" class="primary-button compact" data-action="capture-start">${sign('road-capture')} <span id="capture-start-label">START CAPTURE &amp; DRIVE</span></button><button id="capture-stop" class="text-button" data-action="capture-stop" hidden>${sign('road-stop')} STOP CAPTURE</button><button id="capture-export" class="text-button" data-action="capture-export" disabled>${sign('road-report')} DOWNLOAD REPORT</button></div>
  <p class="fine-print">The report stays in this tab until downloaded. It contains performance numbers and graphics settings. Nothing is sent automatically.</p>
 </section>`;
 
@@ -43,7 +43,8 @@ export function updatePerformanceHud(root: HTMLElement, progress: PerformancePro
   const label = progress.status === 'warming'
     ? `WARMING UP · ${Math.max(0, Math.ceil((progress.warmupTargetMs - progress.warmupElapsedMs) / 1000))} S`
     : `MEASURING · ${Math.floor(progress.sampleDurationMs / 1000)} / ${progress.sampleTargetMs / 1000} S`;
-  if (hud.textContent !== label) hud.textContent = label;
+  const readout = hud.querySelector<HTMLElement>('[data-capture-label]')!;
+  if (readout.textContent !== label) readout.textContent = label;
 }
 
 /** Update at a modest cadence; percentile calculation is not part of every draw. */
@@ -85,7 +86,7 @@ export function updatePerformanceView(root: HTMLElement, snapshot: Snapshot): vo
     return `<tr><th scope="row">${label}</th>${(['start', 'end', 'peak'] as const).map(moment => `<td>${metrics ? count(metrics[moment][stat]) : '—'}</td>`).join('')}</tr>`;
   }).join('');
   if (get('performance-resources').innerHTML !== rows) get('performance-resources').innerHTML = rows;
-  text('capture-start', active ? 'RESUME CAPTURE & DRIVE ↗' : snapshot.status === 'idle' ? 'START CAPTURE & DRIVE ↗' : 'START NEW CAPTURE ↗');
+  text('capture-start-label', active ? 'RESUME CAPTURE & DRIVE' : snapshot.status === 'idle' ? 'START CAPTURE & DRIVE' : 'START NEW CAPTURE');
   get('capture-stop').hidden = !active;
   (get('capture-export') as HTMLButtonElement).disabled = snapshot.sampleCount === 0;
   if (!active && stopHadFocus) get(snapshot.sampleCount > 0 ? 'capture-export' : 'capture-start').focus();

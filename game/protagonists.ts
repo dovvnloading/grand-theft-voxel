@@ -10,6 +10,7 @@ import { relayOwner } from './people-like-us';
 import { rateOnFootKian } from './retaliation-rate';
 import { HEIST_BUSY_STAGES } from './heist-types';
 import { railCheckpointPose } from './core/rail-transit';
+import { hasCombatStatus } from './core/combat';
 
 export function freshProtagonists(at: Vec2, heading = 0, vehicleId: string | null = null): ProtagonistState {
   return { active: 'mara', switchedAt: 0, poses: {
@@ -26,13 +27,24 @@ export function activeProtagonist(s: GameState): Protagonist {
 /** Ordinary travel may refresh its checkpoint only outside active encounters.
  * Flight is valid saved transport; it does not permit handing control to another lead. */
 export function checkpointTravelReason(s: GameState): string | null {
+  if (s.noScript?.active) return 'The active incident keeps its own recovery checkpoint.';
+  return travelReason(s);
+}
+
+/** Incident control can change without discarding a report or pursuit. Every
+ * story/activity ownership gate remains authoritative for both protagonists. */
+function travelReason(s: GameState, incidentHandoff = false): string | null {
+  if (s.openFile?.operation && s.openFile.operation.phase !== 'marked') return 'Finish or leave the evidence transfer before switching characters.';
+  if (s.rivals?.operation && s.rivals.operation.phase !== 'marked') return 'Finish or abandon the crew operation before switching characters.';
+  if (s.trafficLaw?.stop) return 'Resolve the traffic stop before saving travel or switching characters.';
   if (s.rampage?.active) return 'Finish or abandon the Rampage before switching characters.';
   if (s.rail?.ride) return 'Leave the train at a station before switching characters.';
+  if (s.classifiedVisit?.drive) return 'Take the car back to the seller before switching characters.';
   if (s.player.swimming) return 'Board a vessel or climb a dock ladder before saving travel or switching characters.';
   if (s.industrial?.active) return 'Finish or leave the industrial assignment before switching characters.';
   if (s.lottery?.vacation.trip) return 'Return from Saltwind Cay before switching characters.';
   if(s.regional?.pendingStatement)return s.regional.pendingStatement==='depot'?'Hear Denny out at the depot.':'Baird is still on the recorder.';
-  if (s.disturbance.call) return 'Wait for the witness report to resolve before switching.';
+  if (s.disturbance.call && !incidentHandoff) return 'Wait for the witness report to resolve before switching.';
   const relay=relayOwner(s.story);
   if(relay||fridayBusy(s)||mercerLaneOpen(s)){
     if(!mercerLaneOpen(s)&&s.protagonists.active===(relay??'kian'))return relay?(s.story.stage.startsWith('m06_')?'Finish this part of Mercer’s order before handing over.':'Finish this part of Cover Charge before handing over.'):'Finish this freight shift before switching.';
@@ -66,12 +78,39 @@ export function checkpointTravelReason(s: GameState): string | null {
   if (s.yard || s.night.active || s.city.active || s.sideJob.active || !cityCanStart(s))
     return 'Finish the current activity before switching characters.';
   if (s.recoveryTimer > 0 || s.player.health <= 0) return 'Wait until recovery is complete.';
-  if (s.wanted.phase !== 'clear') return 'Lose the pursuit before switching characters.';
+  if (s.wanted.phase !== 'clear' && !incidentHandoff) return 'Lose the pursuit before switching characters.';
   if (s.safehouse.inside || s.venue) return 'Step outside before switching characters.';
   return null;
 }
 
 export function protagonistSwitchReason(s: GameState): string | null {
+  const incident = s.noScript?.active;
+  if (incident) {
+    if (s.yard || rateOnFootKian(s) || relayOwner(s.story) || fridayBusy(s) || mercerLaneOpen(s) ||
+      s.regional?.storm || s.regional?.finale || s.armored?.run && s.armored.run.phase !== 'route')
+      return 'The current assignment owns the character handoff.';
+    const reason = travelReason(s, true);
+    if (reason) return reason;
+    if (incident.hostage) return 'Release the hostage before switching characters.';
+    if (incident.surrenderSeconds > 0) return 'Finish surrendering before switching characters.';
+    if (s.noScript?.playerAction && s.time - s.noScript.playerAction.since < .55)
+      return 'Finish the current interaction before switching characters.';
+    if (s.combat.projectiles.length || s.arsenal.flights.length)
+      return 'Let the current projectile resolve before switching characters.';
+    const partner = s.partner;
+    const actor = partner?.lead ? s.peds.find(person => person.id === `partner-${partner.lead}`) : undefined;
+    if (!partner || partner.phase !== 'together' || partner.leader !== s.protagonists.active || !partner.lead || !actor)
+      return 'Head out together before switching during an incident.';
+    if (!incident.participants.includes(partner.lead)) return 'Your partner is not participating in this incident.';
+    if (s.player.vehicleId || actor.vehicleId || s.player.swimming)
+      return 'Both characters must be on foot before switching during an incident.';
+    if (actor.health <= 0) return 'Help your partner up before switching.';
+    if (s.foot.dodgeTimer > 0 || actor.stunTimer > 0 || actor.reaction ||
+      hasCombatStatus(s, 'player', 'stun') || hasCombatStatus(s, actor.id, 'stun') ||
+      hasCombatStatus(s, 'player', 'burn') || hasCombatStatus(s, actor.id, 'burn'))
+      return 'Finish the current reaction before switching characters.';
+    return null;
+  }
   const vessel = s.vehicles.find(car => car.id === s.player.vehicleId);
   if (vessel?.marine && !vessel.marine.moored) return 'Moor the vessel and step ashore before switching characters.';
   const flight = s.vehicles.find(car => car.id === s.player.vehicleId)?.flight;

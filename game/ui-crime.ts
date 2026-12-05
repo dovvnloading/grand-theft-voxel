@@ -1,4 +1,5 @@
 import type { GameState } from './core/types';
+import { worldIncidentView } from './core/world-incidents';
 import { crimeView } from './core/city-crime';
 import { CRIME_GANGS, crimeDefinition, crimeGang } from './city-crime-content';
 import { CITY_DISTRICTS, districtAt } from './city-content';
@@ -37,8 +38,25 @@ function setText(element: HTMLElement, value: string): void {
 export function updateCrimeUI(refs: Record<string, HTMLElement>, state: GameState, playing: boolean, atlasOpen: boolean): void {
   const view = playing && !state.safehouse.inside && !state.recoveryTimer ? crimeView(state) : undefined;
   const card = refs['crime-card'];
-  card.hidden = !view;
-  if (view) {
+  const incident = !view && playing && !state.safehouse.inside && !state.recoveryTimer ? worldIncidentView(state) : null;
+  card.hidden = !view && !incident;
+  if (incident) {
+    const seconds = incident.secondsLeft === undefined ? undefined : Math.max(0, Math.ceil(incident.secondsLeft));
+    setText(refs['crime-title'], incident.title);
+    setText(refs['crime-phase'], incident.phase.toUpperCase());
+    setText(refs['crime-detail'], incident.detail);
+    setText(refs['crime-faction'], incident.label);
+    setText(refs['crime-money'], incident.services);
+    setText(refs['crime-hint'], incident.hint);
+    setText(refs['crime-distance'], incident.distance <= 3 ? 'WITHIN REACH' : `${Math.round(incident.distance)} M · ${incident.phase.toUpperCase()}`);
+    setText(refs['crime-time'], seconds === undefined ? '' : `HOLD · ${seconds} S`);
+    card.classList.remove('crime-threatened');
+    const announcement = `incident/${incident.id}/${incident.phase}`;
+    if (announceKeys.get(card) !== announcement) {
+      announceKeys.set(card, announcement);
+      setText(refs['crime-announcement'], `${incident.title}. ${incident.phase}. ${incident.hint}`);
+    }
+  } else if (view) {
     const distance = Math.round(Math.hypot(view.target.x - state.player.x, view.target.z - state.player.z));
     setText(refs['crime-title'], view.title);
     setText(refs['crime-phase'], view.threatened ? 'YOU ARE THE TARGET' : view.phase.toUpperCase());

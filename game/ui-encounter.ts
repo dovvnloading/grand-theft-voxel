@@ -1,4 +1,4 @@
-import { sign } from './ui-art';
+import { setSign, sign } from './ui-art';
 import type { GameState } from './core/types';
 import { streetMark } from './core/samaritan';
 import { keyLabel, type Bindings, type PointerPosition } from './input';
@@ -21,7 +21,8 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
     ? project(marked.at.x,marked.at.z,2) : undefined;
   marker.hidden = !markerAt?.visible;
   if (marked && markerAt?.visible) {
-    if (marker.textContent !== marked.text) marker.textContent = marked.text;
+    const label = refs['neighbor-mark-label'];
+    if (label.textContent !== marked.text) label.textContent = marked.text;
     marker.style.transform = 'translate(' + markerAt.x + 'px,' + (markerAt.y-12) + 'px) translate(-50%,-100%)';
   }
   const active = state.campaign.workerRecruited || state.campaign.stage === 'm03_reach_worker';
@@ -54,6 +55,19 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
   refs['vehicle-cluster'].classList.toggle('on-foot', foot);
   refs['foot-controls'].hidden = !foot;
   refs['touch-foot-actions'].hidden = !foot;
+  if (foot) {
+    const partner = state.partner;
+    const canOrder = partner?.phase === 'together' && partner.status !== 'downed' && partner.status !== 'reviving'
+      && !state.trafficLaw?.stop && !state.noScript?.active && !state.holdups.active;
+    const action = canOrder ? (partner.order === 'follow' ? 'Wait' : 'Follow') : 'Follow / wait';
+    const label = refs['touch-partner-label'];
+    if (label.textContent !== action) {
+      label.textContent = action;
+      refs['touch-partner-order'].setAttribute('aria-label', action === 'Follow / wait'
+        ? 'Ask your partner to follow or wait' : `Ask your partner to ${action.toLowerCase()}`);
+      setSign(refs['touch-partner-sign'], !canOrder ? 'ride-crew' : partner.order === 'follow' ? 'ride-hold' : 'ride-follow');
+    }
+  }
   // Street-supply weapon card (the locker's eight) and the catalog panel (45 items) share the on-foot HUD.
   // Only one is ever drawn; the drawn one owns the trigger label, readiness and reticle.
   const arsenal = state.arsenal, streetId = arsenal.equipped;
@@ -101,7 +115,10 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
   });
   const actionLabel = street ? 'FIRE' : weaponActionLabel(weapon);
   refs['attack-label'].textContent = actionLabel;
-  refs['touch-attack'].textContent = actionLabel;
+  refs['touch-attack-label'].textContent = actionLabel;
+  const touchActionSign = street ? 'aim' : weapon?.mode === 'utility' ? 'utility' : weapon?.mode === 'throwable' ? 'throwable'
+    : weapon?.mode === 'melee' || !weapon ? 'field-strike' : 'aim';
+  setSign(refs['touch-attack-sign'], touchActionSign);
   refs['dodge-key'].textContent = gamepad ? 'B' : key('handbrake');
   const busy = street ? arsenal.cooldown > 0 || arsenal.reloadLeft > 0
     : weapon ? combat.cooldown > 0 || combat.reloadTimer > 0 || ammo?.magazine === 0 : state.foot.attackCooldown > 0;

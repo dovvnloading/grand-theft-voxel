@@ -205,7 +205,7 @@ export function stepFootActions(s: GameState, input: GameInput, dt: number, worl
       damageCivilian(s, civilian, 22, 'melee', foot.aimX, foot.aimZ, .35, emit, 'player', world);
     else if (target) damageNpc(s, target, 22, 'melee', foot.aimX, foot.aimZ, .35, emit, world);
   }
-  if (input.command && !foot.commandHeld && s.campaign.workerRecruited) {
+  if (input.command && !foot.commandHeld && s.campaign.workerRecruited && (!s.partner || s.partner.phase === 'idle')) {
     const worker = workerFor(s);
     if (worker && worker.health > 0 && ['following', 'waiting'].includes(worker.mode)) {
       if (distance(worker, playerPosition(s)) > 45) emit('companion', 'worker_too_far', { text: 'Get closer so Kian can hear you.' });
@@ -432,7 +432,8 @@ export function stepActors(s: GameState, dt: number, world: WorldDefinition, emi
       if (actor.role === 'guard') updateGuard(actor, s, dt, world, emit);
       else if (actor.role === 'worker') updateWorker(actor, s, dt, world, emit);
     }
-    if (!s.player.vehicleId && actor.mode !== 'riding' && actor.mode !== 'downed') {
+    if (!s.player.vehicleId && actor.mode !== 'riding' && actor.mode !== 'downed'
+      && actor.id !== s.noScript?.active?.hostage?.actorId) {
       const gap = distance(s.player, actor);
       if (gap < 1.05) {
         const dx = gap > .01 ? (s.player.x - actor.x) / gap : Math.cos(actor.heading);

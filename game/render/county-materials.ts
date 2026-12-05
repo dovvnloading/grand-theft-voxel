@@ -13,7 +13,7 @@ export function applyCountyWeather(material: THREE.MeshStandardMaterial, climate
   const previous = material.onBeforeCompile, cacheKey = material.customProgramCacheKey();
   const road = surface === 'asphalt' || surface === 'gravel' || surface === 'track';
   const gravel = surface === 'gravel' || surface === 'track';
-  material.customProgramCacheKey = () => cacheKey + '/county-weather-v1/' + surface;
+  material.customProgramCacheKey = () => cacheKey + '/county-weather-v2/' + surface;
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer);
     Object.assign(shader.uniforms, climate);
@@ -37,7 +37,7 @@ export function applyCountyWeather(material: THREE.MeshStandardMaterial, climate
       ${stormRunoff}
       ${dropWaves}
     `).replace('#include <roughnessmap_fragment>', `
-      float countySnow=0.,countyIce=0.,countyWet=0.,countyRelief=0.;
+      float countySnow=0.,countyIce=0.,countyWet=0.,countyPool=0.,countyRelief=0.;
       if(uWet>.001 || uSnowCover>.001) {
         vec2 ground=countyWeatherWorld.xz;
         float up=smoothstep(.14,.82,countyWeatherUp);
@@ -66,6 +66,7 @@ export function applyCountyWeather(material: THREE.MeshStandardMaterial, climate
             *exposed*${gravel ? '.30' : '1.'};
           countySnow*=1.-countyIce*(.45+.18*uBlizzard);
           countyWet=uWet*exposed*${gravel ? '(.22+.16*grain)' : '(.45+.40*basin)'};
+          countyPool=${gravel ? '0.' : 'uWet*up*exposed*smoothstep(.48,.88,basin)'};
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.19,.27,.32),countyIce*.28);
         ` : ''}
         countySnow=clamp(countySnow,0.,.98);
@@ -83,9 +84,21 @@ export function applyCountyWeather(material: THREE.MeshStandardMaterial, climate
       }
       #include <roughnessmap_fragment>
     `).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      ${surface === 'building' ? `
+        if(countyFinish>.5 && countyFinish<1.5)roughnessFactor=.39;
+        if(countyFinish>4.5 && countyFinish<5.5)roughnessFactor=.16;
+        if(countyFinish>7.5)roughnessFactor=.12;
+      ` : ''}
       roughnessFactor=mix(roughnessFactor,${gravel || surface === 'ground' ? '.48' : '.21'},clamp(countyWet,0.,1.));
+      roughnessFactor=mix(roughnessFactor,.10+.055*uRain,countyPool);
+      ${surface === 'ground' ? 'roughnessFactor=mix(roughnessFactor,.12+.055*uRain,water);' : ''}
       roughnessFactor=mix(roughnessFactor,.94,countySnow);
       roughnessFactor=mix(roughnessFactor,.25,countyIce*(1.-countySnow));
+    `).replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+      ${surface === 'building' ? `
+        if(countyFinish>.5 && countyFinish<1.5)metalnessFactor=.58*(1.-countySnow);
+        if(countyFinish>4.5 && countyFinish<5.5)metalnessFactor=.12;
+      ` : ''}
     `).replace('#include <clearcoat_normal_fragment_begin>', `
       normal=normalize(mix(normal,nonPerturbedNormal,countySnow*.78));
       // Derivatives run in a uniform branch, including neighboring dry pixels,

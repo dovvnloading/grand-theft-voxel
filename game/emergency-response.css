@@ -1,0 +1,38 @@
+.emergency-card {
+  --service-ink: #f2bbc8;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #f2bbc835;
+  text-align: left;
+  font-family: var(--typewriter, monospace);
+  color: #e8e4da;
+  pointer-events: none;
+}
+.emergency-card[hidden], .emergency-progress[hidden] { display: none; }
+.wanted.has-emergency:not(.active) { width: 223px; max-width: none; }
+.emergency-heading { display: flex; align-items: center; gap: 6px; }
+.emergency-badge {
+  display: grid; place-items: center; flex: 0 0 17px; height: 17px;
+   color: var(--service-ink);
+  font: 700 12px/1 monospace;
+}
+.emergency-badge .ui-sign { height:17px; width:17px; }
+.emergency-title { font-size: 9px; line-height: 1.4; letter-spacing: .04em; color: var(--service-ink); }
+.emergency-distance { margin-left: auto; white-space: nowrap; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.emergency-phase { margin: 5px 0 3px 23px; font-size: 8px; letter-spacing: .09em; color: var(--service-ink); }
+.emergency-detail { margin: 0 0 0 23px; max-width: 31ch; font-size: 10px; line-height: 1.45; color: #d5d5c9; }
+.emergency-progress { height: 3px; margin: 7px 0 0 23px; background: #f2bbc820; overflow: hidden; }
+.emergency-progress i { display: block; height: 100%; background: var(--service-ink); transform-origin: left; }
+.emergency-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.emergency-card[data-placement="console"] {
+  margin: 0 0 4px; padding: 8px 10px; border: 1px solid #f2bbc835;
+  border-left: 3px solid var(--service-ink); border-radius: 3px;
+  background: #201e22f2; width: min(360px, 100%); box-sizing: border-box;
+}
+.emergency-card[data-placement="console"] .emergency-title { font-size: 10px; }
+.emergency-card[data-placement="console"] .emergency-detail { max-width: none; font-size: 11px; }
+@media (max-height: 500px) {
+  .emergency-card[data-placement="console"] { padding: 5px 8px; }
+  .emergency-card[data-placement="console"] .emergency-detail { display: none; }
+  .emergency-card[data-placement="console"] .emergency-phase { margin-top: 2px; }
+}

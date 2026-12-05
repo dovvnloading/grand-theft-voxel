@@ -666,7 +666,10 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
       if(vFinish==12.) roughnessFactor=.37;
       if(vFinish==13.) roughnessFactor=.16;
       roughnessFactor=mix(roughnessFactor,.21,glassPane);
-      roughnessFactor = mix(roughnessFactor,.18,clamp(wetFilm,0.,1.));
+      // A wet film leaves the aggregate readable; a filled depression has a smooth
+      // water surface that can resolve a passing lightbar instead of a grey wash.
+      roughnessFactor=mix(roughnessFactor,.20,clamp(wetFilm*(1.08+.22*wetFilm),0.,1.));
+      roughnessFactor=mix(roughnessFactor,.085+.055*uRain,smoothstep(.12,.88,standing));
       roughnessFactor=mix(roughnessFactor,.93,settledSnow);
       roughnessFactor=mix(roughnessFactor,.25,packedIce*(1.-settledSnow));
     `).replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
@@ -709,5 +712,5 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
       totalEmissiveRadiance = totalEmissiveRadiance*vColor.rgb + cityEmission;
     `);
   };
-  material.customProgramCacheKey = () => 'vesper-city-finishes-v12-storm-surfaces';
+  material.customProgramCacheKey = () => 'vesper-city-finishes-v13-reactive-water';
 }

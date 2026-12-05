@@ -2,7 +2,7 @@ import { PEOPLE_TIMES } from './people-cues';
 import { dialogueFile, dockExcerpt, shelterExcerpt, SCENE_TIMES, type OpeningScene } from './prologue-cues';
 import type { Vec2 } from './core/types';
 
-const waitsForDecode=(key:string)=>key.startsWith('late-drop-')||key.startsWith('ind-')||key.startsWith('hw_')||key.startsWith('av_')||key.startsWith('av6_')||key.startsWith('end_')||key.startsWith('witness_');
+const waitsForDecode=(key:string)=>key.startsWith('no-script-')||key.startsWith('late-drop-')||key.startsWith('ind-')||key.startsWith('hw_')||key.startsWith('av_')||key.startsWith('av6_')||key.startsWith('end_')||key.startsWith('witness_');
 
 /** A scene keeps a single audio clock across all of its speaker turns. */
 export class OpeningVoicePlayer {
@@ -144,6 +144,12 @@ export class OpeningVoicePlayer {
       this.origin = this.context.currentTime - this.offset;
       this.startSource();
     }
+  }
+
+  /** Drops a decoded take that is not playing so occasional cues do not accumulate; it reloads on demand. */
+  discard(scene: string): void {
+    if (scene === this.scene) return;
+    this.buffers.delete(scene); this.requested.delete(scene);
   }
 
   stop(): void { this.release(); this.scene = undefined; this.at = undefined; }

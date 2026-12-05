@@ -1,3 +1,9 @@
+import { encounterSign } from './chapter-sign';
+import { PagerPanel } from './ui-pager';
+import { PartnerUI } from './ui-partner';
+import { PARTNER_PROMPTS } from './partner-content';
+import { RivalsUI } from './ui-rivals';
+import { OpenFileUI } from './ui-open-file';
 import { pocketAlignment } from './core/fork-pockets';
 import { drivingFridayLift, FRIDAY } from './friday-list';
 import { isDecember, isFarShore } from './regions/finale';
@@ -10,7 +16,7 @@ import { clinicDeliveryRoute, rateCollisionWorld } from './core/retaliation-rate
 import { openMenuPage } from './ui-menu-print';
 import { ANIMAL_SPECIES } from './core/animal-catalog';
 import { drawYardMap, updateYardControls } from './ui-yard';
-import { sign, interfaceArt } from './ui-art';
+import { sign, setSign, type Sign, interfaceArt, signArtEpoch } from './ui-art';
 import { vehicleFeedback } from './vehicle-feedback';
 import { HELIPADS, HELIPAD_STATUS_LABEL, helipadStatus, type Helipad } from './helicopter-content';
 import { FLIGHT_CEILING } from './core/helicopters';
@@ -23,9 +29,12 @@ import { BusinessesView } from './ui-businesses';
 import { WeaponStoreView } from './ui-weapon-store';
 import { ClothingView } from './ui-clothing';
 import { WorkshopView } from './ui-workshop';
+import { ClassifiedsView } from './ui-classifieds';
+import { classifiedRoute } from './core/classifieds';
 import { WORKSHOP_LOCATION } from './workshop';
 import { VenueUI } from './ui-venues';
 import { RestaurantUI } from './ui-restaurants';
+import { PoolUI } from './ui-pool';
 import { LotteryUI } from './ui-lottery';
 import { updateHoldupUI } from './ui-holdups';
 import { venueById } from './venues';
@@ -50,12 +59,18 @@ import { rateOnFootKian } from './retaliation-rate';
 import { RacingUI } from './ui-racing';
 import { RampageUI } from './ui-rampage';
 import { ContainmentUI } from './ui-containment';
+import { PoliceIdentificationUI } from './ui-police-identification';
+import { PoliceHuntUI } from './ui-police-hunt';
+import { EmergencyResponseUI } from './ui-emergency-response';
+import { TrafficLawUI } from './ui-traffic-law';
 import { IndustrialUI } from './ui-industrial';
 import { worldClock } from './world-clock';
 import { SCENE_TIMES, type OpeningScene } from './prologue-cues';
 import { dispatchOffice } from './dispatch-office';
 import type { OpeningVoicePlayer } from './opening-voice';
 import { STREET_JOB_TURNS, STREET_TESTIMONY_TURNS, streetJobRecording, type StreetJobTurn } from './street-job-takes';
+import { LONG_SCRIPT } from './long-events/script';
+import { LONG_VOICE } from './long-events/voice-manifest';
 import { nightView, type nightBroadcast } from './core/night-work';
 import { NIGHT_JOBS } from './night-work';
 
@@ -65,6 +80,8 @@ interface Caption {
   scene?: string;
   at?: Vec2;
   start: number;
+  long?: boolean;
+  sequence?: number;
 }
 import { markup } from './ui-markup';
 import { COUNTY, COUNTY_EDGE, EAST_BANK, countyPlace, countyOpen, countySurface, openCountyWorld } from './bellwether';
@@ -84,7 +101,8 @@ import { findStreetRoute, routeDistance } from './navigation';
 import { DEFAULT_BINDINGS, keyLabel, type Bindings, type PointerPosition } from './input';
 import { missionCurbRoute } from './core/mission-curb';
 import { mercerDeliveryRoute } from './core/mercer-lane';
-import { drawMap } from './ui-map';
+import { drawMap, drawStillMap, fitCanvasToBox } from './ui-map';
+import { AtlasController } from './ui-atlas';
 import { RailUI } from './ui-rail-transit';
 import { LockerView } from './ui-armory';
 import { AMMO, WEAPON_IDS } from './arsenal';
@@ -102,18 +120,23 @@ import { roadConditionsAt, roadExposureAt } from './core/weather-driving';
 
 export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; bloodIntensity: 'full' | 'reduced' | 'off'; quality: 'high' | 'low'; season: SeasonSetting; weather: WeatherSetting; subtitleScale: number; sensitivity: number; bindings: Bindings }
 export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, bloodIntensity: 'full', quality: 'high', season: 'auto', weather: 'auto', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
-export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues' | 'restaurant' | 'lottery' | 'workshop';
-const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop'];
+export type Screen = 'title' | 'game' | 'pause' | 'pager' | 'partner' | 'rivals' | 'open-file' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues' | 'restaurant' | 'lottery' | 'workshop' | 'pool' | 'classifieds' | 'save-archive';
+const childScreens = ['pager', 'partner', 'rivals', 'open-file', 'settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop', 'pool', 'classifieds', 'save-archive'];
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export class GameUI {
+  readonly atlas: AtlasController;
   readonly locker: LockerView;
   readonly weaponStore: WeaponStoreView;
   readonly clothing: ClothingView;
   readonly workshop: WorkshopView;
   workshopWaypoint = false;
+  readonly classifieds: ClassifiedsView;
+  /** The circled ad's kerb, chosen from the paper over the current objective. */
+  classifiedsWaypoint = false;
   readonly venues: VenueUI;
   readonly restaurants: RestaurantUI;
+  readonly pool: PoolUI;
   readonly lottery: LotteryUI;
   storeWaypoint?: WeaponStore | ClothingStore;
   private helipadWaypoint?: Helipad;
@@ -121,26 +144,43 @@ export class GameUI {
   private racing: RacingUI;
   private rampage: RampageUI;
   private containment: ContainmentUI;
+  private policeIdentification: PoliceIdentificationUI;
+  private policeHunt: PoliceHuntUI;
+  private emergency: EmergencyResponseUI;
+  private trafficLaw: TrafficLawUI;
   private industrial: IndustrialUI;
   private rail: RailUI;
   private businesses: BusinessesView;
   screen: Screen = 'title';
   onAction: (action: string, value?: string) => void = () => {};
+  /** Supplied by the game loop: whether the running long chapter can pause, and what leaving it costs. */
+  activityControls: () => { pause: string | null; warning: string } | null = () => null;
   onSettings: (settings: Settings) => void = () => {};
   private refs: Record<string, HTMLElement> = {};
+  /** Mara’s and Kian’s pagers: device, dial screen and HUD glance. */
+  readonly pager = new PagerPanel();
+  readonly partner: PartnerUI;
+  readonly rivals: RivalsUI;
+  readonly openFile: OpenFileUI;
   private dialogue: Caption[] = [];
   private currentLine: Caption | null = null;
   private dialogueTime = 0;
+  private dialogueRevision = 0;
+  private captionSequence = 0;
   private toastTime = 0;
+  private huntNoticeAt = -Infinity;
+  private huntNotice = '';
   private bannerTime = 0;
   private stage = '';
   private mapFrame = 0;
+  private pauseMapArt = -1;
+  private readonly pauseMapBox: ResizeObserver;
   private routeAge = 0;
   private cachedRoute: Vec2[] = [];
   private routeOrigin: Vec2 | null = null;
   private routeDestination: Vec2 | null = null;
   private routeMode: 'walk' | 'road' | 'air' | 'water' = 'walk';
-  private returnScreen: Screen = 'title';
+  private returnScreens: Screen[] = [];
   private lastState: GameState | null = null;
   private log: DialogueLine[] = [];
   private focusMemory = new Map<Screen, HTMLElement>();
@@ -151,25 +191,51 @@ export class GameUI {
   constructor(private root: HTMLElement, private settings: Settings, hasSave: boolean, private voice: () => OpeningVoicePlayer | undefined = () => undefined) {
     root.innerHTML = markup;
     root.querySelectorAll<HTMLElement>('[id]').forEach(el => this.refs[el.id] = el);
+    this.partner = new PartnerUI(root);
+    this.rivals = new RivalsUI(root, WORLD);
+    this.openFile = new OpenFileUI(root, WORLD);
     this.locker = new LockerView(this.refs);
     this.weaponStore = new WeaponStoreView(this.refs);
     this.clothing = new ClothingView(this.refs);
     this.workshop = new WorkshopView(this.refs, WORLD);
+    this.classifieds = new ClassifiedsView(this.refs);
     this.venues = new VenueUI(this.refs);
     this.restaurants = new RestaurantUI(this.refs);
+    this.pool = new PoolUI(root); this.refs['pool-screen'] = this.pool.panel;
     this.lottery = new LotteryUI(this.refs);
     this.businesses = new BusinessesView(this.refs);
     this.rare = new RareUI(root, {
       switchCharacter: () => this.onAction('protagonist-switch'),
       leaveActivity: () => this.onAction('rare-leave'),
+      pauseActivity: () => this.onAction('rare-pause'),
+      activityControls: () => this.activityControls(),
     });
     this.racing = new RacingUI(root, () => this.onAction('race-leave'));
     this.rampage = new RampageUI(root, () => this.onAction('rampage-leave'));
     this.containment = new ContainmentUI(root);
+    this.policeIdentification = new PoliceIdentificationUI(root);
+    this.policeHunt = new PoliceHuntUI(root);
+    this.emergency = new EmergencyResponseUI(root);
+    this.trafficLaw = new TrafficLawUI(root);
     this.industrial = new IndustrialUI(root);
     this.rail = new RailUI(root);
+    // The pause map is as large as its column, so it is redrawn at the size the layout gives it.
+    this.pauseMapBox = new ResizeObserver(() => { if (this.screen === 'pause') this.drawPauseMap(); });
+    this.pauseMapBox.observe(this.refs['pause-map']);
+    this.atlas = new AtlasController(root, {
+      changed: () => {
+        this.routeOrigin = this.routeDestination = null; this.cachedRoute = []; this.routeAge = 2; this.mapFrame = 1;
+      },
+      follow: objective => {
+        if (objective) {
+          this.storeWaypoint = undefined; this.locker.waypoint = undefined; this.workshopWaypoint = false; this.routeToHelipad();
+        }
+        this.onAction('atlas-follow');
+      },
+      notify: message => this.notify(message, 'STREET ATLAS', 5, 'map'),
+    });
     this.refs['cabinet-filter'].addEventListener('change', () => { if (this.lastState) this.showCabinet(this.lastState); }, { signal: this.abort.signal });
-    const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE / CLIMB', interact: 'ENTER / INTERACT', sprint: 'SPRINT / FLIGHT HOVER', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'COVER / SNEAK / FLIGHT DESCEND', command: 'FOLLOW / WAIT / HOLD UP COUNTER', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
+    const actions = { pager: 'PAGER', accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE / CLIMB', interact: 'ENTER / INTERACT', sprint: 'SPRINT / FLIGHT HOVER', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'COVER / SNEAK / FLIGHT DESCEND', command: 'FOLLOW / WAIT / HOLD UP COUNTER', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
     this.refs['binding-list'].innerHTML = Object.entries(actions).map(([action, name]) => `<div><span id="bind-label-${action}">${name}</span><button data-action="bind" data-value="${action}" id="bind-${action}" aria-labelledby="bind-label-${action} bind-${action}">${keyLabel(settings.bindings[action as keyof Bindings])}</button></div>`).join('');
     root.querySelectorAll<HTMLElement>('[id^="bind-"]').forEach(el => this.refs[el.id] = el);
     root.addEventListener('click', e => {
@@ -199,6 +265,17 @@ export class GameUI {
           const selected = this.refs['armory-screen'].querySelector<HTMLElement>('[aria-pressed="true"]');
           (equip.disabled ? route.hidden ? selected : route : equip)?.focus({ preventScroll: true });
         }
+      }
+      const registerTab = (e.target as HTMLElement)?.closest<HTMLButtonElement>('.register-tabs [role="tab"]');
+      if (registerTab && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+        const tabs = Array.from(registerTab.parentElement!.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+        const index = tabs.indexOf(registerTab);
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1
+          : (index + tabs.length + (e.key === 'ArrowLeft' ? -1 : 1)) % tabs.length;
+        e.preventDefault();
+        tabs[next].click();
+        tabs[next].focus();
+        return;
       }
       if ((e.target as HTMLElement)?.closest('.pause-tabs') && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
         e.preventDefault();
@@ -263,11 +340,21 @@ export class GameUI {
   setScreen(screen: Screen): void {
     if (this.screen === 'clothing' && screen !== 'clothing') this.clothing.close();
     if (this.screen === 'workshop' && screen !== 'workshop') this.workshop.close();
+    if (this.screen === 'classifieds' && screen !== 'classifieds') this.classifieds.close();
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && this.root.contains(focused)) this.focusMemory.set(this.screen, focused);
-    if (childScreens.includes(screen) && this.screen !== screen) {
-      // The portfolio is a sibling of the pause journal, not another journal tab.
-      this.returnScreen = screen === 'businesses' && this.screen === 'campaign' ? 'pause' : this.screen;
+    if (this.screen !== screen) {
+      if (screen === 'businesses' && this.screen === 'campaign') {
+        // The portfolio returns to the pause overview, including from its journal tab.
+        this.returnScreens = ['pause'];
+      } else {
+        const returning = this.returnScreens.lastIndexOf(screen);
+        // Returning to a parent consumes that path instead of recording the child
+        // as a new parent. Nested Lottery / Places visits can then close normally.
+        if (returning >= 0) this.returnScreens.length = returning;
+        else if (childScreens.includes(screen)) this.returnScreens.push(this.screen);
+        else this.returnScreens.length = 0;
+      }
     }
     const switchingTab = (screen === 'pause' && this.screen === 'campaign') || (screen === 'campaign' && this.screen === 'pause');
     this.screen = screen;
@@ -279,7 +366,7 @@ export class GameUI {
     this.refs.hud.inert = modal;
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
-    for (const name of ['pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop']) this.refs[name + '-screen'].hidden = screen !== name;
+    for (const name of ['pager', 'partner', 'rivals', 'open-file', 'pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop', 'pool', 'classifieds', 'save-archive']) this.refs[name + '-screen'].hidden = screen !== name;
     const journal = screen === 'campaign';
     this.refs['pause-screen'].hidden = screen !== 'pause' && !journal;
     this.refs['pause-screen'].classList.toggle('show-journal', journal);
@@ -293,7 +380,8 @@ export class GameUI {
       const controls = this.menuControls();
       // Store opening chooses its featured product; focusing an old row would
       // select that product again. Start this fresh counter visit on Leave.
-      const remembered = screen === 'weapon-store' || screen === 'clothing' || screen === 'restaurant' || screen === 'workshop' ? undefined : this.focusMemory.get(screen);
+      const remembered = screen === 'weapon-store' || screen === 'clothing' || screen === 'restaurant' || screen === 'workshop' ? undefined
+        : screen === 'classifieds' ? this.classifieds.initialFocus() : this.focusMemory.get(screen);
       (switchingTab ? this.refs[journal ? 'pause-journal-tab' : 'pause-overview-tab'] : remembered && controls.includes(remembered) ? remembered : controls[0])?.focus({ preventScroll: true });
     });
     else (document.activeElement as HTMLElement)?.blur();
@@ -305,23 +393,20 @@ export class GameUI {
         openMenuPage(this.refs['guide-screen'].querySelector('[aria-controls="' + page.id + '"]')!);
         this.refs['yard-guide'].scrollIntoView({ block: 'start' });
       }
-      if (screen === 'pause') {
-        const map = this.refs['pause-map'] as HTMLCanvasElement;
-        if (this.lastState.yard) drawYardMap(map, this.lastState.yard);
-        else drawMap(map, this.lastState, this.cachedRoute, false, this.workshopWaypoint ? 'personal-workshop' : this.storeWaypoint?.id ?? this.helipadWaypoint?.id);
-      }
+      if (screen === 'pause') this.drawPauseMap();
       if (screen === 'map') {
-        drawMap(this.refs['full-map'] as HTMLCanvasElement, this.lastState, this.cachedRoute, true, this.workshopWaypoint ? 'personal-workshop' : this.storeWaypoint?.id ?? this.helipadWaypoint?.id);
+        this.atlas.show(this.lastState, this.cachedRoute, this.workshopWaypoint ? 'personal-workshop' : this.storeWaypoint?.id ?? this.helipadWaypoint?.id);
         this.updateStoreDirectory(this.lastState);
         this.updateHelipadDirectory(this.lastState);
         this.mapFrame = 1;
       }
     }
   }
-  back(): Screen { return !this.refs['error-screen'].hidden ? this.screen : childScreens.includes(this.screen) ? this.returnScreen : 'game'; }
+  back(): Screen { return !this.refs['error-screen'].hidden ? this.screen : childScreens.includes(this.screen) ? this.returnScreens.at(-1) ?? 'game' : 'game'; }
   updatePerformance(snapshot: ReturnType<PerformanceCapture['snapshot']>): void { updatePerformanceView(this.root, snapshot); }
   updateCaptureProgress(progress: PerformanceProgress): void { updatePerformanceHud(this.root, progress); }
   missionBanner(label: string, title: string, detail = '', missionId = ''): void {
+    setSign(this.refs['mission-banner-mark'], missionId === 'M11' ? 'yard-load' : 'city-edition');
     this.refs['mission-banner-label'].textContent = label;
     this.refs['mission-banner-title'].textContent = title;
     this.refs['mission-banner-detail'].textContent = detail;
@@ -331,7 +416,7 @@ export class GameUI {
   }
   private menuControls(): HTMLElement[] {
     const menu = !this.refs['error-screen'].hidden ? this.refs['error-screen'] : this.screen === 'game' ? null : this.refs[(this.screen === 'campaign' ? 'pause' : this.screen) + '-screen'];
-    return [...(menu?.querySelectorAll<HTMLElement>('button,input,select,a[href],summary,[data-scroll-panel]') ?? [])]
+    return [...(menu?.querySelectorAll<HTMLElement>('button,input,select,a[href],summary,[data-scroll-panel],[data-atlas-map]') ?? [])]
       .filter(el => !el.matches(':disabled') && !el.closest('[hidden],[inert]') && el.getClientRects().length > 0);
   }
   /** D-pad/stick navigation shares the same focus order as keyboard navigation. */
@@ -395,6 +480,7 @@ export class GameUI {
     });
     this.promptMode = '';
     this.refs['interaction-key'].textContent = keyLabel(settings.bindings.interact);
+    this.pager.key = keyLabel(settings.bindings.pager);
   }
   waitingForBinding(action: string): void { this.refs['bind-' + action].textContent = 'PRESS KEY…'; }
   setRadio(status: RadioStatus, enabled: boolean, inVehicle: boolean,regionalStage=0): void {
@@ -416,7 +502,7 @@ export class GameUI {
       button.setAttribute('aria-pressed', String(enabled));
       button.setAttribute('aria-label', enabled ? 'Turn radio off' : 'Turn radio on');
     }
-    this.refs['radio-dial-power'].textContent = enabled ? 'Switch off' : 'Switch on';
+    this.refs['radio-dial-power-label'].textContent = enabled ? 'Switch off' : 'Switch on';
     this.refs['radio-caption'].hidden = !caption;
     this.refs['radio-caption-station'].textContent = `${station.name} / ${station.frequency} ${station.band}`;
     this.refs['radio-caption-text'].textContent = caption ?? '';
@@ -427,21 +513,43 @@ export class GameUI {
       button.querySelector('[data-radio-label]')!.innerHTML = active ? 'TUNED' : sign('right');
     }
   }
-  setSaveStatus(message: string): void { this.refs['save-status'].textContent = message; }
-  saveNotice(message: string): void { this.refs['save-notice'].textContent = message; this.refs['save-notice'].hidden = false; }
+  setSaveStatus(message: string, icon: Sign = 'save-auto'): void {
+    setSign(this.refs['save-status-mark'], icon);
+    this.refs['save-status-copy'].textContent = message;
+  }
+  saveNotice(message: string, icon: Sign = 'save-index'): void {
+    setSign(this.refs['save-notice-mark'], icon);
+    this.refs['save-notice-copy'].textContent = message;
+    this.refs['save-notice'].hidden = false;
+  }
   setHasSave(): void {
     this.refs['continue-btn'].hidden = false;
     this.refs['start-btn'].className = 'text-button new-shift';
     this.refs['start-btn'].innerHTML = `<span>${this.refs['start-btn'].dataset.newGameLabel ?? 'NEW GAME'}</span>${sign('right')}`;
   }
-  notify(text: string, label = 'PAGER', duration = 5): void { this.refs['notification-label'].textContent = label; this.refs['notification-text'].textContent = text; this.refs.notification.hidden = false; this.toastTime = duration; }
+  notify(text: string, label = 'PAGER', duration = 5, icon: Sign = 'pager'): void {
+    setSign(this.refs['notification-sign'], icon);
+    this.refs['notification-label'].textContent = label;
+    this.refs['notification-text'].textContent = text;
+    this.refs.notification.hidden = false;
+    this.toastTime = duration;
+  }
+  /** Routine search traffic must not overwrite a story, an arrest warning or a physical hazard. */
+  notifyPoliceHunt(text: string, simulationTime: number): boolean {
+    if (this.screen !== 'game' || this.dialogueBusy || this.toastTime > 0 && this.refs['notification-label'].textContent !== 'POLICE SEARCH') return false;
+    const elapsed = simulationTime - this.huntNoticeAt;
+    if (elapsed >= 0 && (elapsed < 4 || text === this.huntNotice && elapsed < 12)) return false;
+    this.huntNoticeAt = simulationTime; this.huntNotice = text;
+    this.notify(text, 'POLICE SEARCH', 5, 'field-report');
+    return true;
+  }
   clearYardNotice(): void {
     if (this.refs['notification-label'].textContent !== 'CROWN YARD') return;
     this.toastTime = 0;
     this.refs.notification.hidden = true;
   }
   queueDialogue(lines: readonly DialogueLine[], replace = false, scene?: OpeningScene): void {
-    if (replace) { this.voice()?.stop(); this.dialogue = []; this.currentLine = null; }
+    if (replace) { this.dialogueRevision++; this.voice()?.stop(); this.dialogue = []; this.currentLine = null; }
     let index = 0;
     for (const line of lines) {
       const voiced = scene && !line.speaker.startsWith('PAGER') ? scene : undefined;
@@ -454,6 +562,25 @@ export class GameUI {
       this.log.push(line);
     }
     if (this.log.length > 60) this.log.splice(0, this.log.length - 60);
+  }
+  /** A scene finishes with its own last caption, even when another call is queued behind it. */
+  queueSceneCaptions(lines: readonly DialogueLine[]): number {
+    const sequence = ++this.captionSequence, first = this.dialogue.length;
+    this.queueDialogue(lines);
+    for (let i = first; i < this.dialogue.length; i++) this.dialogue[i].sequence = sequence;
+    return sequence;
+  }
+  sceneCaptionsPending(sequence: number): boolean {
+    return this.currentLine?.sequence === sequence || this.dialogue.some(caption => caption.sequence === sequence);
+  }
+  /** A departed scene cannot keep speaking over its replacement; unrelated speech is preserved. */
+  cancelSceneCaptions(sequence: number): void {
+    this.dialogue = this.dialogue.filter(caption => caption.sequence !== sequence);
+    if (this.currentLine?.sequence === sequence) {
+      if (this.currentLine.scene) this.voice()?.stop();
+      this.currentLine = null;
+      this.refs.subtitle.hidden = true;
+    }
   }
   queueNightDialogue(id: string, fallback: DialogueLine, at: Vec2): void {
     const turns = STREET_JOB_TURNS[id];
@@ -469,6 +596,33 @@ export class GameUI {
     }
     if (this.log.length > 60) this.log.splice(0, this.log.length - 60);
   }
+  /** Long-event cues are voiced when a mastered take exists and captioned either way. Urgent cues cut in. */
+  queueLongCue(cue: string, urgent = false): boolean {
+    const lines = LONG_SCRIPT[cue];
+    if (!lines?.length) return false;
+    if (urgent) this.cancelLongDialogue();
+    const take = LONG_VOICE[cue], scene = take ? 'le:' + cue : undefined;
+    if (take && scene) {
+      this.voice()?.prepare(scene, take.file);
+      this.longScenes = [...this.longScenes.filter(key => key !== scene), scene];
+      while (this.longScenes.length > 10) this.voice()?.discard(this.longScenes.shift()!);
+    }
+    let turn = 0;
+    for (const { speaker, text, written } of lines) {
+      const line = { speaker, text }, timing = take && !written ? take.turns[turn++] : undefined;
+      if (timing) this.dialogue.push({ line, scene, start: timing[0], duration: timing[1] - timing[0], long: true });
+      else this.dialogue.push({ line, start: 0, duration: Math.max(3, Math.min(6.5, 1.8 + text.length * .052)), long: true });
+      this.log.push(line);
+    }
+    if (this.log.length > 60) this.log.splice(0, this.log.length - 60);
+    return true;
+  }
+  /** Drops queued long-event speech, for example when the protagonist changes or a cue cuts in. */
+  cancelLongDialogue(): void {
+    this.dialogue = this.dialogue.filter(entry => !entry.long);
+    if (this.currentLine?.long) { if (this.currentLine.scene) this.voice()?.stop(); this.currentLine = null; }
+  }
+  private longScenes: string[] = [];
   skipLine(): void {
     if (this.currentLine?.scene) {
       const next = this.dialogue[0];
@@ -478,6 +632,7 @@ export class GameUI {
     this.currentLine = null;
   }
   clearDialogue(clearNotice = false): void {
+    this.dialogueRevision++;
     this.voice()?.stop(); this.dialogue = []; this.currentLine = null; this.lastTestimonyTurn = undefined;
     this.testimonyLive = false; this.log = []; this.bannerTime = 0;
     this.refs['mission-banner'].hidden = true; this.refs.subtitle.hidden = true;
@@ -557,6 +712,8 @@ export class GameUI {
     if(!cue||!(this.currentLine?.scene===cue||this.dialogue.some(line=>line.scene===cue)))return null;
     return beat==='cGangway'?'The clerk is clearing the gangway':beat==='bLeave'?'Reva is still on the line':'Mara’s statement is on air';
   }
+  /** Clears and replacements advance this token; ordinary playback and manual skips do not. */
+  get dialogueInterruptionRevision(): number { return this.dialogueRevision; }
   get dialogueBusy(): boolean {
     const freightBanner = this.bannerTime > 0 && this.refs['mission-banner'].dataset.mission === 'M11';
     return this.testimonyLive || !!this.currentLine || this.dialogue.length > 0 || freightBanner;
@@ -584,11 +741,13 @@ export class GameUI {
     this.refs['hint-hover-key'].textContent = gamepad ? 'L3' : binding('sprint');
     this.refs['touch-flight-actions'].hidden = !inHelicopter;
     const brakeButton = this.root.querySelector<HTMLElement>('[data-drive="brake"]')!;
-    brakeButton.textContent = inHelicopter ? 'HOVER' : inWatercraft ? 'BRAKE' : inVehicle ? 'H.BRAKE' : swimming ? 'SWIM+' : 'SPRINT';
+    setSign(this.refs['touch-brake-sign'], inHelicopter ? 'air-hover' : inWatercraft ? 'anchor' : inVehicle ? 'field-brake' : swimming ? 'swim-fast' : 'foot-sprint');
+    this.refs['touch-brake-label'].textContent = inHelicopter ? 'HOVER' : inWatercraft ? 'BRAKE' : inVehicle ? 'H.BRAKE' : swimming ? 'SWIM+' : 'SPRINT';
     brakeButton.setAttribute('aria-label', inHelicopter ? 'Hold to brake into a hover' : inWatercraft ? 'Hold the water brake' : inVehicle ? 'Hold handbrake' : swimming ? 'Hold to swim faster' : 'Hold to sprint');
   }
 
   update(state: GameState, dt: number, project: (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean }, gamepad: boolean, climate: ClimateFrame, broadcast?: ReturnType<typeof nightBroadcast>, mousePointer?: PointerPosition | null): void {
+    this.pager.hud(state);
     const fridayLift=drivingFridayLift(state),forkControls=!!state.yard||fridayLift;
     if (this.lastState !== state || this.refs['yard-controls'].hidden === forkControls) {
       this.refs['yard-controls'].hidden = !forkControls;
@@ -598,25 +757,40 @@ export class GameUI {
       this.locker.waypoint = undefined;
       this.storeWaypoint = undefined;
       this.workshopWaypoint = false;
+      this.classifiedsWaypoint = false;
       this.helipadWaypoint = undefined;
       this.routeOrigin = this.routeDestination = null;
       this.cachedRoute = [];
       this.mapFrame = 1;
     }
     this.lastState = state; this.updateDialogue(dt,broadcast);
+    // Symbols painted before their artwork arrived are placeholders. Paint the still again once it has.
+    if (this.screen === 'pause' && this.pauseMapArt !== signArtEpoch()) this.drawPauseMap();
+    this.atlas.update(state, dt, this.screen === 'map');
     if (this.screen === 'weapon-store') this.weaponStore.render(state);
     if (this.screen === 'clothing') this.clothing.render(state);
     if (this.screen === 'workshop') this.workshop.render(state);
+    if (this.screen === 'classifieds') this.classifieds.render(state);
     if (this.screen === 'venues') this.venues.directory(state);
     if (this.screen === 'restaurant') this.restaurants.update(state);
     if (this.screen === 'lottery') this.lottery.render(state);
     this.restaurants.updateHud(state, this.screen === 'game');
+    if (this.screen === 'pool') this.pool.updatePanel(state);
+    this.pool.updateHud(state, this.screen === 'game', this.viewport.clientWidth < this.viewport.clientHeight * .92);
     this.rare.update(state,this.screen);
+    this.partner.update(state, this.refs['arsenal-menu'].hidden ? this.screen : 'armory', gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), gamepad ? 'X' : keyLabel(this.settings.bindings.command), gamepad);
+    this.rivals.update(state, this.refs['arsenal-menu'].hidden ? this.screen : 'armory');
+    this.openFile.update(state, this.refs['arsenal-menu'].hidden ? this.screen : 'armory');
     this.rampage.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     this.racing.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden && !this.refs.hud.classList.contains('has-rampage-view'));
     this.industrial.update(state, this.screen, this.settings.bindings, gamepad, this.refs['arsenal-menu'].hidden);
     this.rail.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     this.containment.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
+    this.policeIdentification.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
+    this.policeHunt.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
+    this.emergency.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
+    this.trafficLaw.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden,
+      gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), gamepad ? 'X' : keyLabel(this.settings.bindings.command));
     if (this.bannerTime > 0 && this.screen === 'game') {
       this.bannerTime -= dt; if (this.bannerTime <= 0) this.refs['mission-banner'].hidden = true;
     }
@@ -658,17 +832,28 @@ export class GameUI {
     if (this.workshopWaypoint && (storeRouteReason(state) || this.storeWaypoint || this.locker.waypoint || this.helipadWaypoint
       || state.venueWaypoint || state.trackHome || state.city.trackedContractId || state.businesses.trackedId || state.rail?.waypoint)) this.workshopWaypoint = false;
     const workshopWaypoint = this.workshopWaypoint ? vehicle ? WORKSHOP_LOCATION.bay : WORKSHOP_LOCATION.counter : undefined;
+    const circled = this.classifiedsWaypoint ? classifiedRoute(state) : null;
+    if (this.classifiedsWaypoint && (!circled || storeRouteReason(state) || this.storeWaypoint || this.locker.waypoint || this.helipadWaypoint || workshopWaypoint
+      || state.venueWaypoint || state.trackHome || state.city.trackedContractId || state.businesses.trackedId || state.rail?.waypoint)) this.classifiedsWaypoint = false;
+    const classifiedsWaypoint = this.classifiedsWaypoint && circled ? circled : undefined;
     const waypoint = (state.rampage.active || state.industrial.active || state.racing.active) ? undefined : this.locker.waypoint;
     const storeWaypoint = (state.rampage.active || state.industrial.active || state.racing.active) ? undefined : this.storeWaypoint;
     if (storeWaypoint || waypoint || (!flight || flight.grounded && flight.altitude <= .15) && this.helipadWaypoint &&
       Math.hypot(position.x - this.helipadWaypoint.x, position.z - this.helipadWaypoint.z) < this.helipadWaypoint.radius + 1) this.helipadWaypoint = undefined;
     const helipadWaypoint = (state.rampage.active || state.industrial.active || state.racing.active) ? undefined : this.helipadWaypoint;
-    const target = workshopWaypoint ?? storeWaypoint?.position ?? waypoint ?? (helipadWaypoint ? vehicle && !flight ? helipadWaypoint.approach : helipadWaypoint : objective.target);
+    const atlasPlan = this.atlas.navigationPlan(state), atlasWaypoint = atlasPlan ? this.atlas.routeSelection : null;
+    const pagerTarget = this.pager.target(state);
+    const target = atlasPlan?.target ?? workshopWaypoint ?? classifiedsWaypoint?.target ?? storeWaypoint?.position ?? waypoint ?? pagerTarget ?? (helipadWaypoint ? vehicle && !flight ? helipadWaypoint.approach : helipadWaypoint : objective.target);
     // A swimmer needs the nearest ladder; a vessel needs a landing near its land destination.
     // Keep the chart, distance, destination label and world marker on that same water endpoint.
-    const waterLanding = swimming ? nearestMarina(position)
+    const waterLanding = atlasPlan ? undefined : swimming ? nearestMarina(position)
       : marine && (!target || !marineWaterAt(target)) ? nearestMarina(target ?? position) : undefined;
     const navigationTarget = waterLanding?.berth ?? target;
+    const showingObjective = navigationTarget === objective.target;
+    const partnerDestination = showingObjective ? objective.partner : undefined;
+    const destinationSign = showingObjective && objective.chapter ? encounterSign(objective.chapter)
+      : partnerDestination === 'rescue' ? 'ride-rescue' : partnerDestination === 'meet' ? 'ride-meet' : partnerDestination ? 'ride-crew' : 'diamond';
+    setSign(this.refs['objective-destination-mark'], destinationSign);
     this.refs['map-clear-helipad'].hidden = !helipadWaypoint;
     this.refs['map-clear-supply'].hidden = !waypoint;
     if (waypoint) this.refs['map-clear-supply'].textContent = 'Clear route to ' + waypoint.place;
@@ -676,6 +861,7 @@ export class GameUI {
     if (storeWaypoint) this.refs['map-clear-store'].textContent = 'Clear route to ' + storeWaypoint.name;
     this.refs['map-clear-venue'].hidden = !state.venueWaypoint;
     this.refs['map-clear-workshop'].hidden = !workshopWaypoint;
+    this.refs['map-clear-classifieds'].hidden = !classifiedsWaypoint;
     const interactionKey = gamepad ? 'Y' : keyLabel(this.settings.bindings.interact);
     const inside = state.safehouse.inside;
     const venue = venueById(state.venue?.venueId);
@@ -686,12 +872,12 @@ export class GameUI {
     const holiday = state.lottery.vacation.trip;
     this.refs.hud.classList.toggle('on-vacation', !!holiday);
     this.refs['map-screen'].classList.toggle('on-vacation', !!holiday);
-    this.refs['map-title'].textContent = holiday ? 'Saltwind Cay' : 'Harbor & street atlas';
+    const island = isFarShore(state.regional?.finale);
+    this.refs['map-title'].textContent = holiday ? 'Saltwind Cay' : island ? 'Far Shore atlas' : 'Harbor & street atlas';
     this.refs['vacation-hud'].hidden = !holiday || this.screen !== 'game';
     this.refs['vacation-postcard-count'].textContent = `${state.lottery.vacation.postcards.length} / 3 postcards collected`;
     const mapScale = this.refs['map-screen'].querySelector<HTMLElement>('.map-scale');
     if (mapScale) mapScale.textContent = holiday ? 'SALTWIND CAY / VISITOR GUIDE' : 'VESPER BAY / CITY, QUAYS & OPEN WATER';
-    const island=isFarShore(state.regional?.finale);
     this.refs.hud.classList.toggle('december-walk', isDecember(state.regional?.finale));
     const ruralBank = !inside && !venue && position.x >= EAST_BANK;
     const region=regionAt(position), crossing=region?undefined:crossingAt(position);
@@ -705,10 +891,11 @@ export class GameUI {
     this.refs['shift-date'].textContent = isDecember(state.regional?.finale)?'DEC 12, 1998':memoryBeat(state.highWater?.beat)?'OCTOBER 1989':state.regional?.storm?'OCT 31, 1998':state.regional?.act&&!state.city.freeRoam?(chapterNumber(state.regional)<=27?'OCT 28, 1998':chapterNumber(state.regional)<=29?'OCT 29, 1998':'OCT 30, 1998'):seasonMonths[climate.season];
     this.refs.cash.textContent = money(state.player.cash);
     this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
-    this.refs['objective-destination'].textContent = waterLanding ? `${swimming ? 'LADDER' : 'LANDING'} · ${waterLanding.name.toUpperCase()}`
+    this.refs['objective-destination'].textContent = atlasWaypoint ? atlasWaypoint.name.toUpperCase() : waterLanding ? `${swimming ? 'LADDER' : 'LANDING'} · ${waterLanding.name.toUpperCase()}`
       : workshopWaypoint ? 'BELL AUTO · PERSONAL GARAGE'
+      : classifiedsWaypoint ? classifiedsWaypoint.label
       : storeWaypoint ? (clothingStore(storeWaypoint.id) ? 'CLOTHING · ' : 'BRASS & IRON · ') + storeWaypoint.name.toUpperCase()
-      : waypoint ? 'SUPPLY · ' + waypoint.place.toUpperCase() : helipadWaypoint ? helipadWaypoint.shortName : objective.label;
+      : waypoint ? 'SUPPLY · ' + waypoint.place.toUpperCase() : pagerTarget ? 'PAGER · ' + pagerTarget.label.toUpperCase() : helipadWaypoint ? helipadWaypoint.shortName : objective.label;
     const stageIndex = PROLOGUE_STAGES.indexOf(state.mission.stage);
     const sirenActive = state.campaign.m03Complete && state.campaign.testGate < TEST_DONE;
     // Marr's seizure and chase outrank a dispatch run already in hand; his page alone does not.
@@ -743,6 +930,12 @@ export class GameUI {
       this.refs['objective-id'].textContent = 'ON THE STREET';
       this.refs['objective-count'].textContent = objective.label;
       this.refs['objective-count'].classList.remove('urgent', 'stroke-ready');
+    } else if (objective.partner) {
+      this.refs['objective-id'].textContent = 'RIDE TOGETHER';
+      if (objective.partner === 'rescue') this.refs['objective-detail'].textContent = objective.detail.replace('USE', this.partner.interactionLabel);
+      this.refs['objective-count'].textContent = objective.partner === 'rescue' ? 'HELP UP' : objective.partner === 'meet' ? 'MEET UP' : 'REGROUP';
+      this.refs['objective-count'].classList.toggle('urgent', objective.partner === 'rescue');
+      this.refs['objective-count'].classList.remove('stroke-ready');
     } else if (nextStory && showingStory) {
       this.refs['objective-id'].textContent = nextStory.toUpperCase()+' / '+PEOPLE_JOBS[nextStory].title.toUpperCase();
       this.refs['objective-count'].textContent = state.story.stage.endsWith('_offer')?'STORY LEAD':Math.round(objective.progress*100)+'%';
@@ -842,7 +1035,9 @@ export class GameUI {
       else if (clearance < 6 && vehicle!.speed > 10) { phase = 'LOW CLEARANCE · CLIMB'; tone = 'caution'; }
       else if (flight.verticalSpeed < -3.5) { phase = 'FAST DESCENT · EASE OFF'; tone = 'caution'; }
       else if (flight.altitude >= FLIGHT_CEILING - 1) { phase = 'FLIGHT CEILING · LEVEL OFF'; tone = 'caution'; }
-      else phase = Math.abs(flight.verticalSpeed) < .6 ? 'ALTITUDE HOLD' : flight.verticalSpeed > 0 ? 'CLIMBING' : 'DESCENDING';
+      else if (flight.stabilizing) phase = 'STABILIZING · HOVER BRAKE';
+      else if (vehicle!.speed < 1.5 && Math.abs(flight.verticalSpeed) < .6) phase = 'HOVER HOLD';
+      else phase =Math.abs(flight.verticalSpeed) < .6 ? 'ALTITUDE HOLD' : flight.verticalSpeed > 0 ? 'CLIMBING' : 'DESCENDING';
       this.refs['flight-phase'].textContent = phase;
       this.refs['flight-instruments'].dataset.tone = tone;
     }
@@ -897,20 +1092,25 @@ export class GameUI {
       : vehicle.id === 'm02-freight' && !state.campaign.m02Complete ? state.campaign.partnerRescued ? 'LOU ABOARD' : state.campaign.m02Choice === 'partner' ? 'SEAT CLEARED FOR LOU' : 'FREIGHT / BONUS LOAD'
         : state.peds.some(ped => ped.role === 'worker' && ped.vehicleId === vehicle.id && ped.mode === 'riding') ? 'KIAN ABOARD' : roadCondition : state.foot.cover ? state.foot.cover.exposure > .12 ? 'COVER / EXPOSED' : 'IN COVER' : state.foot.sneaking ? 'MOVING QUIETLY' : state.foot.dodgeTimer > 0 ? 'DODGING' : state.player.sprinting ? 'ON FOOT / SPRINTING' : 'ON FOOT';
     const prompt = interactionPrompt(state, WORLD);
+    const lines = state.partner?.lead ? PARTNER_PROMPTS[state.partner.lead] : undefined;
+    const partnerCue = !lines ? undefined : prompt === lines.meet ? 'ride-meet' : prompt === lines.rescue ? 'ride-rescue' : undefined;
+    this.refs['interaction-partner-mark'].hidden = !partnerCue;
+    if (partnerCue) setSign(this.refs['interaction-partner-mark'], partnerCue);
     this.refs.interaction.hidden = !prompt || this.screen !== 'game'; this.refs['interaction-text'].textContent = prompt&&(state.regional?.finale&&finalePrompt(state)?this.endingDepartureLine(state)??prompt:prompt);
-    this.refs['interaction-key'].textContent = interactionKey;
+    this.refs['interaction-key'].textContent = partnerCue ? this.partner.interactionLabel : interactionKey;
     this.refs['driving-hint'].hidden = !flight && !onWater && state.time > 45 || !!this.currentLine;
     if (holiday) {
       this.refs['vehicle-status'].textContent = state.player.sprinting ? 'ISLAND / RUNNING' : 'ISLAND / ON FOOT';
       this.refs['objective-id'].textContent = 'SALTWIND ESCAPES / ON HOLIDAY';
       this.refs['objective-count'].textContent = 'RETURN FARE PAID';
-      this.refs['objective-distance'].textContent = '';
+      this.refs['objective-distance'].textContent = atlasPlan?.path.length ? `${Math.round(routeDistance(atlasPlan.path))} M` : '';
       this.refs['pause-district'].textContent = 'SALTWIND CAY';
       this.mapFrame += dt;
       if (this.mapFrame >= .12) {
-        this.mapFrame = 0; drawMap(this.refs.minimap as HTMLCanvasElement, state, [], false);
-        if (this.screen === 'map') drawMap(this.refs['full-map'] as HTMLCanvasElement, state, [], true);
+        this.mapFrame = 0; drawMap(this.refs.minimap as HTMLCanvasElement, state, atlasPlan?.path ?? [], false);
+        if (this.screen === 'map') this.atlas.draw(state, atlasPlan?.path ?? [], atlasWaypoint?.id);
       }
+      this.atlas.updateGuidance(state, atlasPlan?.path ?? [], 'walk', atlasPlan?.target, atlasWaypoint?.name ?? '', this.screen === 'game' && !!atlasPlan, atlasPlan);
       return;
     }
     if(fridayLift&&state.friday){
@@ -931,7 +1131,8 @@ export class GameUI {
       const at = project(partner.x, partner.z, 3.3), tag = this.refs['yard-partner'];
       tag.hidden = !at.visible || !!yard.outcome || this.screen !== 'game';
       tag.dataset.lead = partner === yard.truck ? 'mara' : 'kian';
-      tag.textContent = partner === yard.truck ? (partner.speed > .2 ? 'MARA · ROLLING' : 'MARA · HOLDING')
+      setSign(this.refs['yard-partner-mark'], partner === yard.truck ? 'yard-load' : 'fork-up');
+      this.refs['yard-partner-label'].textContent = partner === yard.truck ? (partner.speed > .2 ? 'MARA · ROLLING' : 'MARA · HOLDING')
         : (yard.order ? 'KIAN · ON THE LIFT' : 'KIAN · READY');
       tag.style.transform = 'translate(' + at.x + 'px,' + (at.y - 4) + 'px) translate(-50%, -100%)';
       this.refs['district'].textContent = this.refs['map-district'].textContent = 'CROWN SERVICE YARD';
@@ -941,6 +1142,7 @@ export class GameUI {
       if (this.mapFrame >= .1) {
         this.mapFrame = 0; drawYardMap(this.refs.minimap as HTMLCanvasElement, yard);
       }
+      this.atlas.updateGuidance(state, [], 'walk', undefined, '', false);
       return;
     }
     const journalKey = `${state.safehouse.stage}:${state.safehouse.inside?.room}:${state.safehouse.stowed.length}:${state.safehouse.garage?.id}:${state.trackHome}:${state.mission.stage}:${state.campaign.stage}:${state.campaign.testGate}:${state.campaign.carefulDelivery}:${state.sideJob.active}:${state.sideJob.completed}:${state.city.active?.contractId}:${state.city.active?.step}:${state.city.trackedContractId}:${state.city.found.length}:${state.city.discovered.length}:${state.city.totalEarned}:${state.city.lastResult}`;
@@ -992,9 +1194,9 @@ export class GameUI {
     if (screenPoint?.visible) {
       marker.style.transform = `translate(${screenPoint.x}px, ${screenPoint.y}px) translate(-50%, -100%)`;
     }
-    const footEncounter = (!!state.rampage.active || !!state.industrial.active || !!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !swimming && !waypoint && !storeWaypoint && !helipadWaypoint && !workshopWaypoint;
+    const footEncounter = (!!state.rampage.active || !!state.industrial.active || !!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !swimming && !waypoint && !storeWaypoint && !helipadWaypoint && !workshopWaypoint && !classifiedsWaypoint && !atlasWaypoint;
     if (footEncounter) this.refs['objective-distance'].textContent = target ? Math.round(Math.hypot(position.x-target.x,position.z-target.z)) + ' M' : '—';
-    if (venue && this.screen === 'game') return;
+    if (venue && this.screen === 'game') { this.atlas.updateGuidance(state, [], 'walk', undefined, '', false); return; }
     this.mapFrame += dt; this.routeAge += dt;
     if (this.mapFrame > .15) {
       this.mapFrame = 0;
@@ -1006,31 +1208,34 @@ export class GameUI {
         const world=state.regional || state.highWater || dockApproach ?rateCollisionWorld(state,regionWorld):regionWorld;
         const onCityStreets=(p:Vec2)=>p.x<=COUNTY_EDGE&&p.z>=WORLD.bounds.minZ&&p.z<=WORLD.bounds.maxZ;
         const localWalk=target && !vehicle && (onCityStreets(position)&&onCityStreets(target) || Math.hypot(position.x-target.x,position.z-target.z)<100);
-        const bayRoute=!!target&&!waypoint&&!storeWaypoint&&!workshopWaypoint&&!!state.friday&&['load','settle','practice'].includes(state.friday.stage);
-        const deliveryRoute=target && !waypoint && !storeWaypoint && !workshopWaypoint ? clinicDeliveryRoute(state,position,target,world) ?? mercerDeliveryRoute(state,position,target,world) : undefined;
-                this.cachedRoute = onWater && navigationTarget ? findMarineRoute(position, navigationTarget, vehicle ? resolveVehicleModel(vehicle).spec.width / 2 + .25 : .6)
+        const bayRoute=!!target&&!waypoint&&!storeWaypoint&&!workshopWaypoint&&!classifiedsWaypoint&&!!state.friday&&['load','settle','practice'].includes(state.friday.stage);
+        const deliveryRoute=target && !waypoint && !storeWaypoint && !workshopWaypoint && !classifiedsWaypoint ? clinicDeliveryRoute(state,position,target,world) ?? mercerDeliveryRoute(state,position,target,world) : undefined;
+                this.cachedRoute = atlasPlan ? atlasPlan.path : onWater && navigationTarget ? findMarineRoute(position, navigationTarget, vehicle ? resolveVehicleModel(vehicle).spec.width / 2 + .25 : .6)
           : deliveryRoute ?? (flight && target ? [position,target] : bayRoute?[position,target!]:storeWaypoint ? findRetailStoreRoute(position, storeWaypoint, world, !!vehicle)
-          : target ? localWalk ? findFootRoute(position,target,world) : vehicle && !waypoint && !storeWaypoint && !workshopWaypoint && (state.regional || state.highWater) ? missionCurbRoute(position,target,world) : findStreetRoute(position,target,world) : []);
+          : target ? localWalk ? findFootRoute(position,target,world) : vehicle && !waypoint && !storeWaypoint && !workshopWaypoint && !classifiedsWaypoint && (state.regional || state.highWater) ? missionCurbRoute(position,target,world) : findStreetRoute(position,target,world) : []);
         this.routeOrigin = { ...position }; this.routeDestination = navigationTarget ? { ...navigationTarget } : null;
         this.routeMode = routeMode; this.routeAge = 0;
       }
       const path = this.cachedRoute;
       if(!footEncounter){
         const nearby=target&&state.regional?.storm?Math.hypot(target.x-position.x,target.z-position.z):Infinity;
-        const meters=nearby<=12?nearby:path.length?routeDistance(path):Infinity;
+        const meters=nearby<=12?nearby:path.length?routeDistance(path) + (atlasPlan?.finalWalk ? routeDistance(atlasPlan.finalWalk) : 0):Infinity;
         this.refs['objective-distance'].textContent=Number.isFinite(meters)?Math.round(meters)+' M':'—';
       }
-      if (!footEncounter && onWater) this.refs['objective-distance'].textContent = onWater && path.length
+      if (!footEncounter && onWater && !atlasPlan) this.refs['objective-distance'].textContent = onWater && path.length
         ? `${Math.max(0, Math.round(routeDistance(path)))} M${waterLanding ? swimming ? ' TO LADDER' : ' TO BERTH' : ''}`
         : target && path.length ? Math.max(0, Math.round(routeDistance(path))) + ' M' : '—';
-      const mapSelection = workshopWaypoint ? 'personal-workshop' : waterLanding?.id ?? storeWaypoint?.id ?? helipadWaypoint?.id;
+      const mapSelection = atlasWaypoint?.id ?? (workshopWaypoint ? 'personal-workshop' : waterLanding?.id ?? storeWaypoint?.id ?? helipadWaypoint?.id);
       drawMap(this.refs.minimap as HTMLCanvasElement, state, path, false, mapSelection);
       if (this.screen === 'map') {
-        drawMap(this.refs['full-map'] as HTMLCanvasElement, state, path, true, mapSelection);
+        this.atlas.draw(state, path, mapSelection);
         this.updateStoreDirectory(state);
         this.updateHelipadDirectory(state);
       }
     }
+    this.atlas.updateGuidance(state, this.cachedRoute, atlasPlan?.mode ?? this.routeMode, navigationTarget ?? undefined,
+      atlasWaypoint?.name ?? waterLanding?.name ?? (workshopWaypoint ? 'Bell Auto' : storeWaypoint?.name ?? waypoint?.place ?? helipadWaypoint?.shortName ?? objective.label),
+      this.screen === 'game' && this.refs['arsenal-menu'].hidden && !footEncounter, atlasPlan);
   }
 
   private buildCityBoard(): void {
@@ -1076,6 +1281,9 @@ export class GameUI {
   }
 
   private updateJournal(state: GameState): void {
+    this.rivals.update(state, this.screen);
+    this.openFile.update(state, this.screen);
+    this.partner.update(state, this.screen, this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact), this.promptMode.startsWith('true:') ? 'X' : keyLabel(this.settings.bindings.command), this.promptMode.startsWith('true:'));
     this.rare.update(state,this.screen);
     this.rampage.update(state, this.screen, this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     this.racing.update(state, this.screen, this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden && !this.refs.hud.classList.contains('has-rampage-view'));
@@ -1086,6 +1294,7 @@ export class GameUI {
       this.refs['pause-objective'].textContent = objective.title;
       this.refs['pause-detail'].textContent = objective.detail;
       this.refs['pause-district'].textContent = 'CROWN SERVICE YARD';
+      this.refs['pause-art'].classList.remove('partner-shot');
       (this.refs['pause-art'] as HTMLImageElement).src = interfaceArt('display/breakwater.webp');
       return;
     }
@@ -1095,15 +1304,19 @@ export class GameUI {
     this.refs['home-route'].hidden = state.safehouse.stage !== 'home' || !!state.safehouse.inside || !betweenJobs(state);
     this.refs['home-route'].textContent = state.trackHome ? 'Clear route home' : 'Route home';
     const objective = objectiveFor(state, WORLD);
-    const art = state.safehouse.inside ? 'menus/cabinet' : state.mission.stage === 'offer' ? 'payphone' : 'ledger';
+    const partnerBrief = !!objective.partner && !this.helipadWaypoint;
+    const chapterBrief = !!objective.chapter && !this.helipadWaypoint;
+    const art = state.yard && !this.helipadWaypoint ? 'menus/yard-docket' : chapterBrief ? 'menus/encounter-journal' : partnerBrief ? 'menus/ride-together' : state.safehouse.inside ? 'menus/cabinet' : state.mission.stage === 'offer' ? 'payphone' : 'ledger';
     const missionArt = this.refs['pause-art'] as HTMLImageElement;
+    missionArt.classList.toggle('partner-shot', partnerBrief);
+    missionArt.classList.toggle('chapter-shot', chapterBrief);
     const source = interfaceArt('display/' + art + '.webp');
     if (missionArt.getAttribute('src') !== source) missionArt.setAttribute('src', source);
     const routePad = this.helipadWaypoint;
     this.refs['pause-objective'].textContent = routePad?.name ?? objective.title;
     this.refs['journal-title'].textContent = routePad?.name ?? objective.title;
     const interactionKey = this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact);
-    const journal = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
+    const journal = objective.partner === 'rescue' ? objective.detail.replace('USE', this.partner.interactionLabel) : objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
     this.refs['journal-text'].textContent = routePad ? `${routePad.description} ${HELIPAD_STATUS_LABEL[helipadStatus(routePad, state.vehicles)]}.` : journal;
     this.refs['pause-detail'].textContent = this.refs['journal-text'].textContent;
     this.refs['pause-district'].textContent = this.refs.district.textContent;
@@ -1155,5 +1368,18 @@ export class GameUI {
       li.append(document.createTextNode(entry.text), status); return li;
     }));
   }
-  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.containment.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
+  /** The ground around the player, drawn when the pause screen opens and whenever its box changes. */
+  private drawPauseMap(): void {
+    const state = this.lastState, map = this.refs['pause-map'] as HTMLCanvasElement;
+    if (!state) return;
+    this.pauseMapArt = signArtEpoch();
+    if (state.yard) { if (fitCanvasToBox(map)) drawYardMap(map, state.yard); }
+    else {
+      const caption = map.nextElementSibling as HTMLElement | null;
+      drawStillMap(map, state, this.cachedRoute, this.workshopWaypoint ? 'personal-workshop' : this.storeWaypoint?.id ?? this.helipadWaypoint?.id,
+        caption ? { x: caption.offsetLeft, y: caption.offsetTop, w: caption.offsetWidth, h: caption.offsetHeight } : undefined);
+    }
+  }
+
+  dispose(): void { this.pauseMapBox.disconnect(); this.rivals.dispose(); this.openFile.dispose(); this.partner.dispose(); this.atlas.dispose(); this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.classifieds.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.containment.dispose(); this.policeIdentification.dispose(); this.policeHunt.dispose(); this.emergency.dispose(); this.trafficLaw.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
 }

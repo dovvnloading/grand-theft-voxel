@@ -15,6 +15,7 @@ import { buildLandmarkShell, streetWingFinish } from './landmark-buildings';
 import { dressNamedEntrance, garageDoorOffsets, namedDoorway } from './named-frontages';
 import { dressCourt, gardenFeature } from './street-courts';
 import { bakeDistrictIrradiance, type CityLamp, type LightBlocker } from './district-irradiance';
+import { registerPracticalLights, unregisterPracticalLights } from './practical-lighting';
 import { railwayAt } from '../rail-network';
 import { buildRailway } from './railway';
 import { buildRailTransit } from './rail-transit';
@@ -42,11 +43,15 @@ import { bakeWeatherMap } from './weather-map';
 import { serviceTank } from './industrial-towers';
 import { freightApron } from './freight-platform';
 import { buildHelipads } from './helipads';
+import { streetPropCatalog } from '../street-damage';
+import type { StreetFixtureVisual } from './street-damage';
 
 export interface CityView {
   streetLamps: readonly CityLamp[];
   trees: readonly TreeSite[];
-  update(dt: number, time: number, reducedMotion: boolean, yardProtected?: boolean, relayReset?: boolean, mercerSupplies?: boolean, northbankOpen?: boolean): void;
+  streetFixtures: ReadonlyMap<string, StreetFixtureVisual>;
+  update(dt: number, time: number, reducedMotion: boolean, yardProtected?: boolean, relayReset?: boolean, mercerSupplies?: boolean, northbankOpen?: boolean,
+    player?: Readonly<{ x: number; y: number; z: number }>): void;
   dispose(): void;
 }
 
@@ -57,7 +62,8 @@ const LIGHT_POOL_CHUNK_SIZE = 160;
 /** Spatial batches cull distant neighborhoods. Instance colors keep hundreds
  * of distinct brick/paint colors on just four shared materials. */
 export class CityBatch {
-  readonly batches = new Map<string, { material: THREE.MeshStandardMaterial; castsShadow: boolean; boxes: BoxSpec[] }>();
+  readonly batches = new Map<string, { material: THREE.MeshStandardMaterial; castsShadow: boolean; boxes: BoxSpec[];
+    mesh?: THREE.InstancedMesh; dynamic?: boolean }>();
   readonly materials = new Map<number, THREE.MeshStandardMaterial>();
   constructor(private uniforms: CityUniforms) { }
   box(color: number, x: number, y: number, z: number, w: number, h: number, d: number, emissive = 0, rotation = 0, finish: FinishId = Finish.paint, profile?: RoofProfile, facade = false): void {
@@ -91,6 +97,35 @@ export class CityBatch {
     }
     batch.boxes.push([x, y, z, w, h, d, rotation, color, finish, profile, facade]);
   }
+  /** A cutaway changes a few instances inside their normal spatial batches.
+   * Full-size bounds remain conservative; toggles upload only the changed matrices. */
+  cutaway(parts: readonly Parameters<CityBox>[]) {
+    const starts = new Map([...this.batches.values()].map(batch => [batch, batch.boxes.length]));
+    for (const part of parts) this.box(...part);
+    const instances = [...this.batches.values()].flatMap(batch => {
+      const start = starts.get(batch) ?? 0;
+      if (start === batch.boxes.length) return [];
+      batch.dynamic = true;
+      return batch.boxes.slice(start).map((_, offset) => ({ batch, index: start + offset, original: new THREE.Matrix4() }));
+    });
+    const hidden = new THREE.Matrix4(), zero = new THREE.Vector3(0, 0, 0);
+    let visible = true;
+    return {
+      get visible() { return visible; },
+      setVisible(next: boolean): void {
+        if (visible === next) return;
+        for (const instance of instances) {
+          const mesh = instance.batch.mesh;
+          if (!mesh) continue;
+          if (!next) mesh.getMatrixAt(instance.index, instance.original);
+          mesh.setMatrixAt(instance.index, next ? instance.original : hidden.copy(instance.original).scale(zero));
+          mesh.instanceMatrix.addUpdateRange(instance.index * 16, 16);
+          mesh.instanceMatrix.needsUpdate = true;
+        }
+        visible = next;
+      },
+    };
+  }
   build(parent: THREE.Group): void {
     const matrix = new THREE.Matrix4(); const position = new THREE.Vector3();
     const rotation = new THREE.Quaternion(); const scale = new THREE.Vector3(); const axis = new THREE.Vector3(0, 1, 0); const color = new THREE.Color();
@@ -106,6 +141,8 @@ export class CityBatch {
       geometry.setAttribute('cityPlan', new THREE.InstancedBufferAttribute(planAxes, 1));
       const mesh = new THREE.InstancedMesh(geometry, batch.material, batch.boxes.length);
       mesh.name = `city-chunk:${key}`;
+      batch.mesh = mesh;
+      if (batch.dynamic) mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       batch.boxes.forEach((b, i) => {
         const profile = b[9];
         profiles[i*4] = profile ? Math.round(profile[0]*127) : 127;
@@ -285,7 +322,11 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   const signGeometry = new THREE.PlaneGeometry(1, 1);
   const signMaterials = new Map<string, THREE.MeshBasicMaterial>();
   const pools: (CityLamp & { stretch: number })[] = [];
+  const poolViews = new Map<CityLamp, { mesh: THREE.InstancedMesh; index: number; original: THREE.Matrix4 }>();
   const streetLamps: CityLamp[] = [];
+  const streetFixtures = new Map<string, StreetFixtureVisual>();
+  const destructible = streetPropCatalog(WORLD);
+  let updateLampPower: ((lamp: CityLamp, enabled: boolean) => void) | undefined;
   const trees: TreeSite[] = [];
   const buildingLots = new Set<Collider>(), buildingMasses: LightBlocker[] = [];
   const namedExteriorParts = new Map<string, Parameters<CityBox>[]>();
@@ -295,6 +336,19 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
 
   function b(c: number, x: number, y: number, z: number, w: number, h: number, d: number, e = 0, r = 0, finish: FinishId = Finish.paint, profile?: RoofProfile): void {
     batch.box(c, x, y, z, w, h, d, e, r, finish, profile);
+  }
+  function fixture(id: string, parts: Parameters<CityBox>[], lamp?: CityLamp, foundation: Parameters<CityBox>[] = []): void {
+    if (!destructible.has(id)) { for (const part of [...foundation, ...parts]) b(...part); return; }
+    const intact = batch.cutaway([...foundation, ...parts]);
+    streetFixtures.set(id, { id, parts, setVisible: visible => intact.setVisible(visible),
+      setPowered: lamp ? enabled => {
+        updateLampPower?.(lamp, enabled);
+        const pool = poolViews.get(lamp);
+        if (!pool) return;
+        pool.mesh.setMatrixAt(pool.index, enabled ? pool.original : new THREE.Matrix4().makeScale(0, 0, 0));
+        pool.mesh.instanceMatrix.addUpdateRange(pool.index * 16, 16);
+        pool.mesh.instanceMatrix.needsUpdate = true;
+      } : undefined });
   }
   function structure(c: number, x: number, y: number, z: number, w: number, h: number, d: number, e = 0, r = 0, finish: FinishId = Finish.paint, profile?: RoofProfile): void {
     const wall = !profile || profile[4] === 'front' || profile[4] === 'back';
@@ -329,9 +383,11 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     dummy.rotation.x = -Math.PI / 2;
     for (const [key, items] of groups) {
       const mesh = new THREE.InstancedMesh(glowGeometry, material, items.length); mesh.name = `city-light-pools:${key}`;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       items.forEach((item, i) => {
         dummy.position.set(item.x, .15, item.z); dummy.scale.set(item.size, item.size * item.stretch, 1); dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix); mesh.setColorAt(i, color.setHex(item.color).multiplyScalar(item.strength / .23));
+        poolViews.set(item, { mesh, index: i, original: dummy.matrix.clone() });
       });
       mesh.renderOrder = 1; mesh.computeBoundingSphere(); root.add(mesh);
     }
@@ -559,7 +615,12 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     namedExteriorParts.set(o.id, exteriorParts);
   }
   for (const o of WORLD.obstacles) building(o);
-  buildLotteryRetailers(b, structure, sign, pool);
+  const lotteryCanopies = buildLotteryRetailers(b, structure, sign, pool).map(canopy => {
+    // Roof panels remain in their neighborhood batches and in the baked
+    // light/weather field even while their individual instances are cut away.
+    const roof = batch.cutaway(canopy.parts); buildingMasses.push(canopy);
+    return { ...canopy, roof };
+  });
 
   // Authored public spaces have silhouettes and ground details beyond the
   // shared block kits. Their south approaches remain free for playable jobs.
@@ -672,8 +733,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   }
   b(0xb7b69b, 224, 1.09, 21.3, 1.6, .035, .65);
   pool(217, 30, 0xe8d8a6, 22, .22, .85);
-  const shelterLight = new THREE.PointLight(0xffddaa, 24, 20, 2);
-  shelterLight.position.set(216, 3, 25); root.add(shelterLight);
+  pool(216, 25, 0xffddaa, 16, .16, 1, 3);
   // Roadside pickup bays let an escort reach a stopped car without standing in traffic.
   b(0x465c56, 147.5, .08, 60, 9, .1, 17);
   for (const x of [143.5, 151.5]) stripe(x, 60, .16, 16, 0xc2c5a2);
@@ -736,24 +796,29 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   for (const x of [37, 49]) stripe(x, sites.partnerDropoff.z, .14, 9, 0xaecab9);
   sign('STAFF PICK-UP', 43, .17, 50.7, 15, 2, '#bbd2bc');
 
-  // Lamps are geometric silhouettes and soft baked-style pools, with only three real point lights.
+  // Every authored pool can receive one of the shared shadowed practical lights.
   const fixtures = sidewalkFixtures(WORLD.roads);
   for (const {x,z,side,cool} of fixtures.lamps) {
     const lightColor = cool ? 0x8fcbcf : 0xe9b46a;
-    b(0x283c3c, x, 0.3, z, 0.9, 0.6, 0.9);
-    b(0x68756a, x, 3.6, z, 0.2, 7.2, 0.2);
-    b(0x68756a, x + side * 1.0, 7.1, z, 2.1, 0.16, 0.16);
-    b(0x233639, x + side * 1.8, 6.95, z, 1.6, 0.3, 0.65);
-    b(lightColor, x + side * 1.8, 6.77, z, 1.3, 0.1, 0.49, 1.9);
+    // The concrete plinth fractures with the pole. Only a flush, passable
+    // socket remains after its physical collision footprint is removed.
+    b(0x283c3c, x, .065, z, .9, .13, .9);
     pool(x + side * 1.8, z, lightColor, 18, 0.19, 1.2, 6.7);
-    streetLamps.push(pools[pools.length - 1]);
+    const lamp = pools[pools.length - 1]; streetLamps.push(lamp);
+    fixture(`foot-lamp-${x}-${z}`, [
+      [0x68756a, x, 3.725, z, .2, 6.95, .2],
+      [0x68756a, x + side, 7.1, z, 2.1, .16, .16],
+      [0x233639, x + side * 1.8, 6.95, z, 1.6, .3, .65],
+      [lightColor, x + side * 1.8, 6.77, z, 1.3, .1, .49, 1.9],
+    ], lamp, [[0x283c3c, x, .3, z, .9, .6, .9]]);
   }
   for (const {x,z,kind} of fixtures.props) {
     if (kind === 'bin') {
-      b(0x5c756a, x, .7, z, .7, 1.4, .7);
-      b(0x2b443e, x, 1.43, z, .78, .1, .78);
+      fixture(`foot-bin-${x}-${z}`, [
+        [0x5c756a, x, .7, z, .7, 1.4, .7], [0x2b443e, x, 1.43, z, .78, .1, .78],
+      ]);
     } else if (kind === 'hydrant') {
-      b(0xac8255, x, .55, z, .4, 1.1, .4);
+      fixture(`foot-hydrant-${x}-${z}`, [[0xac8255, x, .55, z, .4, 1.1, .4]]);
     } else {
       b(0x607b73, x, 1.4, z, .75, 2.8, .75);
       b(0x203e43, x, 2, z+.38, .55, .8, .04);
@@ -761,7 +826,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     }
   }
   for (const point of [{ x: -43, z: 33, c: 0xffbb6c }, { x: 43, z: 43, c: 0xffc382 }, { x: 26, z: -8, c: 0xc589bf }]) {
-    const light = new THREE.PointLight(point.c, 40, 23, 2); light.position.set(point.x, 5.5, point.z); root.add(light);
+    pool(point.x, point.z, point.c, 23, .18, 1, 5.5);
   }
 
   function streetFurniture(x: number, z: number): void {
@@ -769,12 +834,16 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     b(0x556d67, x, 1.4, z, 0.75, 2.8, 0.75);
     b(0x28434a, x, 2.1, z - 0.05, 0.62, 1.1, 0.7);
     b(0xa8bca9, x, 2.2, z + 0.32, 0.43, 0.55, 0.06, 0.12);
-    b(0xb9935c, x + 1.1, 0.6, z, 0.7, 1.2, 0.6);
-    b(0x283e40, x + 1.1, 0.9, z + 0.31, 0.49, 0.39, 0.03);
-    b(0x526359, x - 1.6, 0.6, z, 0.8, 1.2, 0.8);
-    b(0x223d3d, x - 1.6, 1.22, z, 0.85, 0.08, 0.85);
-    b(0xae7449, x - 3.1, 0.55, z + 0.1, 0.36, 1.1, 0.36);
-    b(0x77583c, x - 3.1, 0.65, z + 0.1, 0.85, 0.18, 0.25);
+    fixture(`foot-paper-${x + 1.1}-${z}`, [
+      [0xb9935c, x + 1.1, .6, z, .7, 1.2, .6], [0x283e40, x + 1.1, .9, z + .31, .49, .39, .03],
+    ]);
+    fixture(`foot-bin-${x - 1.6}-${z}`, [
+      [0x526359, x - 1.6, .6, z, .8, 1.2, .8], [0x223d3d, x - 1.6, 1.22, z, .85, .08, .85],
+    ]);
+    fixture(`foot-hydrant-${x - 3.1}-${z + .1}`, [
+      [0xae7449, x - 3.1, .55, z + .1, .36, 1.1, .36],
+      [0x77583c, x - 3.1, .65, z + .1, .85, .18, .25],
+    ]);
   }
   for (const [x, z] of HARBOR_STREET_FURNITURE) streetFurniture(x, z);
   // Street trees keep the authored sidewalk roots; crowns are pruned toward nearby façades.
@@ -900,7 +969,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   skyline.build(farBank);
   dressGutters(b);
   buildStreetDetails(b, sign, (x, z, margin) => railwayAt(x, z, margin) || drivewayAt(x, z, margin));
-  textures.push(dressCityStreets(root, b, CITY_DRESSING));
+  textures.push(dressCityStreets(root, b, CITY_DRESSING, (item, parts) => fixture(item.id, parts)));
   const streetContext = buildStreetContext(b, CITY_DRESSING);
   const streetGrain = buildStreetGrain(b, namedExteriorParts);
   const helipads = buildHelipads(root, b, sign, pool);
@@ -909,7 +978,9 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   const livingTrees = createCityTrees(trees, uniforms);
   root.add(livingTrees.group); textures.push(livingTrees.atlas);
   buildPools();
+  registerPracticalLights(scene, root, pools);
   const lightField = bakeDistrictIrradiance(WORLD.bounds, [...WORLD.obstacles.filter(o => !buildingLots.has(o)), ...buildingMasses], pools);
+  updateLampPower = lightField.setLampEnabled;
   uniforms.uDistrictLight.value = lightField.texture;
   uniforms.uDistrictBounds.value.copy(lightField.bounds);
   const weatherMap = bakeWeatherMap(lightField.heights, lightField.texture.image.width, lightField.bounds, trees);
@@ -926,10 +997,20 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   };
 
   return {
-    streetLamps, trees,
-    update(dt, time, reducedMotion, yardProtected = false, relayReset = false, mercerSupplies = false,northbankOpen=false) {
-      farBank.visible=!northbankOpen;
+    streetLamps, trees, streetFixtures,
+    update(dt, time, reducedMotion, yardProtected = false, relayReset = false, mercerSupplies = false, northbankOpen = false, player) {
+      farBank.visible = !northbankOpen;
       helipads.update(time, uniforms.uWind.value, reducedMotion);
+      for (const canopy of lotteryCanopies) {
+        // Reveal before the camera ray reaches the north roof edge. A two-metre
+        // hysteresis keeps the cutaway stable while walking near its boundary.
+        const margin = canopy.roof.visible ? 3 : 5;
+        const beneath = player && player.y < canopy.base + canopy.height + 1
+          && Math.abs(player.x - canopy.x) < canopy.width / 2 + margin
+          && player.z > canopy.z - canopy.depth / 2 - margin - 2
+          && player.z < canopy.z + canopy.depth / 2 + margin;
+        canopy.roof.setVisible(!beneath);
+      }
       relayLamp.material.color.setHex(relayReset ? 0x86fca5 : 0xf3a343);
       ship.position.y = reducedMotion ? 0 : Math.sin(time * .35) * (.035 + .15 * uniforms.uWind.value);
       ship.rotation.z = reducedMotion ? 0 : Math.sin(time * .31 + .6) * .008 * uniforms.uWind.value;
@@ -938,6 +1019,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       mercerBay.visible = mercerSupplies;
     },
     dispose() {
+      unregisterPracticalLights(scene, root);
       disposeStreetAtlas();
       scene.remove(root);
       const geometries = new Set<THREE.BufferGeometry>(); const materials = new Set<THREE.Material>();

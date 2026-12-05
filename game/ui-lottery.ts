@@ -7,6 +7,8 @@ import type { GameState } from './core/types';
 
 const escape = (text: string) => text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+const receiptAdvice = 'Every prize has published odds. Every ticket has one fixed result.';
+const pendingSave = 'Saving your receipt is still pending. Keep this session open; the terminal will retry automatically.';
 const holidayArt = `<img class="lottery-island-print" src="${interfaceArt('display/menus/saltwind.webp')}" alt="A Saltwind Cay postcard with the lighthouse and ferry" loading="lazy" decoding="async" width="560" height="316">`;
 
 function postcard(id: string, title: string, collected: boolean): string {
@@ -18,12 +20,14 @@ function postcard(id: string, title: string, collected: boolean): string {
 
 export const lotteryDialog = `<section id="lottery-screen" class="modal lottery-panel" role="dialog" aria-modal="true" aria-labelledby="lottery-title" hidden>
   <header class="lottery-masthead counter-mast"><div class="lottery-seal" aria-hidden="true">${sign('ticket')}<span>STATE<br>LOTTERY</span></div><div class="lottery-brand"><p>VESPER STATE LOTTERY COMMISSION</p><h2 id="lottery-title">State lottery</h2><span>Fortune &amp; island holidays · Licensed retail terminal</span></div><div class="lottery-cash"><small>YOUR CASH</small><strong id="lottery-cash">$0</strong></div><button class="lottery-close" data-action="lottery-close" aria-label="Close lottery terminal">${sign('close')}<span>CLOSE</span></button></header>
+  <div class="lottery-body">
   <div class="lottery-location"><span id="lottery-retailer">PERSONAL TICKET WALLET</span><span id="lottery-round">COMMISSION ROUND 001</span></div>
   <div id="lottery-lock" class="lottery-lock" role="note" hidden>${sign('lock')}<div><strong>BY ORDER OF THE APPEALS COURT</strong><p>${escape(LOTTERY_LEGAL_NOTICE)}</p></div><span>SALES<br>SUSPENDED</span></div>
   <nav class="lottery-tabs" aria-label="Lottery products and receipts">${LOTTERY_PRODUCTS.map(product => `<button data-action="lottery-product" data-value="${product.id}" aria-pressed="${product.id === 'fortune'}"><span>${sign(product.id === 'fortune' ? 'ticket' : 'lighthouse')}</span>${escape(product.name)}<b>${lotteryMoney(product.price)}</b></button>`).join('')}<button data-action="lottery-wallet" aria-pressed="false"><span>${sign('journal')}</span>My receipts <b id="lottery-count">0</b></button></nav>
   <div class="lottery-layout"><section class="lottery-catalog" data-scroll-panel tabindex="0" aria-label="Product details and exact prize odds"><div id="lottery-product-detail"></div><div id="lottery-travel-wallet" hidden></div></section>
   <aside class="lottery-receipts" aria-label="Ticket wallet"><div class="lottery-wallet-heading"><span>YOUR TICKET WALLET</span><small id="lottery-capacity"></small></div><div id="lottery-ticket-list" class="lottery-ticket-list" aria-label="Unsettled tickets"></div><div id="lottery-ticket-detail" class="lottery-ticket-detail" data-scroll-panel tabindex="0"></div><div class="lottery-counter-note" id="lottery-counter-note"></div></aside></div>
-  <footer class="lottery-footer"><div id="lottery-feedback" role="status" aria-live="polite">Every prize has published odds. Every ticket has one fixed result.</div><span>Next draw <b data-lottery-countdown>5:00</b> · Clock advances while playing</span></footer>
+  </div>
+  <footer class="lottery-footer"><div id="lottery-feedback" role="status" aria-live="polite">${receiptAdvice}</div><span>Next draw <b data-lottery-countdown>5:00</b> · Clock advances while playing</span></footer>
 </section>`;
 
 export const vacationHud = `<aside id="vacation-hud" class="vacation-hud" aria-label="Saltwind Cay visitor pass" hidden><span>${sign('lighthouse')} SALTWIND CAY / VISITOR PASS</span><strong>Stay a little longer.</strong><p id="vacation-postcard-count">0 / 3 postcards</p><small>Return launch at the arrival jetty.<br>Your fare home is already covered.</small><button data-action="lottery" aria-label="Open holiday passes and postcard collection">View keepsakes ${sign('right')}</button></aside>`;
@@ -43,21 +47,32 @@ export class LotteryUI {
   open(state: GameState, retailerId = ''): void {
     this.retailerId = retailerId; this.wallet = !retailerId;
     this.ticketId = state.lottery.tickets.at(-1)?.id ?? state.lottery.history.at(-1)?.id;
+    this.receipt(this.persistenceBlocked ? pendingSave : receiptAdvice, !this.persistenceBlocked);
     this.invalidate(); this.render(state);
+    this.resetCatalogScroll(); this.refs['lottery-ticket-detail'].scrollTop = 0;
   }
   select(value: string, state: GameState): void {
     const product = lotteryProduct(value); if (!product) return;
     this.productId = product.id; this.wallet = false; this.invalidate(); this.render(state);
+    this.resetCatalogScroll();
   }
-  showWallet(state: GameState): void { this.wallet = true; this.invalidate(); this.render(state); }
+  showWallet(state: GameState): void { this.wallet = true; this.invalidate(); this.render(state); this.resetCatalogScroll(); }
   selectTicket(id: number, state: GameState): void { this.ticketId = id; this.receiptsKey = ''; this.render(state); }
-  setPersistenceBlocked(blocked: boolean): void { if (this.persistenceBlocked !== blocked) { this.persistenceBlocked = blocked; this.invalidate(); } }
+  setPersistenceBlocked(blocked: boolean): void {
+    if (this.persistenceBlocked === blocked) return;
+    this.persistenceBlocked = blocked; this.invalidate();
+    this.receipt(blocked ? pendingSave : 'Save complete. Your ticket wallet is up to date.', !blocked);
+  }
   receipt(message: string, ok: boolean, ticketId?: number): void {
     if (ticketId !== undefined) { this.ticketId = ticketId; this.receiptsKey = ''; }
     this.refs['lottery-feedback'].textContent = message;
     this.refs['lottery-feedback'].classList.toggle('lottery-error', !ok);
   }
   private invalidate(): void { this.productKey = this.receiptsKey = this.travelKey = ''; }
+  private resetCatalogScroll(): void {
+    this.refs['lottery-screen'].querySelectorAll<HTMLElement>('.lottery-body,.lottery-layout,.lottery-catalog')
+      .forEach(panel => panel.scrollTop = 0);
+  }
   private replace(id: string, markup: string): void {
     const root = this.refs[id], focused = document.activeElement instanceof HTMLElement && root.contains(document.activeElement) ? document.activeElement : null;
     const action = focused?.dataset.action, value = focused?.dataset.value;
@@ -71,8 +86,10 @@ export class LotteryUI {
   render(state: GameState): void {
     const lottery = state.lottery, retailer = lotteryRetailer(this.retailerId), product = lotteryProduct(this.productId)!;
     const unlocked = lotteryUnlocked(state), offer = lotteryOffer(state, product.id);
-    const physical = lotteryServiceReason(state, this.retailerId);
-    const blocked = this.persistenceBlocked ? 'Saving this receipt is still pending. Keep this session open; the terminal will retry automatically.' : physical;
+    const onIsland = !!lottery.vacation.trip;
+    const physical = onIsland ? 'Licensed counters are on the mainland. Return from the arrival jetty whenever you are ready; the crossing is free.'
+      : lotteryServiceReason(state, this.retailerId);
+    const blocked = this.persistenceBlocked ? pendingSave : physical;
     this.refs['lottery-cash'].textContent = lotteryMoney(Math.floor(state.player.cash));
     this.refs['lottery-retailer'].textContent = retailer ? `${retailer.name.toUpperCase()} · ${retailer.address}` : 'PERSONAL WALLET · VISIT A LICENSED COUNTER TO TRADE';
     this.refs['lottery-round'].textContent = `COMMISSION ROUND ${String(lottery.round + 1).padStart(3, '0')}`;
@@ -90,7 +107,7 @@ export class LotteryUI {
       this.productKey = key;
       const reason = blocked ?? (!offer.allowed ? offer.reason : '');
       this.replace('lottery-product-detail', `<div class="lottery-product-hero ${product.id === 'escapes' ? 'lottery-holiday' : ''}"><span class="lottery-edition">${product.id === 'fortune' ? 'THE ORIGINAL / INSTANT REVEAL' : 'THE ISLAND EDITION / FIVE-MINUTE DRAW'}</span><h3>${product.id === 'fortune' ? 'State of<br><em>Fortune.</em>' : 'Saltwind<br><em>Escapes.</em>'}</h3><p>${escape(product.subtitle)}</p>${product.id === 'escapes' ? holidayArt : '<div class="lottery-jackpot"><span>TOP CASH PRIZE</span><strong>$15,000</strong><small>1 in 2,000 · 0.05% per ticket</small></div>'}<div class="lottery-product-meta"><span>${offer.remaining} of ${product.allowance} entries left this round</span><span>${product.draw === 'instant' ? 'Reveal after purchase' : 'Results at the next draw'}</span></div></div>
-        <div class="lottery-purchase"><button data-action="lottery-buy" data-value="${product.id}" ${reason ? 'disabled' : ''} aria-describedby="lottery-buy-reason"><span>${product.id === 'fortune' ? 'Buy one Fortune ticket' : 'Enter the next island draw'}</span><b>${lotteryMoney(product.price)}</b>${sign('right')}</button><p id="lottery-buy-reason">${escape(reason || 'One ticket, one result. Your purchase and allowance are saved together.')}</p>${physical ? '<button class="lottery-text-button" data-action="lottery-locations">Find a licensed retailer ' + sign('right') + '</button>' : ''}</div>
+        <div class="lottery-purchase"><button data-action="lottery-buy" data-value="${product.id}" ${reason ? 'disabled' : ''} aria-describedby="lottery-buy-reason"><span>${product.id === 'fortune' ? 'Buy one Fortune ticket' : 'Enter the next island draw'}</span><b>${lotteryMoney(product.price)}</b>${sign('right')}</button><p id="lottery-buy-reason">${escape(reason || 'One ticket, one result. Your purchase and allowance are saved together.')}</p>${physical && !onIsland ? '<button class="lottery-text-button" data-action="lottery-locations">Find a licensed retailer ' + sign('right') + '</button>' : ''}</div>
         <section class="lottery-odds"><div><h4>Prize odds</h4><span>FIXED ODDS / PER TICKET</span></div><table><thead><tr><th scope="col">Prize</th><th scope="col">Chance</th></tr></thead><tbody>${product.prizes.map(({ prizeId, weight }) => { const prize = lotteryPrize(prizeId)!; return `<tr class="${prize.kind === 'none' ? 'lottery-no-prize' : ''}"><td>${escape(prize.name)}</td><td>${lotteryOdds(weight)}</td></tr>`; }).join('')}</tbody></table><p>${product.id === 'fortune' ? 'Cars are delivered as drivable vehicles. Repeat Comet wins pay $750; repeat Vandal wins pay $1,800. Supplies are usable field equipment.' : 'A holiday includes one ferry departure, an unlimited stay, and a free trip home. Extra wins grant extra visits; passes never expire.'}</p><small>Allowances are shared across shops and both leads. Playing advances the round; menus pause it.</small></section>`);
     }
     this.renderWallet(state, blocked);

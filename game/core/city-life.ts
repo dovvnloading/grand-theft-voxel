@@ -31,7 +31,9 @@ const jobCount = (s: GameState): number => Object.values(s.city.completed).reduc
 
 
 /** City jobs can coexist with story offers; active story encounters keep their inputs. */
-export function cityCanStart(s: GameState, allowBusiness = false): boolean {
+export function cityCanStart(s: GameState, allowBusiness = false, allowRivals = false, allowOpenFile = false): boolean {
+  if (!allowOpenFile && s.openFile?.operation && s.openFile.operation.phase !== 'marked') return false;
+  if (!allowRivals && s.rivals?.operation && s.rivals.operation.phase !== 'marked') return false;
   if (s.rampage?.active) return false;
   if (s.rail?.ride) return false;
   if (s.industrial?.active) return false;
@@ -86,6 +88,7 @@ function cityAction(s: GameState, w: WorldDefinition): CityAction | null {
     && (item.kind === 'repair' ? !!car && vehicleNeedsRepair(car) : !car && s.player.health < 99.5));
   if (service && !moving) {
     if (s.wanted.phase !== 'clear') return { kind: 'blocked', prompt: 'Lose the tail before using the service' };
+    if (voucherFor(s, service)) return { kind: 'service', service, prompt: "Repair vehicle · Petra's voucher" };
     if (s.player.cash < service.price) return { kind: 'blocked', prompt: `${service.title} · need $${service.price}` };
     return { kind: 'service', service, prompt: `${service.kind === 'repair' ? 'Repair vehicle' : 'First aid'} · $${service.price}` };
   }
@@ -107,6 +110,12 @@ function cityAction(s: GameState, w: WorldDefinition): CityAction | null {
   return { kind: 'start', contract, vehicle, prompt: `Talk to ${contract.contact} · ${contract.title} · $${contract.payout}` };
 }
 export function cityInteractionPrompt(s: GameState, w: WorldDefinition): string | null { return cityAction(s, w)?.prompt ?? null; }
+
+/** LE05's honest sale leaves Petra's one repair voucher at the Union Garage counter. It is used once. */
+function voucherFor(s: GameState, service: CityService): boolean {
+  const record = s.rare?.records.LE05;
+  return service.id === 'union-repair' && !!record?.long?.effects.includes('LE05:repair-voucher') && !record.flags['voucher.used'];
+}
 
 /** All repair and checkpoint paths share the same damage accounting. */
 export function recordCityVehicleDamage(s: GameState): void {
@@ -159,12 +168,14 @@ export function interactCity(s: GameState, w: WorldDefinition, hooks: CityHooks)
     return true;
   }
   recordCityVehicleDamage(s);
-  s.player.cash -= action.service.price;
+  const voucher = voucherFor(s, action.service), price = voucher ? 0 : action.service.price;
+  if (voucher) { s.rare.records.LE05!.flags['voucher.used'] = true; s.rare.revision++; }
+  s.player.cash -= price;
   if (action.service.kind === 'repair') {
     const car = carFor(s)!; car.health = 100; repairVehicleDamage(car);
     if (s.city.active?.vehicleId === car.id) s.city.active.lastHealth = 100;
   } else s.player.health = 100;
-  hooks.capture(); hooks.emit('repair', 'city_service', { text: `${action.service.title}: ${action.service.kind === 'repair' ? 'vehicle repaired' : 'health restored'} · $${action.service.price}.`, value: action.service.price, ref: action.service.kind });
+  hooks.capture(); hooks.emit('repair', 'city_service', { text: `${action.service.title}: ${action.service.kind === 'repair' ? 'vehicle repaired' : 'health restored'} · ${voucher ? "Petra's voucher, used" : `$${price}`}.`, value: price, ref: action.service.kind });
   return true;
 }
 function failContract(s: GameState, reason: string, hooks: CityHooks): void {

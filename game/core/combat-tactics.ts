@@ -120,6 +120,9 @@ function openShot(s: GameState, actor: NpcState, from: Vec2, target: Vec2, w: Wo
 
 function choosePlan(s: GameState, actor: NpcState, mind: TacticalMind, w: WorldDefinition, budget: TacticalBudget): CoverPlan | FlankPlan | undefined {
   const target = mind.observed;
+  // A shielding ray starts inside an NPC subject's body. Exclude that source;
+  // player subjects are already omitted by traceShot and keep the original rule.
+  const shieldSource = s.peds.some(other => other.id === mind.subject) ? mind.subject : actor.id;
   let inspected = 0, bestScore = Infinity, best: CoverPlan | undefined;
   // Reserve two of the twelve samples for a partner's lateral reposition.
   const coverLimit = MAX_CANDIDATES - 2;
@@ -139,7 +142,7 @@ function choosePlan(s: GameState, actor: NpcState, mind: TacticalMind, w: WorldD
         !clearWalk(s, actor, hold, w) || !clearWalk(s, hold, peek, w) || !openShot(s, actor, peek, target, w)) continue;
       const distance = gap(target, hold);
       const shield = traceShot(s, target, (hold.x - target.x) / distance, (hold.z - target.z) / distance,
-        distance, w, actor.id);
+        distance, w, shieldSource);
       if (shield.id !== surface.id || shield.kind !== (surface.kind === 'vehicle' ? 'vehicle' : 'world')) continue;
       const score = travel + gap(hold, peek) * .65 + Math.abs(gap(peek, target) - 13) * .13;
       if (score < bestScore) {
@@ -166,13 +169,13 @@ function choosePlan(s: GameState, actor: NpcState, mind: TacticalMind, w: WorldD
   }
 }
 
-function move(s: GameState, actor: NpcState, mind: TacticalMind, goal: Vec2, dt: number, w: WorldDefinition): boolean {
+function move(s: GameState, actor: NpcState, mind: TacticalMind, goal: Vec2, dt: number, w: WorldDefinition, stop = .28): boolean {
   if (!clearWalk(s, actor, goal, w)) {
     mind.plan = undefined; mind.nextThink = s.time + .8; return false;
   }
   const before = point(actor);
   actor.mode = 'chase';
-  walkTo(actor, goal, 3.2, dt, s, w, .28);
+  walkTo(actor, goal, 3.2, dt, s, w, stop);
   mind.stuck = gap(actor, before) < .004 && gap(actor, goal) > .45 ? mind.stuck + dt : 0;
   if (mind.stuck > 1.15) {
     mind.plan = undefined; mind.nextThink = s.time + 1.5; return false;
@@ -235,8 +238,10 @@ export function stepCombatTactics(s: GameState, actor: NpcState, subject: string
   if (plan.phase === 'peek' && plan.ready && actor.attackCooldown > .9) {
     plan.phase = 'withdraw'; plan.arrivedAt = -1; plan.ready = false;
   }
-  const goal = plan.phase === 'peek' ? plan.peek : plan.hold;
-  if (gap(actor, goal) > .4) return move(s, actor, mind, goal, dt, w);
+  const peeking = plan.phase === 'peek', goal = peeking ? plan.peek : plan.hold;
+  // A peek must reach the exposed point that passed the shot trace; stopping
+  // short can leave the actor screened by the edge of a vehicle or wall.
+  if (gap(actor, goal) > (peeking ? .12 : .4)) return move(s, actor, mind, goal, dt, w, peeking ? .08 : .28);
   actor.moving = false; actor.mode = 'chase';
   actor.heading = Math.atan2(mind.observed.x - actor.x, actor.z - mind.observed.z);
   if (plan.arrivedAt < 0) plan.arrivedAt = s.time;

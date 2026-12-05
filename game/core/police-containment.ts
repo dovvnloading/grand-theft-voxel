@@ -8,6 +8,7 @@ import { resolveVehicleModel, vehicleDefinition } from '../vehicle-catalog';
 import { CONTAINMENT, containmentLocalPoint, containmentStripEnd, createPoliceContainment,
   type ContainmentBlock, type PoliceContainmentState } from '../police-containment';
 import { groundPoliceAssignments, policeCarHasFieldCrew } from './police-dispatch';
+import { policeHuntEvidence } from './police-hunt';
 import { cityCanStart } from './city-life';
 import { armoredBusy } from './armored';
 import { responseProfile } from './police-response';
@@ -53,13 +54,21 @@ const holdInput = (): GameInput => ({ throttle: 0, steer: 0, brake: 1, handbrake
 const warmup = (tier: number) => tier >= 5 ? 6 : tier >= 4 ? 9 : 12;
 
 function stateFor(s: GameState): PoliceContainmentState { return s.containment ??= createPoliceContainment(); }
-function groundSuspect(s: GameState): VehicleState | undefined {
+function groundSuspect(s: GameState): { speed: number; width: number } | undefined {
+  if (s.wanted.hunt) {
+    // The reported vehicle owns this plan even after an unseen change of ride.
+    const evidence = policeHuntEvidence(s), subject = evidence?.subject;
+    if (!evidence || subject?.kind !== 'vehicle' || subject.body === 'helicopter' || subject.body === 'watercraft') return;
+    return { speed: evidence.speed, width: vehicleDefinition(subject.modelId)?.spec.width ?? 2 };
+  }
   const car = s.vehicles.find(candidate => candidate.id === s.player.vehicleId);
-  return car && car.health > 0 && !car.flight && !car.marine ? car : undefined;
+  return car && car.health > 0 && !car.flight && !car.marine
+    ? { speed: car.speed, width: resolveVehicleModel(car).spec.width } : undefined;
 }
 function inStreet(s: GameState): boolean {
+  // A hidden swim cannot dissolve the perimeter around a reported road vehicle.
   return !s.recoveryTimer && s.player.health > 0 && !s.venue && !s.safehouse.inside
-    && !s.yard && !s.rail?.ride && !s.lottery?.vacation.trip && !s.player.swimming;
+    && !s.yard && !s.rail?.ride && !s.lottery?.vacation.trip && (!!s.wanted.hunt || !s.player.swimming);
 }
 function pursuing(s: GameState): boolean {
   return containmentSceneEligible(s) && s.wanted.tier >= CONTAINMENT.minimumTier
@@ -73,7 +82,7 @@ function containmentSceneEligible(s: GameState): boolean {
     || s.regional?.memorial?.active || s.regional?.pendingStatement || s.rare.active || s.industrial.active) return false;
   if (s.city.freeRoam || s.rampage.active || s.racing.active || s.city.active
     || armoredBusy(s) || HEIST_BUSY_STAGES.includes(s.heist.stage)) return true;
-  return cityCanStart(s, true);
+  return cityCanStart(s, true, true);
 }
 
 /** One existing ground slot, never an extra responder. Failed placement releases
@@ -132,7 +141,8 @@ function project(point: Vec2, a: Vec2, b: Vec2): Vec2 {
 
 /** Follow the observed street, never a hidden player's position or waypoint. */
 function roadEntries(s: GameState, w: WorldDefinition): RoadEntry[] {
-  const at = s.wanted.lastKnown, yaw = s.wanted.travelHeading;
+  const evidence = policeHuntEvidence(s);
+  const at = evidence?.at ?? s.wanted.lastKnown, yaw = evidence ? evidence.heading : s.wanted.travelHeading;
   if (yaw === undefined || !Number.isFinite(yaw)) return [];
   const result: RoadEntry[] = [];
   for (const road of roadsAt(at, w)) {
@@ -199,7 +209,7 @@ function makeBlock(s: GameState, w: WorldDefinition, hooks: PoliceContainmentHoo
   const modelId = jurisdiction === 'county' ? 'county-cruiser' : serial % 2 ? 'vesper-patrol' : 'fleetline-patrol';
   const model = vehicleDefinition(modelId); if (!model) return;
   const suspect = groundSuspect(s);
-  const bypassWidth = Math.max(CONTAINMENT.minimumGap + .35, suspect ? resolveVehicleModel(suspect).spec.width + .75 : 0);
+  const bypassWidth = Math.max(CONTAINMENT.minimumGap + .35, suspect ? suspect.width + .75 : 0);
   if (site.width < model.spec.length + bypassWidth + .8) return;
   const sides: (1 | -1)[] = serial % 2 ? [1, -1] : [-1, 1];
   for (const bypassSide of sides) {
@@ -303,7 +313,7 @@ export function stepPoliceContainment(s: GameState, dt: number, w: WorldDefiniti
   dt = Math.min(dt, .05);
   const state = stateFor(s), observation = observe(s);
   updateBlocks(s, dt, view);
-  const car = groundSuspect(s);
+  const car = groundSuspect(s), evidence = policeHuntEvidence(s);
   if (!pursuing(s) || !car || car.speed < 4) {
     state.eligibleTime = 0; observation.failedAt = undefined; return;
   }
@@ -314,18 +324,20 @@ export function stepPoliceContainment(s: GameState, dt: number, w: WorldDefiniti
   if (s.time - observation.failedAt >= 5) {
     state.nextPlanAt = s.time + 12; state.eligibleTime = 0; observation.failedAt = undefined; return;
   }
-  if (s.time - (s.wanted.sightedAt ?? -Infinity) > CONTAINMENT.observationMaxAge
-    || s.wanted.travelHeading === undefined) return;
+  if (s.time - (evidence?.observedAt ?? s.wanted.sightedAt ?? -Infinity) > CONTAINMENT.observationMaxAge
+    || (evidence ? evidence.heading : s.wanted.travelHeading) === undefined) return;
   const assignments = groundPoliceAssignments(s).length, budget = responseProfile(s.wanted.tier).groundUnits;
   if (assignments > budget) return;
   const relief = assignments === budget ? reliefAssignment(s, view) : undefined;
   if (assignments === budget && !relief) return;
-  const minimum = Math.max(CONTAINMENT.minimumDistance, Math.max(car.speed, observation.speed) * 3.4);
+  const speed = evidence ? evidence.speed : Math.max(car.speed, observation.speed);
+  const minimum = Math.max(CONTAINMENT.minimumDistance, speed * 3.4);
   if (minimum > CONTAINMENT.maximumDistance) return;
-  const entries = roadEntries(s, w), roads = roadsAt(s.wanted.lastKnown, w), sites: Site[] = [];
+  const lastKnown = evidence?.at ?? s.wanted.lastKnown;
+  const entries = roadEntries(s, w), roads = roadsAt(lastKnown, w), sites: Site[] = [];
   for (const entry of entries) for (let ahead = minimum; ahead <= CONTAINMENT.maximumDistance; ahead += 12) {
     const site = alongRoad(entry, ahead);
-    if (site && gap(site.position, s.wanted.lastKnown) >= minimum * .9 && gap(site.position, s.player) >= minimum
+    if (site && gap(site.position, lastKnown) >= minimum * .9 && gap(site.position, s.player) >= minimum
       && !nearJunction(site, roads) && offCamera(site.position, s, view, site.width + 18)) sites.push(site);
   }
   for (const site of sites.slice(0, 18)) {

@@ -8,7 +8,8 @@ import { WEAPONS, type WeaponId } from '../weapon-catalog';
 import { isDetailedWeapon, sampleWeaponPose, weaponMechanism, type WeaponPose, type ArsenalWeaponPose } from './weapon-presentation';
 import { poseCharacterHeldWeapon } from './weapon-grip';
 export { poseCharacterHeldWeapon } from './weapon-grip';
-import { addRegionalVehicleDetails, hasRegionalVehicleDetails } from './regional-vehicle-details';
+import { addRegionalVehicleDetails } from './regional-vehicle-details';
+import { PRIMERS, STREET_FINISHES, streetRoller, streetTrim, VEHICLE_GLASS, type StreetExtra } from '../vehicle-trim';
 import { buildFarmVehicle } from './farm-vehicles';
 import { buildPoliceVehicle, dressPoliceCharacter, policeUniformPalette } from './police-vehicles';
 import type { PoliceAgency } from '../police-fleet';
@@ -16,6 +17,8 @@ import { createHelicopterMesh, poseHelicopter } from './helicopters';
 import { createWatercraftMesh, poseWatercraft } from './watercraft';
 import type { HelicopterState, MarineState, PoliceCrewState } from '../core/types';
 import { vehicleLampStrength } from '../core/vehicle-damage';
+import { applyVehicleFinish, bakeVehicleFinish } from './vehicle-reflections';
+import { BEACON_LENS_INTENSITY, vehicleBeaconPulse } from './vehicle-light-signals';
 import { createLampDamageVisuals, createWheelDamageVisuals, poseLampDamage, poseWheelDamage, ribbedVehicleLens,
   VEHICLE_SURFACE, type LampDamageVisuals, type WheelDamageVisuals, type VisibleVehicleDamage } from './vehicle-damage-visuals';
 
@@ -60,7 +63,7 @@ interface CharacterRig {
 }
 
 export interface VehiclePoseState {
-  steering: number; wheelSpin: number; brakeLight: boolean; siren: boolean;
+  steering: number; wheelSpin: number; brakeLight: boolean; siren: boolean; beacons?: boolean;
   health?: number; driver?: string | null;
   vx?: number; vz?: number; heading?: number;
   flight?: HelicopterState;
@@ -205,9 +208,10 @@ export function poseVehicle(model: THREE.Group, state: VehiclePoseState, time: n
     rig.marker.emissiveIntensity = ignition && health > 0 ? 1.4 : 0;
     rig.marker.color.setHex(state.damage?.exploded ? 0x272820 : 0xf1b341);
   }
-  for (const [lamp, phase] of [[rig.red, 0], [rig.blue, Math.PI]] as const) {
+  for (const [lamp, side] of [[rig.red, -1], [rig.blue, 1]] as const) {
     if (lamp) {
-      lamp.emissiveIntensity = health <= 0 || !ignition ? 0 : state.siren ? (reducedFlashes || Math.sin(time * 9 + phase) > 0 ? 5 : .4) : .5;
+      lamp.emissiveIntensity = health <= 0 || !ignition || state.damage?.exploded ? 0 : state.siren || state.beacons
+        ? BEACON_LENS_INTENSITY * vehicleBeaconPulse(time, side, reducedFlashes) : .5;
       if (state.damage?.exploded) lamp.color.setHex(0x252626); else lamp.color.copy(lamp.emissive);
     }
   }
@@ -930,7 +934,6 @@ const cube = new THREE.BoxGeometry(1, 1, 1);
 const rubber = new THREE.MeshStandardMaterial({ color: 0x111a20, roughness: 0.95 });
 const trim = new THREE.MeshStandardMaterial({ color: 0x8caaa6, metalness: 0.65, roughness: 0.36 });
 // Vehicle chrome, smoked glass and interiors stay neutral: no teal cast (AGENTS.md).
-const VEHICLE_GLASS = 0x1b2a3a;
 const vehicleTrim = new THREE.MeshStandardMaterial({ color: 0xa4a8ab, metalness: 0.65, roughness: 0.36 });
 const glass = new THREE.MeshStandardMaterial({ color: VEHICLE_GLASS, emissive: 0x111b27, emissiveIntensity: 0.4, metalness: 0.55, roughness: 0.22 });
 const cabin = new THREE.MeshStandardMaterial({ color: 0x2b2e31, roughness: 0.9 });
@@ -945,50 +948,8 @@ const galvanized = new THREE.MeshStandardMaterial({ color: 0xb6c4bf, roughness: 
 // Construction palettes never escape into a returned model. Keep them reusable between spawns.
 const paletteMaterials = new Set<THREE.Material>([rubber, trim, vehicleTrim, glass, cabin, headlight, taillight, amber, white, logBark, crateWood, burlap, galvanized]);
 
-/** Per-car street variety. Catalogue, mission and service vehicles keep their reference look. */
-interface StreetFinish { roughness: number; metalness: number; weathered?: boolean }
-const STREET_FINISHES: readonly StreetFinish[] = [
-  { roughness: .48, metalness: .29 }, { roughness: .34, metalness: .5 }, { roughness: .4, metalness: .36 },
-  { roughness: .7, metalness: .1, weathered: true },
-];
-const ROOF_TONES = [0xe4e2da, 0x1f2124, 0xc9ccce, 0x6e4a35] as const;
-const GLASS_TINTS = [VEHICLE_GLASS, VEHICLE_GLASS, 0x12161b, 0x1c2d4a] as const;
-const PRIMERS = [0x8b8d89, 0x6f6f6c, 0x8e4234] as const;
-const TWO_TONE_BODIES = new Set(['hatchback', 'sedan', 'wagon', 'coupe', 'suv', 'limousine', 'pickup', 'van']);
+/** Per-car street variety lives in vehicle-trim.ts. Catalogue, mission and service vehicles keep their reference look. */
 const DOORS: Partial<Record<string, number>> = { hatchback: 2, sedan: 2, wagon: 2, suv: 2, limousine: 2, coupe: 1, fastback: 1, pickup: 1, van: 1 };
-type StreetExtra = 'rack' | 'roof-box' | 'roof-lamps' | 'roof-ladder' | 'roof-spoiler' | 'trunk-spoiler' | 'stripes' | 'pinstripe'
-  | 'band' | 'antenna' | 'primer' | 'visor' | 'mud-flaps' | 'bull-bar' | 'side-steps' | 'tonneau' | 'bed-box';
-const STREET_EXTRAS: Partial<Record<string, readonly StreetExtra[]>> = {
-  hatchback: ['rack', 'roof-box', 'roof-spoiler', 'stripes', 'pinstripe', 'antenna', 'primer'],
-  sedan: ['rack', 'trunk-spoiler', 'stripes', 'pinstripe', 'antenna', 'primer'],
-  wagon: ['rack', 'roof-box', 'pinstripe', 'antenna', 'primer', 'mud-flaps'],
-  limousine: ['pinstripe', 'antenna'],
-  coupe: ['stripes', 'pinstripe', 'primer'],
-  fastback: ['stripes', 'pinstripe', 'primer'],
-  convertible: ['stripes', 'pinstripe'],
-  suv: ['rack', 'roof-box', 'roof-lamps', 'bull-bar', 'side-steps', 'mud-flaps', 'pinstripe'],
-  pickup: ['bull-bar', 'side-steps', 'mud-flaps', 'tonneau', 'bed-box', 'visor'],
-  van: ['rack', 'roof-ladder', 'band', 'mud-flaps', 'visor'],
-  minibus: ['band', 'mud-flaps'],
-  bus: ['band', 'mud-flaps'],
-  'box-truck': ['band', 'mud-flaps', 'visor'],
-  'garbage-truck': ['mud-flaps', 'visor'],
-  flatbed: ['mud-flaps', 'visor'],
-  'tow-truck': ['mud-flaps', 'visor'],
-  tanker: ['mud-flaps', 'visor'],
-};
-const ROOF_EXTRAS = new Set<StreetExtra>(['rack', 'roof-box', 'roof-lamps', 'roof-ladder']);
-const BED_EXTRAS = new Set<StreetExtra>(['tonneau', 'bed-box']);
-
-/** Small deterministic generator, so a parked car looks the same every time it is rebuilt. */
-function streetRoller(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 const disposedModels = new WeakSet<THREE.Group>();
 
 /** Bake boxes into a handful of material groups. Preserve lamps that animate independently. */
@@ -1022,8 +983,11 @@ function bakeModel(group: THREE.Group, preserve: Set<string> = new Set(), pivots
       const colors = new Float32Array(geometry.attributes.position.count * 3);
       for (let i = 0; i < colors.length; i += 3) { colors[i] = material.color.r; colors[i + 1] = material.color.g; colors[i + 2] = material.color.b; }
       geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3)); neutral.push(geometry);
-      if (vehicleSurfaces) geometry.setAttribute('vehicleSurface', new THREE.Uint8BufferAttribute(
-        new Uint8Array(geometry.attributes.position.count).fill(object.userData.vehicleSurface ?? VEHICLE_SURFACE.body), 1));
+      if (vehicleSurfaces) {
+        geometry.setAttribute('vehicleSurface', new THREE.Uint8BufferAttribute(
+          new Uint8Array(geometry.attributes.position.count).fill(object.userData.vehicleSurface ?? VEHICLE_SURFACE.body), 1));
+        bakeVehicleFinish(geometry, material);
+      }
       if (pivots.length) {
         let parent: THREE.Object3D | null = object.parent;
         while (parent && !jointIndices.has(parent)) parent = parent.parent;
@@ -1046,6 +1010,7 @@ function bakeModel(group: THREE.Group, preserve: Set<string> = new Set(), pivots
     const merged = mergeGeometries(neutral, false)!;
     neutral.forEach(geometry => geometry.dispose());
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.18, flatShading });
+    if (vehicleSurfaces) applyVehicleFinish(material);
     let mesh: THREE.Mesh;
     if (pivots.length) {
       const root = new THREE.Bone(); root.name = 'body-root'; bones.push(root);
@@ -1141,33 +1106,25 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   const trim = vehicleTrim;
   const g = new THREE.Group(); g.name = `vehicle-${definition.id}`;
   const street = variation !== undefined && visual.livery === 'none' && !operator;
-  const roll = streetRoller(variation ?? 0);
+  // The shared trim roll, so the Evening Register describes exactly the car the street draws.
+  const streetLook = street && variation !== undefined ? streetTrim(variation, definition, !!bedLoad) : undefined;
+  const roll = streetLook?.roll ?? streetRoller(0);
   const pick = <T>(items: readonly T[]): T => items[Math.floor(roll() * items.length)];
   const solid = (hex: number) => new THREE.MeshStandardMaterial({ color: hex, roughness: .6 });
-  const finish = street ? pick(STREET_FINISHES) : STREET_FINISHES[0];
+  const finish = streetLook?.finish ?? STREET_FINISHES[0];
   const paint = new THREE.MeshStandardMaterial({ color: color ?? spec.color, metalness: .32, roughness: .4 });
+  paint.userData.vehiclePaint = true;
   // Two cars from one palette entry still differ slightly, as real paint and fading do.
-  if (street) {
-    // Consume both draws even after respraying, so every later trim/accessory choice stays identical.
-    const saturation = (roll() - .5) * .06 - (finish.weathered ? .08 : 0), lightness = (roll() - .5) * .07;
-    if (!exactPaint) paint.color.offsetHSL(0, saturation, lightness);
-  }
+  // A respray keeps the seeded draws, so every later trim and accessory choice stays identical.
+  if (streetLook && !exactPaint) paint.color.offsetHSL(0, streetLook.saturation, streetLook.lightness);
   const darker = paint.clone(); darker.color.multiplyScalar(.68); darker.roughness = .55;
+  darker.userData.vehiclePaint = false;
   const accent = new THREE.MeshStandardMaterial({ color: visual.accent, metalness: .2, roughness: .6 });
-  const rimStyle = street ? pick(['steel', 'steel', 'chrome', 'black', 'body'] as const) : 'steel';
+  const rimStyle = streetLook?.rimStyle ?? 'steel';
   const rim = rimStyle === 'chrome' ? solid(0xd4d7d9) : rimStyle === 'black' ? solid(0x26282b) : rimStyle === 'body' ? paint : trim;
-  const roofPaint = street && TWO_TONE_BODIES.has(style) && roll() < .22 ? solid(pick(ROOF_TONES)) : paint;
-  const glassTint = street ? pick(GLASS_TINTS) : VEHICLE_GLASS;
-  const extras = new Set<StreetExtra>();
-  if (street) {
-    const options = [...(hasRegionalVehicleDetails(definition.id) ? [] : STREET_EXTRAS[style] ?? [])].filter(extra =>
-      !(ROOF_EXTRAS.has(extra) && visual.roof !== 'plain') && !(BED_EXTRAS.has(extra) && bedLoad));
-    for (let count = pick([0, 1, 1, 2, 2, 3]); count > 0 && options.length; count--) {
-      const extra = options.splice(Math.floor(roll() * options.length), 1)[0];
-      const clash = [ROOF_EXTRAS, BED_EXTRAS].some(group => group.has(extra) && [...extras].some(chosen => group.has(chosen)));
-      if (!clash) extras.add(extra);
-    }
-  }
+  const roofPaint = streetLook && streetLook.roofTone !== null ? solid(streetLook.roofTone) : paint;
+  const glassTint = streetLook?.glassTint ?? VEHICLE_GLASS;
+  const extras = streetLook?.extras ?? new Set<StreetExtra>();
   const brakeLamp = taillight.clone();
   const wheelPivots: THREE.Group[] = [];
   const wheelRadii: number[] = [];
@@ -1183,7 +1140,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   const deck = twoWheels ? .68 : style === 'monster' ? 1.46 : style === 'tractor' ? 1.02 : heavy ? 1.04 : .86;
   let roofY = h, roofZ = 0;
   // Recorded by cab() and cargoBox() for later detail. The casts keep control flow from narrowing them to undefined.
-  let cabInfo = undefined as { z: number; length: number; width: number; top: number } | undefined;
+  let cabInfo = undefined as { z: number; length: number; width: number; top: number; center: number; height: number } | undefined;
   let cargoInfo = undefined as { z: number; length: number; top: number } | undefined;
   const part = (material: THREE.Material, x: number, y: number, z: number, width: number, height: number, depth: number, name?: string): THREE.Mesh => {
     if (material !== glass) return box(g, material, x, y, z, width, height, depth, name);
@@ -1222,7 +1179,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
           z - length / 2 + length * pillar / windows, .045, height * .84, .085);
       }
       roofY = top + .07; roofZ = z;
-      cabInfo ??= { z, length, width, top };
+      cabInfo ??= { z, length, width, top, center, height };
       // Wiper arms rest on the windscreen base.
       if (!industrial) for (const side of [-1, 1]) part(rubber, side * width * .2, center + .035 - height * .3, z - length / 2 - .055, width * .34, .025, .03);
     } else {
@@ -1792,7 +1749,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     const right = part(blue, barWidth * .32, barBaseY + .14, barZ, barWidth * .34, .18, .25, 'siren-blue');
     g.userData.sirenRed = left; g.userData.sirenBlue = right;
   }
-  Object.assign(g.userData, { kind, modelId: definition.id, color: color ?? spec.color, variation, exactPaint, length: l, width: w, height: h, visualBody: style, lightbar: visual.lightbar, headlightY: lampY, headlightFront: lampFront, headlightSide: twoWheels ? 0 : lampSide });
+  Object.assign(g.userData, { kind, modelId: definition.id, color: color ?? spec.color, variation, exactPaint, length: l, width: w, height: h, visualBody: style, cabin: cabInfo, lightbar: visual.lightbar, headlightY: lampY, headlightFront: lampFront, headlightSide: twoWheels ? 0 : lampSide });
   for (let i = 0; i < wheelPivots.length; i++) {
     const pivot = wheelPivots[i], r = wheelRadii[i];
     if (pivot.name === 'wheel-track') continue;
@@ -1857,6 +1814,11 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   const wheelOrigins = wheels.map(wheel => wheel.position.clone());
   const wheelDamage = createWheelDamageVisuals(body.geometry, wheels, wheelOrigins, wheelRadii, l, visual.axles, twoWheels);
   const brakeMesh = g.getObjectByName('brake-light') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  brakeMesh.geometry.computeBoundingBox();
+  const rearLensBounds = brakeMesh.geometry.boundingBox!;
+  // Rear lenses share a baked draw. Preserve their actual anchor for the pooled rear projector.
+  g.userData.rearLampPosition = new THREE.Vector3((rearLensBounds.min.x + rearLensBounds.max.x) * .5,
+    (rearLensBounds.min.y + rearLensBounds.max.y) * .5, rearLensBounds.max.z + .09);
   const lensDamage = [...headlights.map(mesh => createLampDamageVisuals(mesh, true)), createLampDamageVisuals(brakeMesh, false)];
   poseWheelDamage(wheelDamage, undefined, 0, 0, 0);
   g.userData.vehicleRig = { wheels, wheelRadii, wheelOrigins, wheelDamage, lensDamage, chassis, suspensionInverse: new THREE.Quaternion(), rider, policeCrew, forkCarriage, headerReel, headerAuger, brake: lampMaterial('brake-light')!, marker: lampMaterial('side-marker'), red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
