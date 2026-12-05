@@ -46,7 +46,9 @@ export class IndustrialUI {
   update(state: GameState, screen: string, bindings: Bindings, gamepad = false, available = true): void {
     const view = industrialView(state), run = state.industrial.active;
     const visible = !!run && !!view && screen === 'game' && available && !state.recoveryTimer;
+    const operating = visible && industrialOperating(state);
     this.ticket.hidden = !visible; this.hud.classList.toggle('has-industrial-view', visible);
+    this.hud.classList.toggle('industrial-operating', operating);
     if (visible && view && run) {
       const definition = industrialMission(run.id);
       setText(this.refs['industrial-ticket-title'], view.title);
@@ -54,17 +56,19 @@ export class IndustrialUI {
       setText(this.refs['industrial-ticket-stage'], view.stage); setText(this.refs['industrial-ticket-detail'], view.detail);
       const percent = Math.max(0, Math.min(100, Math.round(view.progress * 100)));
       this.refs['industrial-progress'].setAttribute('aria-valuenow', String(percent)); this.refs['industrial-progress-fill'].style.width = `${percent}%`;
-      setText(this.refs['industrial-pressure'], view.pressure ?? `WORK ORDER · ${money(definition?.payout ?? 0)} BASE PAY`);
-      this.refs['industrial-crane-instruments'].hidden = !view.crane;
-      if (view.crane) {
+      setText(this.refs['industrial-pressure'], operating && view.crane
+        ? `LOAD ${view.crane.loadIndex + 1}/${view.crane.totalLoads} · ${view.crane.cargo.label}`
+        : view.pressure ?? `WORK ORDER · ${money(definition?.payout ?? 0)} BASE PAY`);
+      this.refs['industrial-crane-instruments'].hidden = !operating;
+      if (operating && view.crane) {
         const c = view.crane, sway = Math.hypot(c.swayX, c.swayZ);
         setText(this.refs['industrial-height'], `${c.height.toFixed(1)} m`); setText(this.refs['industrial-integrity'], `${Math.round(c.cargo.condition)}%`); setText(this.refs['industrial-sway'], `${sway.toFixed(1)} m`);
         this.ticket.dataset.warning = String(c.cargo.condition < 60 || sway > 1.4);
-        setText(this.refs['industrial-crane-state'], !c.operating ? 'USE THE GANTRY CONSOLE' : c.cargo.attached ? 'LOAD ATTACHED · LOWER BEFORE RELEASE' : 'HOOK FREE · ALIGN ABOVE THE LOAD');
+        setText(this.refs['industrial-crane-state'], c.cargo.attached ? 'LOAD ATTACHED · LOWER BEFORE RELEASE' : 'HOOK FREE · ALIGN ABOVE THE LOAD');
         const use = gamepad ? 'Y' : this.touch.matches ? 'USE' : keyLabel(bindings.interact), command = gamepad ? 'X' : this.touch.matches ? 'SIGNAL' : keyLabel(bindings.command);
         const move = gamepad ? 'Left stick' : this.touch.matches ? 'Direction controls' : `${keyLabel(bindings.accelerate)} / ${keyLabel(bindings.reverse)} / ${keyLabel(bindings.left)} / ${keyLabel(bindings.right)}`;
         const exit = gamepad ? 'B' : this.touch.matches ? 'DODGE' : keyLabel(bindings.handbrake);
-        setText(this.refs['industrial-controls'], industrialOperating(state) ? `${move} travel · Hold ${command} + forward/back to hoist/lower · ${use} attach/release · ${exit} leave console` : `Walk to the amber console and press ${use}. A low, steady release protects the cargo.`);
+        setText(this.refs['industrial-controls'], `${move} travel · Hold ${command} + forward/back to hoist/lower · ${use} attach/release · ${exit} leave console`);
         this.drawCrane(state);
       } else this.ticket.dataset.warning = 'false';
     }
@@ -114,5 +118,5 @@ export class IndustrialUI {
     ctx.font = 'bold 16px monospace'; ctx.fillStyle = '#d3dbc9'; ctx.fillText('N ↑', 8, 18); ctx.fillText('BAY', Math.min(450, x(load.to.x) + 17), Math.max(18, z(load.to.z) - bayHeight / 2 - 5));
   }
 
-  dispose(): void { this.ticket.remove(); this.board.remove(); this.record.remove(); }
+  dispose(): void { this.hud.classList.remove('has-industrial-view', 'industrial-operating'); this.ticket.remove(); this.board.remove(); this.record.remove(); }
 }
