@@ -962,6 +962,141 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
       b(0,1.03,-.02,.9,.5,.03,navy);b(0,1.03,-.036,.82,.42,.004,0xb8bcc2);b(0,1.03,-.04,.78,.38,.004,navy);
       b(0,1.18,-.044,.5,.06,.004,white);for(let i=0;i<3;i++)b(0,1.06-i*.08,-.044,.66-(i%2)*.12,.025,.004,white);
       break;}
+    case 'lane-table':{
+      // LE12: Mavis Dorr's three-lane token table: plum felt in a timber rim, chalked lanes A, B and C (local x -1.2, 0, 1.2) running
+      // from the house edge (local -z) to the player's. Variant state|house|player|extras: set, folded, or marks (its chalked
+      // footprint on the paving); each side's tokens as three digits for lanes A to C, or empty while they wait in their tray;
+      // extras trays, stub (a card stub on the prize tray), envelope, loose (the player's edge rim hanging off at the east end).
+      const [state='set',house='',player='',extraRaw='']=variant.split('|'),extra=new Set(extraRaw.split(',').filter(Boolean));
+      const top=0x6b5444,rim=0x58432f,felt=0x4b2f45,frame=0x3a3836,chalk=0xd9d2c4,plum=0x6d3f5c,ivory=0xe6e0d6,pip=0x2e2d2f,tray=0x4a3a2f,foot=0x222224;
+      const lanes=[-1.2,0,1.2],W=3.2,D=1.3,F=.792,laid=(t:string)=>/^[123]{3}$/.test(t);
+      const mark=(x:number,z:number,w:number,d:number)=>b(x,.012,z,w,.01,d,chalk);
+      if(state==='marks'){
+        for(const sx of [-1,1])for(const sz of [-1,1]){mark(sx*(W/2-.15),sz*D/2,.3,.04);mark(sx*W/2,sz*(D/2-.15),.04,.3);}
+        for(const x of lanes)mark(x,D/2+.2,.04,.2);
+        break;}
+      if(state==='folded'){
+        // Folded in half and stood on its long edge, the trestle legs strapped flat against the timber.
+        b(0,.75,0,1.6,1.3,.15,top);b(0,1.41,0,1.62,.04,.17,rim);b(0,.09,0,1.62,.04,.17,rim);for(const x of [-.8,.8])b(x,.75,0,.04,1.3,.17,rim);
+        for(const z of [-.085,.085]){for(const x of [-.42,.42])b(x,.75,z,.05,1.05,.02,frame);b(0,.75,z,.9,.04,.02,frame);}
+        b(0,1.5,0,.3,.06,.06,frame);for(const x of [-.6,.6])b(x,.04,0,.12,.08,.2,foot);
+        break;}
+      for(const x of [-1.3,1.3]){for(const z of [-.5,.5])b(x,.38,z,.05,.76,.05,frame);b(x,.04,0,.06,.05,1.15,frame);b(x,.5,0,.04,.04,1.0,frame);}
+      b(0,.755,0,W,.05,D,top);b(0,F-.006,0,W-.12,.012,D-.12,felt);
+      b(0,.8,-D/2+.03,W,.04,.06,rim);for(const x of [-W/2+.03,W/2-.03])b(x,.8,0,.06,.04,D,rim);
+      if(extra.has('loose')){b(-.5,.8,D/2-.03,2.2,.04,.06,rim);b(1.1,.755,D/2-.01,1.0,.04,.06,rim,-.1);b(1.56,.775,D/2-.06,.03,.03,.03,0x5b5d60);}
+      else b(0,.8,D/2-.03,W,.04,.06,rim);
+      // Chalk: the lane dividers, the line between the house's half and the player's, and one, two, three dots naming each lane.
+      for(const x of [-.6,.6])b(x,F+.002,0,.025,.004,D-.16,chalk);b(0,F+.002,0,W-.16,.004,.025,chalk);
+      lanes.forEach((x,i)=>{for(let k=0;k<=i;k++)b(x+(k-i/2)*.06,F+.002,.05,.03,.004,.03,chalk);});
+      const token=(x:number,z:number,n:number,face:number,dot:number,s=.16)=>{
+        b(x,F+.015,z,s,.03,s,face);const o=s*.28;
+        for(const [dx,dz] of n===1?[[0,0]]:n===2?[[-o,-o],[o,o]]:[[-o,-o],[0,0],[o,o]])b(x+dx,F+.032,z+dz,s*.2,.006,s*.2,dot);
+      };
+      if(laid(house))lanes.forEach((x,i)=>token(x,-.21,+house[i],plum,ivory));
+      if(laid(player))lanes.forEach((x,i)=>token(x,.21,+player[i],ivory,pip));
+      if(extra.has('trays')){
+        // The house tray, the player tray and the prize tray. A side's tokens wait in its tray, 1, 2, 3, until they are laid.
+        const trayAt=(x:number,z:number,lining:number)=>{b(x,F+.012,z,.6,.024,.2,tray);b(x,F+.025,z,.54,.004,.14,lining);};
+        trayAt(1.2,-.47,felt);trayAt(1.2,.47,felt);trayAt(0,-.47,plum);
+        if(!laid(house))for(let k=0;k<3;k++)token(1.02+k*.18,-.47,k+1,plum,ivory,.13);
+        if(!laid(player))for(let k=0;k<3;k++)token(1.02+k*.18,.47,k+1,ivory,pip,.13);
+      }
+      if(extra.has('stub')){b(0,F+.03,-.47,.22,.006,.1,ivory);b(-.07,F+.034,-.47,.05,.003,.1,plum);b(.04,F+.034,-.45,.1,.003,.012,pip);}
+      if(extra.has('envelope')){b(0,F+.006,.47,.26,.01,.15,0xe9e4d8);b(0,F+.012,.42,.26,.003,.03,0xcfc8b8);}
+      break;}
+    case 'claim-board':{
+      // LE12: the open claim board behind the table: the rules in chalk across the top, the account cards pinned below in order
+      // C1, C2, C3 from the players' left (local x .65, 0, -.65; the board faces local -z). Variant head|cards: head rules, blank,
+      // or folded (stood against a wall, legs folded); each card k:holder:n|m. A card out of the house's hands leaves its pin and a
+      // chalk outline; a struck card carries a red cross, a held one a red band, a settled one a grey stamp; masked names are taped.
+      const [head='',cardRaw='']=variant.split('|'),folded=head==='folded',dy=folded?-.62:0,fz=-.04;
+      const frame=0x3a3836,slate=0x2f3134,chalk=0xd9d2c4,ivory=0xe6e0d6,plum=0x6d3f5c,red=0x9a3b34,pip=0x2e2d2f,pin=0x8e9093,grey=0xb9b4aa;
+      if(folded)for(const x of [-.95,.95])b(x,.82,.06,.07,1.6,.05,frame);
+      else for(const x of [-.95,.95]){b(x,1.05,0,.07,2.1,.07,frame);b(x,.03,0,.08,.06,.7,frame);}
+      b(0,1.55+dy,0,2.0,1.2,.06,frame);b(0,1.55+dy,-.035,1.9,1.1,.01,slate);
+      const ln=(x:number,y:number,w:number)=>b(x,y+dy,fz,w,.022,.004,chalk);
+      if(head==='rules'){
+        ln(-.55,2.0,.6);ln(0,1.93,1.6);ln(-.1,1.87,1.4);ln(.05,1.81,1.5);
+        for(const [i,x] of [[1,.52],[2,.68],[3,.84]] as const){b(x,2.0+dy,fz,.11,.11,.004,chalk);for(let k=0;k<i;k++)b(x+(k-(i-1)/2)*.03,2.0+dy,fz-.003,.02,.02,.003,slate);}
+      }else{ln(0,2.0,.7);for(const [i,x] of [[1,.65],[2,0],[3,-.65]] as const)for(let k=0;k<i;k++)b(x+(k-(i-1)/2)*.05,1.78+dy,fz,.025,.025,.004,chalk);}
+      for(const entry of cardRaw.split(',').filter(Boolean)){
+        const [k,holder='house',mask='n']=entry.split(':'),x=k==='c1'?.65:k==='c3'?-.65:0,y=1.38+dy;
+        b(x,y+.27,fz-.012,.035,.035,.02,pin);
+        if(holder==='mara'||holder==='claudia'||holder==='felix'){for(const [ox,oy,w,h] of [[0,.24,.42,.018],[0,-.24,.42,.018],[-.21,0,.018,.5],[.21,0,.018,.5]] as const)b(x+ox,y+oy,fz,w,h,.004,chalk);continue;}
+        const settled=holder==='settled';
+        b(x,y,fz-.006,.42,.5,.008,settled?grey:ivory);b(x,y+.2,fz-.012,.42,.07,.004,plum);
+        b(x,y+.09,fz-.012,mask==='m'?.34:.3,mask==='m'?.06:.022,.004,pip);b(x-.04,y-.02,fz-.012,.22,.02,.004,pip);b(x,y-.09,fz-.012,.3,.02,.004,pip);
+        if(holder==='void'){b(x,y,fz-.016,.56,.03,.004,red,.88);b(x,y,fz-.016,.56,.03,.004,red,-.88);}
+        if(holder==='held')b(x,y+.02,fz-.016,.48,.05,.004,red);
+        if(settled){b(x+.06,y-.15,fz-.016,.2,.08,.004,0x55575b);b(x+.06,y-.15,fz-.018,.16,.04,.003,grey);}
+      }
+      break;}
+    case 'signal-lamp':{
+      // LE12: the table's signal lamp on its post at the end of the table. Variant empty (the hook and a bare flex), lit, off, or
+      // loose: Claudia's repaired lamp on its own, flex coiled beside it.
+      const post=0x3a3836,cap=0x2e2d2f,cage=0x55575b,flex=0x262628;
+      const lamp=(x:number,y:number,z:number,glass:number)=>{
+        b(x,y,z,.26,.06,.26,cap);b(x,y+.05,z,.06,.06,.06,cap);b(x,y-.15,z,.19,.24,.19,glass);
+        for(const dx of [-.1,.1])for(const dz of [-.1,.1])b(x+dx,y-.15,z+dz,.02,.26,.02,cage);
+        b(x,y-.29,z,.22,.04,.22,cap);
+      };
+      if(variant==='loose'){lamp(0,.31,0,0xd8d3c8);b(.17,.02,.06,.16,.03,.12,flex);break;}
+      b(0,1.18,0,.08,2.36,.08,post);b(0,.04,0,.34,.08,.34,cap);b(0,2.3,-.27,.05,.05,.58,post);b(0,2.24,-.52,.02,.08,.02,cap);
+      if(variant==='empty'){b(0,2.06,-.52,.015,.3,.015,flex);break;}
+      lamp(0,2.14,-.52,variant==='lit'?0xf4efe4:0x8f8b84);
+      break;}
+    case 'prize-book':{
+      // LE12: Mavis's collection book, a cloth-bound ledger as thick as the accounts still open in it. Variant full, worn, thin or
+      // heavy, then breach: a red ribbon marks the page with the broken promise.
+      const [look='full',...marks]=variant.split(','),t=look==='thin'?.025:look==='worn'?.045:look==='heavy'?.1:.07;
+      const cover=0x4a3340,pages=0xe6e0d6,band=0x2a2a2c;
+      b(0,t/2,0,.25,t-.01,.33,pages);b(0,t-.004,0,.27,.008,.35,cover);b(0,.004,0,.27,.008,.35,cover);b(-.13,t/2,0,.014,t,.35,cover);
+      b(.07,t/2,0,.018,t+.006,.355,band);
+      if(look==='heavy')for(const [x,z] of [[.04,-.19],[-.02,.17]] as const)b(x,t*.55,z,.2,.004,.08,pages);
+      if(marks.includes('breach'))b(-.04,t*.45,.19,.03,.004,.1,0x9a3b34);
+      break;}
+    case 'collector-chair':{
+      // LE12: the collector's chair at the end of Mavis's table: a heavy carver in dark timber with a plum seat and back panel.
+      const timber=0x58432f,dark=0x3a2e26,cushion=0x6d3f5c;
+      for(const x of [-.25,.25])for(const z of [-.22,.22])b(x,.22,z,.06,.44,.06,dark);
+      b(0,.46,0,.58,.06,.54,timber);b(0,.51,-.01,.5,.05,.46,cushion);
+      b(0,.9,.25,.58,.82,.06,timber);b(0,.88,.215,.44,.52,.012,cushion);b(0,1.33,.25,.46,.07,.08,dark);
+      for(const x of [-.28,.28]){b(x,.7,0,.06,.05,.5,dark);b(x,.6,-.22,.05,.22,.05,dark);}
+      break;}
+    case 'court-bench':{
+      // LE12: a slatted bench in the alley off Lantern Court.
+      const slat=0x6b5444,end=0x3a3836;
+      for(const x of [-.68,.68]){b(x,.22,0,.06,.44,.38,end);b(x,.66,.2,.05,.48,.05,end);}
+      for(const z of [-.13,0,.13])b(0,.46,z,1.6,.04,.11,slat);
+      for(const y of [.66,.82])b(0,y,.2,1.6,.1,.04,slat);
+      break;}
+    case 'card-ledge':{
+      // LE12: a standing ledge outside Blue Hour Arcade with the three claim cards laid along it, C1 to C3 from the reader's left
+      // (local x .9, 0, -.9). Variant: the cards already turned face up, comma-separated; the rest still show their plum backs.
+      const top=0x58432f,leg=0x3a3836,ivory=0xe6e0d6,plum=0x6d3f5c,pip=0x2e2d2f,read=new Set(variant.split(',').filter(Boolean));
+      for(const x of [-1.0,1.0]){b(x,.5,0,.06,1.0,.06,leg);b(x,.03,0,.08,.06,.4,leg);}b(0,.6,0,2.0,.04,.04,leg);
+      b(0,1.02,0,2.2,.04,.36,top);
+      for(const [k,x] of [['c1',.9],['c2',0],['c3',-.9]] as const){
+        if(read.has(k)){b(x,1.044,-.04,.32,.006,.22,ivory);b(x,1.048,-.12,.32,.003,.04,plum);b(x,1.048,-.04,.22,.003,.015,pip);b(x-.03,1.048,.01,.16,.003,.015,pip);}
+        else{b(x,1.044,-.04,.32,.006,.22,plum);b(x,1.048,-.04,.06,.003,.06,ivory);}
+      }
+      break;}
+    case 'change-machine':{
+      // LE12: the arcade's change machine. Open: its front door swung right round on the hinge for Claudia's repair.
+      const body=0x4b4d52,dark=0x2a2b2e,trim=0x8e9093,coin=0xb3aea4,pcb=0x3f4a3c;
+      b(0,.85,0,.7,1.7,.5,body);b(0,1.72,0,.74,.04,.54,dark);
+      if(variant==='open'){
+        b(0,.9,-.245,.6,1.4,.01,dark);b(.37,.9,-.5,.03,1.4,.5,body);b(.385,1.2,-.62,.01,.2,.14,trim);
+        b(0,1.38,-.24,.46,.28,.02,pcb);for(const x of [-.16,0,.16])b(x,.82,-.23,.09,.5,.05,coin);b(0,.45,-.23,.5,.14,.04,trim);
+      }else{b(0,1.2,-.252,.3,.2,.004,trim);b(0,.7,-.252,.14,.05,.004,dark);b(0,.45,-.26,.3,.12,.03,dark);}
+      break;}
+    case 'terms-placard':{
+      // LE12: Mavis's fair-terms placard on its own stand: credits against claims, payments counted, nothing charged twice.
+      const leg=0x3a3836,card=0xe6e0d6,plum=0x6d3f5c,pip=0x2e2d2f;
+      b(0,.03,0,.36,.06,.3,leg);b(0,.5,0,.05,1.0,.05,leg);b(0,1.12,0,.62,.46,.03,card);b(0,1.12,.018,.64,.48,.01,leg);
+      b(0,1.29,-.017,.46,.05,.004,plum);for(let i=0;i<4;i++)b(-.02+(i%2)*.04,1.2-i*.07,-.017,.5-(i%2)*.1,.02,.004,pip);
+      break;}
     default:table(1.35,.85,.75);b(0,.88,0,.91,.12,.56,paper);b(0,1.01,.1,.32,.18,.23,accent);
   }
   return {base,moving,motion,pivot};
