@@ -301,6 +301,13 @@ export interface WeaponEffect {
 }
 export type GameEventType = 'dialogue' | 'mission' | 'collision' | 'pursuit' | 'reward' | 'repair' | 'recovery' | 'vehicle' | 'combat' | 'companion';
 export type VehicleCollisionSurface = 'bollard' | 'fence' | 'crate' | 'bin';
+/** An immutable presentation snapshot, taken at the impact rather than the next rendered frame.
+ * Routes, drivers and other simulation-owned objects never travel with visual debris receipts. */
+export type VehicleEffectState = Pick<VehicleState, 'id' | 'kind' | 'modelId' | 'x' | 'z' | 'heading'
+  | 'color' | 'vx' | 'vz' | 'health' | 'damage'> & {
+    flight?: Pick<HelicopterState, 'altitude'>;
+    marine?: Pick<MarineState, 'bob'>;
+  };
 export interface GameEvent {
   id: number; type: GameEventType; key: string;
   text?: string; speaker?: string; value?: number; x?: number; z?: number; y?: number;
@@ -312,6 +319,12 @@ export interface GameEvent {
   /** Local arsenal presentation receipt (see game/core/weapons.ts). */
   weaponFx?: WeaponEffect;
   impact?: DamageImpact;
+  /** Vehicle body origin and condition at this receipt; never a live VehicleState reference. */
+  vehicleState?: VehicleEffectState;
+  /** The finite attached parts before this impact, including first-observed vehicles. */
+  vehiclePreviousDamage?: VehicleDamageState;
+  /** Explosions retain the original momentum before the simulation slows the wreck. */
+  vehicleMotion?: { vx: number; vz: number };
   shot?: ShotTrace;
   /** A presentation receipt. The simulation has already applied the effect. */
   effect?: {

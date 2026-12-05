@@ -34,6 +34,8 @@ A confirmed tire strike prioritizes its sidewall and applies only a small share 
 
 Directional panel dents, buckled bodywork, scraped paint and fractured windows remain persistent. Fine scrape lines and lower-body road film add wear without requiring separate textures. Damage is rebuilt from the original mesh positions, so repeated updates do not gradually corrupt the model.
 
+The [vehicle breakup pass](56-vehicle-breakup-and-wreckage.md) extends this with staged, detachable bodywork. Mirrors, bumpers, hood and rear panels, and door skins separate according to the damaged side. The shared attachment layout drives both the missing part on the vehicle and its detached debris. Openings expose cabin structure and mechanical detail, and explosions release the remaining attachments into a temporary field of scorched wreckage.
+
 Each headlight and tail light has separate integrity. Lenses have ribs that fracture into attached shards, exposing a dark recess; damaged mounts move with the surrounding bodywork. A broken headlight loses its actual projected beam as well as its glow. The remaining tail light continues to respond to braking when its opposite corner is broken. Glass fragments accompany breakage.
 
 Wheel damage also affects the visible stance: a flat reduces rolling radius, the chassis settles toward damaged corners, and a bent rim wobbles. Steel remains visible beneath the missing rubber.
@@ -59,7 +61,7 @@ Component state travels with vehicle snapshots, including stored and transferred
 
 Tires, rims and attached rubber ribbons stay in the existing skinned vehicle body. Independent rear-lamp emission stays within its shared material batch. Rubber, glass, sparks and road marks use the existing bounded effects pools, which retain their graphics-quality limits. Reduced Motion suppresses extra wheel flutter/wobble animation; Reduced Flashes continues to govern bright effects. The underlying damage remains the same under those settings.
 
-This is a detailed component-damage layer for the game's planar arcade driving model. Collision footprints remain rigid, body deformation is procedural, and wheels stay attached to the vehicle. Debris is bounded visual feedback rather than a persistent rigid-body simulation. It does not implement a volumetric soft-body vehicle solver or reproduce a particular real tire's engineering behavior.
+This is a detailed component-damage layer for the game's planar arcade driving model. Collision footprints remain rigid and body deformation is procedural. Wheels stay attached during ordinary driving damage and detach when the vehicle explodes. Debris uses bounded presentation physics and a finite lifetime; it does not become a permanent obstacle or alter vehicle collision footprints. It does not implement a volumetric soft-body vehicle solver or reproduce a particular real tire's engineering behavior.
 
 Implementation validation used the existing TypeScript and vehicle rendering/presentation suites, including fleet geometry budgets, animation envelopes, repairs, lamps and resource disposal. No new test cases or automatic checks were added. Release-specific gameplay review and deployment results belong in the release pull request.
 

@@ -76,7 +76,7 @@ import { streamCountyResidents } from './county-residents';
 import { busStopSpeed, scheduledRegionalBus, countyCruiseSpeed, COUNTY_FLEET_LIMIT, isCountyFleetCar } from './county-vehicles';
 import { newCounty, placeCountyVehicle, countySnapshot, rememberParked, countyPrompt, countyInteract, countyObjective, farmWorking, stepCounty, stepCoach, populateCounty } from './bellwether';
 import { APRON, CIRCUIT, PUMP_STOP, RELAY, SHOP_RETURN, TEST_CAR, TEST_DONE } from '../siren-test';
-import type { Checkpoint, Collider, DamageSource, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleCollisionSurface, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
+import type { Checkpoint, Collider, DamageSource, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleDamageState, VehicleKind, VehicleCollisionSurface, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
 import { NAVIGATION_CLEARANCE, clearRouteSegment, clearIndexedRouteSegment, findStreetRoute, prepareStreetNavigation, routeDistance, worldCollisionIndex, type WorldCollisionIndex } from '../navigation';
 import { actorWitnessSubject, seekWitness, DISPATCH_SECONDS, type Incident, type WitnessSubject } from './street-report';
 import { creditCash, cappedPaymentNote } from './cash';
@@ -144,7 +144,7 @@ import { districtAt } from '../city-content';
 import { canSpawnVehicle, defaultVehicleModel, resolveVehicleModel, selectVehicleModel, vehicleCandidates, vehicleDefinition, vehicleSpec, type VehicleDefinition, type VehicleSpawnContext } from '../vehicle-catalog';
 import { civilianPaint } from '../vehicle-paint';
 import { distanceToVehicle, maxVehicleRadius, pointVehicleContact, vehicleBounds, vehicleContact, vehicleExitPositions, vehicleObstacleContact, vehicleObstacleCorrections, type VehiclePose } from './vehicle-footprint';
-import { ensureVehicleDamage, extinguishVehicleFire, recordVehicleDamage, repairVehicleDamage, stepVehicleThermals,
+import { cloneVehicleDamage, ensureVehicleDamage, extinguishVehicleFire, recordVehicleDamage, repairVehicleDamage, stepVehicleThermals,
   stepVehicleWear, vehicleDamageHandling, vehicleWheelLayout, vehicleWheelAtContact, vehicleNeedsRepair, type VehicleDamageTransition } from './vehicle-damage';
 import { activeProtagonist, checkpointTravelReason, freshProtagonists, protagonistSwitchReason, rememberProtagonist, evacuateLead } from '../protagonists';
 import { completePartnerSwap, freshPartner, isPartnerActor, partnerActor, partnerCommand, partnerPrompt, interactPartner, partnerObjective, preparePartner, preparePartnerSwap,
@@ -194,7 +194,27 @@ const snapshotVehicle = (car: VehicleState, minimumHealth = 0): VehicleSnapshot 
       ...(car.marine.temporary ? { temporary: true } : {}) } } : {}) };
 };
 function random(s: Pick<GameState, 'rng'>) { s.rng = (Math.imul(1664525, s.rng) + 1013904223) >>> 0; return s.rng / 4294967296; }
+// Combat and arsenal callers already emit their own impact receipts after applying damage.
+// Bridge that synchronous handoff without adding a duplicate event or a persistent save field.
+const pendingVehicleDamage = new WeakMap<VehicleState, { tick: number; damage: VehicleDamageState }>();
 function emit(s: GameState, type: GameEvent['type'], key: string, extra: Partial<GameEvent> = {}) {
+  const vehicleId = extra.impact?.targetKind === 'vehicle' ? extra.impact.targetId
+    : key === 'vehicle_exploded' ? extra.ref : undefined;
+  const car = vehicleId ? s.vehicles.find(item => item.id === vehicleId) : undefined;
+  if (car) {
+    const previous = pendingVehicleDamage.get(car);
+    pendingVehicleDamage.delete(car);
+    // Multiple impacts can resolve before one render. Copy the body and its nested condition
+    // now so an earlier crash cannot borrow a later explosion's missing panels or paint.
+    extra = { ...extra,
+      vehicleState: { id: car.id, kind: car.kind, modelId: car.modelId, x: car.x, z: car.z,
+        heading: car.heading, color: car.color, vx: car.vx, vz: car.vz, health: car.health,
+        ...(car.damage ? { damage: cloneVehicleDamage(car.damage) } : {}),
+        ...(car.flight ? { flight: { altitude: car.flight.altitude } } : {}),
+        ...(car.marine ? { marine: { bob: car.marine.bob } } : {}) },
+      ...(extra.vehiclePreviousDamage ? {} : previous?.tick === s.tick ? { vehiclePreviousDamage: previous.damage } : {}),
+    };
+  }
   s.events.push({ ...extra, id: ++s.eventSerial, type, key });
   if (type === 'recovery' && s.recoveryTimer > 0 && s.noScript?.active)
     interruptNoScript(s, s.recoveryReason === 'arrested' ? 'arrested' : 'defeated', {
@@ -1963,12 +1983,13 @@ function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: numb
   // A Crown truck under attack takes ram damage on its plate and rear doors instead.
   const damage = armoredRam(s, car, raw, contact ?? { x, z }) ?? raw / effectiveDamageResistance(car);
   const before = car.health;
-  ensureVehicleDamage(car);
+  const previousDamage = cloneVehicleDamage(ensureVehicleDamage(car));
   car.health = Math.max(0, car.health - damage); car.damageCooldown = 0.45;
   armoredHealthFloor(s, car);
   vehicleComponentEvents(s, car, recordVehicleDamage(car, before - car.health, dx, dz, 'vehicle', contact));
   const length = Math.hypot(dx, dz) || 1;
-  emit(s, 'combat', 'damage_impact', { x, z, ...(car.flight ? { y: car.flight.altitude + 1 } : {}), impact: { source: 'vehicle', targetId: car.id, targetKind: 'vehicle', instigatorId,
+  emit(s, 'combat', 'damage_impact', { x, z, vehiclePreviousDamage: previousDamage,
+    ...(car.flight ? { y: car.flight.altitude + 1 } : {}), impact: { source: 'vehicle', targetId: car.id, targetKind: 'vehicle', instigatorId,
     directionX: dx / length, directionZ: dz / length, damage: before - car.health, fatal: car.health <= 0, strength: Math.min(1, impulse / 24) } });
   if (car.id === s.player.vehicleId) { s.stats.collisions++; applyPlayerDamage(s, damage * .09); emit(s, 'collision', 'collision', { value: impulse, x, z, ref: scrape ? 'side-scrape' : undefined, ...(collisionSurface ? { collisionSurface } : {}) }); }
   finishVehicleDamage(s, car, before);
@@ -1999,11 +2020,12 @@ function finishVehicleDamage(s: GameState, car: VehicleState, before: number): v
 function awaitingVehicleBlast(car: VehicleState): boolean { return !!car.damage?.burning && !car.damage.exploded; }
 
 function damageVehicleByWeapon(s: GameState, car: VehicleState, damage: number, dx = car.x - s.player.x, dz = car.z - s.player.z, source: DamageSource = 'firearm', hit?: Vec2 & { y?: number }, instigatorId?: string): void {
+  pendingVehicleDamage.delete(car);
   if (car.health <= 0 || !Number.isFinite(damage) || damage <= 0) return;
   // Only the player's own attack alarms Marr; NPC fire is not the player's deed.
   if (car.id === MARR_CAR) { if (!instigatorId) alarmCourtesy(s); return; }
   const before = car.health;
-  ensureVehicleDamage(car);
+  pendingVehicleDamage.set(car, { tick: s.tick, damage: cloneVehicleDamage(ensureVehicleDamage(car)) });
   const componentAmount = damage / effectiveDamageResistance(car);
   const tireHit = source === 'firearm' && !!hit && vehicleWheelAtContact(car, hit) >= 0;
   // Crown's plate: only the rear doors give, and only to heavy work. Melee lands where the attacker stands.
@@ -2019,6 +2041,7 @@ function damageVehicleByWeapon(s: GameState, car: VehicleState, damage: number, 
  * but each receives its own full escape window instead of recursive same-tick blasts. */
 function explodeVehicle(s: GameState, car: VehicleState, w: WorldDefinition): void {
   const damage = ensureVehicleDamage(car); if (damage.exploded) return;
+  const previousDamage = cloneVehicleDamage(damage), motion = { vx: car.vx, vz: car.vz };
   damage.exploded = true; damage.heat = 1; damage.burning = true;
   const before = car.health; car.health = 0; damage.lastHealth = 0;
   vehicleComponentEvents(s, car, recordVehicleDamage(car, 90, 0, 0, 'explosion'));
@@ -2042,7 +2065,8 @@ function explodeVehicle(s: GameState, car: VehicleState, w: WorldDefinition): vo
   }
   car.driver = null; car.traffic = undefined;
   const spec = vehicleSpec(car), radius = clamp(7.5 + Math.sqrt(spec.mass) * 1.1, 7.5, 11);
-  emit(s, 'vehicle', 'vehicle_exploded', { x: car.x, z: car.z, ...(car.flight ? { y: car.flight.altitude } : {}), ref: car.id, value: radius });
+  emit(s, 'vehicle', 'vehicle_exploded', { x: car.x, z: car.z, ...(car.flight ? { y: car.flight.altitude } : {}),
+    ref: car.id, value: radius, vehiclePreviousDamage: previousDamage, vehicleMotion: motion });
   const explosionEmit = (type: GameEvent['type'], key: string, extra?: Partial<GameEvent>) => emit(s, type, key, extra);
   blastAnimals(s, car, radius, w, explosionEmit);
   // Preserve the street blast's cover policy; height-aware rays are needed only across elevations.
