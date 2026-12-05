@@ -8,6 +8,7 @@ import { crossingAt, regionAt, stageForChapter } from '../regions/world';
 import { districtAt } from '../city-content';
 import { clearFootSegment } from './foot-navigation';
 import { resolveVehicleModel } from '../vehicle-catalog';
+import { repairVehicleDamage, vehicleNeedsRepair } from './vehicle-damage';
 import type { CityState, GameEvent, GameState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
 
 export interface CityHooks {
@@ -30,6 +31,7 @@ const jobCount = (s: GameState): number => Object.values(s.city.completed).reduc
 
 /** City jobs can coexist with story offers; active story encounters keep their inputs. */
 export function cityCanStart(s: GameState, allowBusiness = false): boolean {
+  if (s.industrial?.active) return false;
   if (s.lottery?.vacation.trip) return false;
   if(fridayBusy(s)||s.regional?.pendingStatement)return false;
   if (s.racing?.active) return false;
@@ -75,7 +77,7 @@ function cityAction(s: GameState, w: WorldDefinition): CityAction | null {
       : { kind: 'blocked', prompt: 'Lose the tail before collecting' };
   }
   const service = CITY_SERVICES.find(item => reached(s, item.position, w)
-    && (item.kind === 'repair' ? !!car && car.health < 99.5 : !car && s.player.health < 99.5));
+    && (item.kind === 'repair' ? !!car && vehicleNeedsRepair(car) : !car && s.player.health < 99.5));
   if (service && !moving) {
     if (s.wanted.phase !== 'clear') return { kind: 'blocked', prompt: 'Lose the tail before using the service' };
     if (s.player.cash < service.price) return { kind: 'blocked', prompt: `${service.title} · need $${service.price}` };
@@ -153,7 +155,7 @@ export function interactCity(s: GameState, w: WorldDefinition, hooks: CityHooks)
   recordCityVehicleDamage(s);
   s.player.cash -= action.service.price;
   if (action.service.kind === 'repair') {
-    const car = carFor(s)!; car.health = 100;
+    const car = carFor(s)!; car.health = 100; repairVehicleDamage(car);
     if (s.city.active?.vehicleId === car.id) s.city.active.lastHealth = 100;
   } else s.player.health = 100;
   hooks.capture(); hooks.emit('repair', 'city_service', { text: `${action.service.title}: ${action.service.kind === 'repair' ? 'vehicle repaired' : 'health restored'} · $${action.service.price}.`, value: action.service.price, ref: action.service.kind });

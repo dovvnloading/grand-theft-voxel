@@ -22,7 +22,19 @@ export interface VehicleSpec {
   grip: number; turnRate: number; brakeForce: number; mass: number;
   width: number; length: number; color: number;
 }
-/** Persistent bodywork and thermal state. All panel values and heat are normalized. */
+export type VehicleWheelId = 'front-left' | 'front-right' | 'middle-left' | 'middle-right'
+  | 'rear-left' | 'rear-right' | 'front' | 'rear';
+/** Per-wheel condition: one is sound/full; temperature alone is zero when cold. */
+export interface VehicleWheelDamage {
+  id: VehicleWheelId;
+  integrity: number; pressure: number; tread: number; temperature: number;
+  rubber: number; rim: number; suspension: number;
+  punctured: boolean; blown: boolean;
+}
+export interface VehicleLampDamage {
+  frontLeft: number; frontRight: number; rearLeft: number; rearRight: number;
+}
+/** Persistent bodywork and thermal state. Panel damage and heat are normalized. */
 export interface VehicleDamageState {
   front: number; rear: number; left: number; right: number;
   heat: number; burning: boolean; fireTime: number; exploded: boolean;
@@ -30,6 +42,14 @@ export interface VehicleDamageState {
   suppression: number;
   /** Tracks repairs performed by older service/mission code. */
   lastHealth: number;
+  /** Additive fields keep older saves and authored scenes valid. */
+  wheels?: VehicleWheelDamage[];
+  lamps?: VehicleLampDamage;
+  /** Mechanical integrity is separate from the shell's global health. */
+  engine?: number;
+  grime?: number;
+  /** Lifetime distance in metres, retained by a workshop repair. */
+  odometer?: number;
 }
 /** Helicopter skids are measured above the same world-zero as collider heights. */
 export interface HelicopterState {
@@ -229,6 +249,7 @@ export interface GameEvent {
 }
 export interface Objective {
   friday?: true;
+  industrial?: string;
   business?: import('../business-types').BusinessId;
   mission?: 'M11' | import('../high-water').HighMission | import('../regions/chapter').RegionalMission | import('../regions/act-v').ActMission | import('../regions/act-vi').StormMission | import('../regions/finale').FinaleMission;
   crime?: number;
@@ -244,6 +265,8 @@ export interface VehicleSnapshot extends Vec2 {
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  /** Industrial work resumes at the current stage's safe setup. */
+  industrial?: import('../industrial-types').IndustrialProgress;
   /** Additive receipts, allowance, prize ownership and an optional island visit. */
   lottery?: import('../lottery').LotteryProgress;
   animalInjury?: import('./animal-injuries').AnimalInjuryState;
@@ -255,7 +278,7 @@ export interface Checkpoint {
   holdups?: import('../holdups').HoldupProgress;
   /** Only the two authored pickup aircraft, including their relocated or wrecked state. */
   helicopters?: VehicleSnapshot[];
-  /** Additive v1 state; absent legacy saves retain each lead’s original clothes. */
+  /** Additive v1 state; absent legacy saves retain each leadâ€™s original clothes. */
   wardrobe?: import('../clothing-catalog').WardrobeState;
   friday?: import('../friday-list').FridayState;
   regional?: import('../regions/chapter').RegionalProgress;
@@ -307,6 +330,7 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  industrial: import('../industrial-types').IndustrialState;
   lottery: import('../lottery').LotteryProgress;
   animalInjury: import('./animal-injuries').AnimalInjuryState;
   animals: import('./animals').AnimalWorldState;

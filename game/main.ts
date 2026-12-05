@@ -104,6 +104,8 @@ import { districtAt } from './city-content';
 import { climateAt, climateLevel, SEASONS, stormPulse, surfaceLevel, WEATHER, windAt } from './climate';
 import { version } from '../package.json';
 import { streetRaceDefinition } from './street-racing-content';
+import { industrialAvailable, industrialOffers, industrialOperating, trackIndustrial } from './core/industrial';
+import { industrialMission } from './industrial-content';
 
 const SETTINGS_KEY = 'low-water:settings:v1';
 const root = document.querySelector<HTMLElement>('#app')!;
@@ -136,15 +138,15 @@ function updateCampaignTitle(current: GameState | null){
   let act='I', title='Bad Debt';
   if(current?.regional?.finale){act=isDecember(current.regional.finale)?'EPILOGUE':'VI';title=endTitle(current.regional.finale);}
   else if(regional>=31){act='VI';title='Low Water';}
-  else if(regional>=25){act='V';title='All the King’s Horses';}
+  else if(regional>=25){act='V';title='All the Kingâ€™s Horses';}
   else if(regional>=19){act='IV';title='The Price of a Name';}
   else if(high&&high.beat!=='ride'&&(high.beat==='done'||BEATS[high.beat].mission!=='M12')){act='III';title='High Water';}
   else if(rateChapter||current?.retaliation){act='II';title='People Like Us';}
-  document.title='Rising Tides: Syndicate — '+title;
+  document.title='Rising Tides: Syndicate â€” '+title;
   root.querySelector('.build-badge')!.innerHTML='<i></i> '+(act==='EPILOGUE'?act:'ACT '+act)+' <b>'+title.toUpperCase()+'</b>';
 }
 updateCampaignTitle(restored.state);
-if (mercerChapter) root.querySelector('#start-btn span')!.textContent='START · A BAD INVESTMENT';
+if (mercerChapter) root.querySelector('#start-btn span')!.textContent='START Â· A BAD INVESTMENT';
 const arsenal = new ArsenalPicker(root, slot => { setArsenal(false); pendingWeaponSlot = slot; }, () => setArsenal(false));
 let renderer: GameRenderer;
 let started = false, disposed = false;
@@ -155,7 +157,7 @@ let yardHornUntil = 0;
 let pendingEquip: Equipment | undefined;
 let pendingAttack = false, pendingDodge = false, pendingCommand = false;
 let pendingReload = false, pendingWeaponCycle = false, pendingWeaponSlot: number | undefined;
-/** 0â€“1: how far the M05 rain front has rolled in. */
+/** 0Ã¢â‚¬â€œ1: how far the M05 rain front has rolled in. */
 let storyRain = 0;
 let warmStoryJob = '';
 let activeSavePrefix = restored.prefix;
@@ -314,7 +316,7 @@ function inventoryNeedsSave(): boolean {
   if (state.yard) return false;
   return JSON.stringify(state.lottery) !== storedLottery || JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
     holdupReceipt() !== storedHoldupReceipt || !!activeVehicle(state)?.flight && !checkpointTravelReason(state) ||
-    state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
+    state.industrial.active !== null || state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
     state.rare.active !== null || state.rare.revision !== storedRareRevision || state.wardrobe.revision !== storedWardrobeRevision || state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
     state.time - storedSupplyTime > 1 && Object.keys(state.arsenal.restockAt).length > 0;
 }
@@ -322,7 +324,7 @@ function saveCheckpoint(): boolean {
   if (state.yard && !state.retaliation) return false;
   inventorySaveAt = performance.now();
   try {
-    if (state.lottery.vacation.trip || state.racing.active || state.businesses.active || state.rare.active || !checkpointTravelReason(state)) captureCheckpoint(state, WORLD);
+    if (state.lottery.vacation.trip || state.industrial.active || state.racing.active || state.businesses.active || state.rare.active || !checkpointTravelReason(state)) captureCheckpoint(state, WORLD);
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
     checkpointSavePending = false;
     if (state.retaliation && traceCheckpoints) performance.measure('m11.checkpoint.' + state.retaliation.stage, { start: inventorySaveAt });
@@ -365,6 +367,7 @@ function applySettings(next: Settings): void {
 }
 
 function setArsenal(open: boolean): void {
+  if (open && industrialOperating(state)) return;
   if (open && (unarmedBeat(state.highWater?.beat) || !started || ui.screen !== 'game' || state.player.vehicleId || state.safehouse.inside || state.venue || state.lottery.vacation.trip || state.recoveryTimer > 0)) return;
   input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined;
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
@@ -386,10 +389,11 @@ function showEndingMarks(){
   const id=state.regional?.storm?.id;if(!id)return;
   try{
     const seen=completedEndings(localStorage,id,campaignPrefix(activeSavePrefix));
-    root.querySelector('#ending-record')!.textContent=seen.length?'Completed endings · '+seen.map(k=>FERRY_OPTIONS[k].title).join(' / '):'';
+    root.querySelector('#ending-record')!.textContent=seen.length?'Completed endings Â· '+seen.map(k=>FERRY_OPTIONS[k].title).join(' / '):'';
   }catch{root.querySelector('#ending-record')!.textContent='The saved ending record is unavailable.';}
 }
 function screen(next: Screen): void {
+  if (started && industrialOperating(state) && next === 'armory') { ui.notify('Leave the gantry controls before opening the locker.', 'INDUSTRIAL WORK', 5); return; }
   if (started && state.lottery.vacation.trip && ['armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'radio'].includes(next)) {
     ui.notify('Return to Vesper Bay before using city services.', 'ON HOLIDAY', 5); return;
   }
@@ -405,7 +409,7 @@ function screen(next: Screen): void {
   if (next !== 'settings' && input.onBinding) { input.onBinding = null; ui.updateSettings(settings); }
   input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined; ui.setScreen(next); input.enabled = next === 'game';
   input.inVehicle = !!state.player.vehicleId;
-  input.continuousCommand = state.rare.active?.id === 'K03';
+  input.continuousCommand = industrialOperating(state) || state.rare.active?.id === 'K03';
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
   audio.setPaused(next !== 'game');
   if (next === 'game') { startAudio(); carRadio.wake(); }
@@ -511,17 +515,24 @@ function openClothingStore(id: string): void {
   startAudio(); audio.store('door');
 }
 
+function clearIndustrialRoute(): void {
+  if (!state.industrial.tracked || !trackIndustrial(state, null)) return;
+  if (state.checkpoint.industrial) state.checkpoint.industrial.tracked = null;
+  checkpointSavePending = true;
+}
+
 function routeToClothingStore(id?: string): void {
   const store = clothingStore(id);
   if (!started || !store || state.yard) return;
   const reason = storeRouteReason(state);
   if (reason) { ui.notify(reason, store.name.toUpperCase(), 6); return; }
+  clearIndustrialRoute();
   ui.routeToHelipad();
   ui.storeWaypoint = store; ui.locker.waypoint = undefined; state.venueWaypoint = null;
   state.trackHome = false; state.city.trackedContractId = null;
   if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
   screen('game');
-  ui.notify(`${store.address} · ${store.district}. Visit on foot to try on the collection.`, store.name.toUpperCase(), 6);
+  ui.notify(`${store.address} Â· ${store.district}. Visit on foot to try on the collection.`, store.name.toUpperCase(), 6);
 }
 
 function routeToWeaponStore(id?: string): void {
@@ -532,12 +543,13 @@ function routeToWeaponStore(id?: string): void {
   const branch = id ? branches.find(item => item.id === id) : [...branches].sort((a, b) =>
     Math.hypot(a.position.x - state.player.x, a.position.z - state.player.z) - Math.hypot(b.position.x - state.player.x, b.position.z - state.player.z))[0];
   if (!branch) return;
+  clearIndustrialRoute();
   ui.routeToHelipad();
   ui.storeWaypoint = branch; ui.locker.waypoint = undefined; state.venueWaypoint = null;
   state.trackHome = false; state.city.trackedContractId = null;
   if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
   screen('game');
-  ui.notify(`${branch.name} · ${branch.address}. Visit the counter on foot.`, 'BRASS & IRON', 6);
+  ui.notify(`${branch.name} Â· ${branch.address}. Visit the counter on foot.`, 'BRASS & IRON', 6);
 }
 
 ui.onAction = (action, value) => {
@@ -562,6 +574,7 @@ function handleAction(action: string, value?: string): void {
     if (!started || !state.lottery.vacation.vouchers || state.lottery.vacation.trip) return;
     const routeReason = storeRouteReason(state);
     if (routeReason) { ui.notify(routeReason.replace(/a store|the store/g, 'the ferry'), 'HOLIDAY ROUTE', 7); return; }
+    clearIndustrialRoute();
     ui.routeToHelipad(); ui.storeWaypoint = undefined; ui.locker.waypoint = undefined;
     state.venueWaypoint = 'saltwind-departure'; state.trackHome = false; state.city.trackedContractId = null;
     if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
@@ -598,6 +611,7 @@ function handleAction(action: string, value?: string): void {
     const reason = storeRouteReason(state);
     if (reason) { ui.notify(reason.replace(/\bstore\b/g, 'helipad'), 'FLIGHT ROUTE', 6); return; }
     if (!ui.routeToHelipad(pad.id)) return;
+    clearIndustrialRoute();
     ui.storeWaypoint = undefined; ui.locker.waypoint = undefined; state.venueWaypoint = null;
     state.trackHome = false; state.city.trackedContractId = null;
     if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
@@ -629,6 +643,7 @@ function handleAction(action: string, value?: string): void {
     if (!started || !venue) return;
     const reason = venueAccessReason(state, true) ?? venueEntryReason(state, venue);
     if (reason) { ui.notify(reason, 'OPEN DOORS', 6); return; }
+    clearIndustrialRoute();
     ui.routeToHelipad();
     state.venueWaypoint = venue.id;
     ui.storeWaypoint = undefined; ui.locker.waypoint = undefined;
@@ -706,6 +721,7 @@ function handleAction(action: string, value?: string): void {
         return;
       }
       state.businesses.trackedId = business.id; state.businesses.revision++;
+      clearIndustrialRoute();
       ui.routeToHelipad();
       state.trackHome = false; state.city.trackedContractId = null; ui.locker.waypoint = undefined; ui.storeWaypoint = undefined; state.venueWaypoint = null;
       saveCheckpoint(); screen('game'); return;
@@ -717,6 +733,7 @@ function handleAction(action: string, value?: string): void {
       ui.showBusinesses(state, business.id); return;
     }
     if (command === 'start' || command === 'repeat' || command === 'retry') {
+      clearIndustrialRoute();
       ui.routeToHelipad();
       state.trackHome = false; state.city.trackedContractId = null; ui.locker.waypoint = undefined; ui.storeWaypoint = undefined; state.venueWaypoint = null;
       completionPending = null; ui.clearDialogue();
@@ -727,6 +744,7 @@ function handleAction(action: string, value?: string): void {
     return;
   }
   if (ui.screen === 'map' && action === 'home-route') {
+    clearIndustrialRoute();
     ui.routeToHelipad();
     state.trackHome = !state.trackHome; state.venueWaypoint = null;
     if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
@@ -740,6 +758,7 @@ function handleAction(action: string, value?: string): void {
     if (action === 'supply-route') {
       const lead = supplyLead(state, ui.locker.selected);
       if (!lead.site) return;
+      clearIndustrialRoute();
       ui.routeToHelipad();
       ui.locker.waypoint = ui.locker.waypoint === lead.site ? undefined : lead.site;
       ui.storeWaypoint = undefined; state.venueWaypoint = null;
@@ -784,14 +803,14 @@ function handleAction(action: string, value?: string): void {
       captureCheckpoint(state,WORLD);
       if(saveCheckpoint()){updateCampaignTitle(state);screen('game');}
       else {delete state.regional!.storm;state.checkpoint=previous;ui.notify('The October 30 save is still available. Try again.','SAVE UNAVAILABLE',7);}
-    }else ui.notify('Finish or leave the current job before starting the storm.','FOUNDERS’ NIGHT',5);
+    }else ui.notify('Finish or leave the current job before starting the storm.','FOUNDERSâ€™ NIGHT',5);
     return;
   }
   if(action==='storm-destination'&&state.regional?.storm?.sealed&&value&&Object.hasOwn(FERRY_OPTIONS,value)){
     const route=FERRY_OPTIONS[value as FerryDestination];
     if(state.regional.finale||state.regional.sandboxFerry)return;
     selectedEnding=value as FerryDestination;
-    root.querySelector('#storm-destination-description')!.textContent=route.place+' · '+route.detail;
+    root.querySelector('#storm-destination-description')!.textContent=route.place+' Â· '+route.detail;
     const button=root.querySelector<HTMLButtonElement>('#ending-confirm')!;button.textContent='Commit to '+route.title;button.hidden=false;
     return;
   }
@@ -853,6 +872,18 @@ function handleAction(action: string, value?: string): void {
     if (station) { tuneRadio(station.id); screen('game'); }
   }
   if (action === 'protagonist-switch') changeProtagonist();
+  if (started && (action === 'industrial-next' || action === 'industrial-track' || action === 'industrial-clear')) {
+    if (action !== 'industrial-clear' && !industrialAvailable(state)) { ui.notify('Finish the current activity, step outside and lose the heat before taking a work route.', 'INDUSTRIAL WORK', 6); return; }
+    const offers = industrialOffers(state);
+    const id = action === 'industrial-clear' ? null : action === 'industrial-track' ? value ?? null : offers.find(job => !job.repeatable)?.id ?? offers[0]?.id ?? null;
+    if (trackIndustrial(state, id)) {
+      ui.routeToHelipad(); ui.locker.waypoint = undefined; ui.storeWaypoint = undefined;
+      state.trackHome = false; state.venueWaypoint = null; state.city.trackedContractId = null; state.businesses.trackedId = null;
+      captureCheckpoint(state, WORLD); saveCheckpoint(); screen('game');
+      ui.notify(id ? `${industrialMission(id)?.title} Â· drive to the work board and sign on foot.` : 'Industrial route cleared.', 'INDUSTRIAL WORK', 7);
+    }
+  }
+  if (action === 'industrial-leave' && leaveCurrentActivity(state, WORLD)) { ui.clearDialogue(); saveCheckpoint(); screen('game'); }
   if ((action === 'rare-leave' || action === 'race-leave') && leaveCurrentActivity(state, WORLD)) { audio.clearRacing(); ui.clearDialogue(); saveCheckpoint(); screen('game'); }
   if (action === 'recover') { heldDeparture=undefined;stopCapture('Checkpoint restored'); audio.clearRacing(); audio.theme?.clear(); if (state.rare.active || state.racing.active) leaveCurrentActivity(state, WORLD); resetCheckpoint(state, WORLD, true); resumeInventory(); syncHeldWeapon(); renderer.snapToPlayer(state); completionPending = null; ui.clearDialogue(); screen('game'); }
   if (action === 'skip-line') ui.skipLine();
@@ -995,6 +1026,23 @@ function handleEvent(event: GameEvent): void {
     return;
   }
   if (event.key.startsWith('race_pay_')) return;
+  if (event.key.startsWith('industrial_')) {
+    if (event.key === 'industrial_line' && event.text) {
+      ui.queueDialogue([{ speaker: event.speaker ?? 'DISPATCH', text: event.text }]); radioPriority = Math.max(radioPriority, 4); return;
+    }
+    if (event.key === 'industrial_checkpoint') { saveCheckpoint(); return; }
+    if (event.key === 'industrial_started') {
+      ui.routeToHelipad(); ui.locker.waypoint = undefined; ui.storeWaypoint = undefined;
+      state.trackHome = false; state.venueWaypoint = null; state.city.trackedContractId = null; state.businesses.trackedId = null;
+      completionPending = null; audio.play('interact'); saveCheckpoint();
+    }
+    if (event.key === 'industrial_completed') { questSuccessSound(); audio.play('cash'); saveCheckpoint(); }
+    if (event.key === 'industrial_failed') { audio.play('fail'); saveCheckpoint(); }
+    if (event.key === 'industrial_load_latched' || event.key === 'industrial_load_released' || event.key === 'industrial_load_landed') audio.play('metal-impact', 0, event.x === undefined || event.z === undefined ? undefined : { x: event.x, z: event.z });
+    if (event.key === 'industrial_handled') audio.play('interact');
+    if (event.text && event.key !== 'industrial_stage') ui.notify(event.text, industrialMission(event.ref ?? '')?.title.toUpperCase() ?? 'INDUSTRIAL WORK', event.key === 'industrial_completed' ? 9 : 6);
+    return;
+  }
   if (event.key.startsWith('racing_')) {
     if (event.key === 'racing_checkpoint') { saveCheckpoint(); return; }
     const definition = event.ref ? streetRaceDefinition(event.ref) : undefined;
@@ -1048,7 +1096,7 @@ function handleEvent(event: GameEvent): void {
     audio.opening?.prepare(cue,dialogueFile(cue));ui.queueDialogue(lines,false,cue);
     if(cue==='end_release'){
       audio.opening?.prepare('av_playback',dialogueFile('av_playback'));
-      ui.queueDialogue([{speaker:'MARA · ON AIR',text:'I took money to sign a piece of paper I knew was wrong.'}],false,'av_playback');
+      ui.queueDialogue([{speaker:'MARA Â· ON AIR',text:'I took money to sign a piece of paper I knew was wrong.'}],false,'av_playback');
     }
     return;
   }
@@ -1100,7 +1148,7 @@ function handleEvent(event: GameEvent): void {
   }
   if(Object.hasOwn(actTimes,event.key)){
     const key=event.key as keyof typeof actTimes;
-    const lines=key==='av_playback'?[{speaker:'MARA · TAPE',text:'I took money to sign a piece of paper I knew was wrong.'}]:
+    const lines=key==='av_playback'?[{speaker:'MARA Â· TAPE',text:'I took money to sign a piece of paper I knew was wrong.'}]:
       Object.values(actScript).flat().filter(row=>row[0]===key).map(row=>({speaker:String(row[1]),text:String(row[3])}));
     audio.opening?.prepare(key,'audio/act-v/'+key+'.ogg');
     ui.queueDialogue(lines,false,key);return;
@@ -1148,8 +1196,8 @@ function handleEvent(event: GameEvent): void {
       } else audio.play(handedOver === 'repair' ? 'repair' : 'handoff');
     } else if (event.key === 'business_completed') {
       audio.play('handoff'); questSuccessSound(.25);
-      const chapterTitle = event.text?.split(' complete · ')[0] ?? business?.name ?? 'Company shift';
-      ui.missionBanner('SHIFT COMPLETE', chapterTitle, `${business?.name ?? 'Company work'} · $${event.value ?? 0}`);
+      const chapterTitle = event.text?.split(' complete Â· ')[0] ?? business?.name ?? 'Company shift';
+      ui.missionBanner('SHIFT COMPLETE', chapterTitle, `${business?.name ?? 'Company work'} Â· $${event.value ?? 0}`);
     }
     // Menu transactions save immediately; street handoffs and failures save here.
     if (['business_bought', 'business_income', 'business_started', 'business_resumed', 'business_arrival', 'business_handoff', 'business_completed', 'business_cancelled', 'business_suspended'].includes(event.key)
@@ -1163,7 +1211,7 @@ function handleEvent(event: GameEvent): void {
     audio.play('radio-toggle');
     const ending=state.regional?.finale;
     if(state.story.stage.startsWith('m07_')&&state.story.stage!=='m07_offer')ui.notify(event.text??'','COVER CHARGE',3);
-    else if(state.friday?.stage==='travel')ui.notify('Kian · Mercer Diner','FRIDAY LIST',3);
+    else if(state.friday?.stage==='travel')ui.notify('Kian Â· Mercer Diner','FRIDAY LIST',3);
     else if(ending)ui.notify(state.protagonists.active==='kian'?'Kian':'Mara',endTitle(ending),3);
     else ui.notify(event.text??'','ON YOUR OWN TIME',4);
     return;
@@ -1187,7 +1235,7 @@ function handleEvent(event: GameEvent): void {
     if(event.key==='hw_checkpoint')saveCheckpoint();
     else if(event.key==='hw_start'){
       const m=event.text as HighMission;ui.missionBanner(m==='M12'?'ACT II':'ACT III',HIGH_WATER[m],m==='M12'?'People Like Us':'High Water',m);
-      if(m==='M13'){document.title='Rising Tides: Syndicate — High Water';root.querySelector('.build-badge')!.innerHTML='<i></i> ACT III <b>HIGH WATER</b>';}
+      if(m==='M13'){document.title='Rising Tides: Syndicate â€” High Water';root.querySelector('.build-badge')!.innerHTML='<i></i> ACT III <b>HIGH WATER</b>';}
     }
     else if(event.key==='hw_complete'){const m=event.text as HighMission;ui.missionBanner('MISSION COMPLETE',HIGH_WATER[m],m==='M12'?'End of Act II':'High Water',m);}
     else if(event.key==='hw_memory'){audio.theme?.clear();void audio.chapterEffect('paper');}
@@ -1209,7 +1257,7 @@ function handleEvent(event: GameEvent): void {
     return;
   }
   if((event.key==='m11_lease'||event.key==='m11_wages') && state.retaliation){
-    ui.missionBanner('MISSION COMPLETE','Retaliation Rate','$'+freightValue(state.retaliation)+(event.key==='m11_wages'?' · wages paid':' · lease credited'),'M11');
+    ui.missionBanner('MISSION COMPLETE','Retaliation Rate','$'+freightValue(state.retaliation)+(event.key==='m11_wages'?' Â· wages paid':' Â· lease credited'),'M11');
     return;
   }
   if (event.key.startsWith('m11_') && (state.yard || state.retaliation) && !event.shot && event.key!=='m11_pay') {
@@ -1240,7 +1288,7 @@ function handleEvent(event: GameEvent): void {
           audio.play('handoff');
           const exit = event.ref === 'wide' ? 'wide' : 'short';
           speakAtDock(exit==='wide'?'m11_wide':'m11_short');
-          if(!state.retaliation)ui.missionBanner('YARD CLEAR',exit==='wide'?'Wide loop':'Short turn','Freight · '+state.yard?.pallet.condition+'%','M11');
+          if(!state.retaliation)ui.missionBanner('YARD CLEAR',exit==='wide'?'Wide loop':'Short turn','Freight Â· '+state.yard?.pallet.condition+'%','M11');
         }
         break;
     }
@@ -1257,6 +1305,14 @@ function handleEvent(event: GameEvent): void {
     ui.notify(event.text ?? 'Engine fire. Get out and stand clear, or use an extinguisher.', 'VEHICLE FIRE', 8);
     audio.play('alert');
     radioPriority = 3;
+  }
+  if (event.key.startsWith('vehicle_tire_')) {
+    audio.vehicleDamageEvent(event, activeVehicle(state) ?? state.player, state.player.vehicleId ?? undefined);
+    if (event.text && event.ref === state.player.vehicleId) {
+      ui.notify(event.text, 'VEHICLE DAMAGE', event.key.endsWith('puncture') ? 4 : 6);
+      radioPriority = 2;
+    }
+    return;
   }
   if (event.key.startsWith('neighbor_')) {
     if (event.text) ui.notify(event.text, event.speaker ?? 'ON THE STREET', 5);
@@ -1289,7 +1345,7 @@ function handleEvent(event: GameEvent): void {
     switch (event.key) {
       case 'night_offer':
         audio.prepareNight(job.id);
-        ui.notify(event.text ?? job.title,'STREET LEAD · ◇ ON MAP',5);
+        ui.notify(event.text ?? job.title,'STREET LEAD Â· â—‡ ON MAP',5);
         break;
       case 'night_accepted':
         audio.prepareNight(job.id);
@@ -1307,7 +1363,7 @@ function handleEvent(event: GameEvent): void {
       case 'night_settled': {
         const result = state.night.completed[job.id];
         questSuccessSound();
-        ui.missionBanner('NIGHT WORK COMPLETE',job.title,result ? result.outcome + ' · $' + result.payout : event.text);
+        ui.missionBanner('NIGHT WORK COMPLETE',job.title,result ? result.outcome + ' Â· $' + result.payout : event.text);
         break;
       }
       case 'night_failed':
@@ -1332,7 +1388,7 @@ function handleEvent(event: GameEvent): void {
       if (event.key === 'home_keys') audio.home('keys');
       else if (['home_park','home_drive','home_garage'].includes(event.key)) audio.home('shutter');
       else if (event.key !== 'home_rest') audio.home('latch');
-      if (event.key === 'home_keys') ui.missionBanner('KEYS RECEIVED', 'West Tenements', 'Flat 4 · Private garage');
+      if (event.key === 'home_keys') ui.missionBanner('KEYS RECEIVED', 'West Tenements', 'Flat 4 Â· Private garage');
       if (event.key === 'home_drive' || event.key === 'home_street') renderer.snapToPlayer(state);
       if (event.text) ui.notify(event.text, 'FLAT 4', 4);
     }
@@ -1418,7 +1474,7 @@ function handleEvent(event: GameEvent): void {
   }
   if (event.type === 'mission' || event.type === 'pursuit' || event.type === 'recovery' || event.type === 'reward' || event.key === 'm03_alarm') radioPriority = 1.4;
   if (event.type === 'pursuit' && event.key.startsWith('helicopter_') && event.text) {
-    ui.notify(event.text, event.key === 'helicopter_lock' ? 'AIR SUPPORT · TAKE COVER' : 'POLICE DISPATCH', 5);
+    ui.notify(event.text, event.key === 'helicopter_lock' ? 'AIR SUPPORT Â· TAKE COVER' : 'POLICE DISPATCH', 5);
     if (event.key !== 'helicopter_theft') audio.play('alert');
   }
   if (event.key.startsWith('city_') && event.text && event.type !== 'reward') {
@@ -1445,7 +1501,7 @@ function handleEvent(event: GameEvent): void {
   if (event.type === 'vehicle') {
     // Two-wheelers have no door: a stand kick and a seat take its place.
     if (event.key === 'helicopter_boarded') {
-      ui.notify('Rotor starting. Lift off when the rotor is ready; the flight panel shows your controls.', 'KESTREL · FLIGHT CONTROLS', 7);
+      ui.notify('Rotor starting. Lift off when the rotor is ready; the flight panel shows your controls.', 'KESTREL Â· FLIGHT CONTROLS', 7);
     } else if (event.key === 'helicopter_landed') {
       audio.collision(Math.max(2, event.value ?? 2), { x: event.x ?? state.player.x, z: event.z ?? state.player.z });
       if (event.ref === state.player.vehicleId && !checkpointTravelReason(state)) saveCheckpoint();
@@ -1509,7 +1565,7 @@ function handleEvent(event: GameEvent): void {
   if (event.key === 'm03_completed'){completionPending='M03';audio.playPhoneRing(state.player,fridayPhone(state));}
   if(event.key==='friday_note'){ui.notify(event.text??'','FRIDAY LIST',5);return;}
   if(event.key==='friday_receiver'){audio.play('radio-toggle');ui.missionBanner('ROZ HARKER','Friday List');}
-  if(event.key==='friday_settled'){questSuccessSound();ui.missionBanner('SHIFT SETTLED','Friday List','Dispatch key · Freight Exchange');}
+  if(event.key==='friday_settled'){questSuccessSound();ui.missionBanner('SHIFT SETTLED','Friday List','Dispatch key Â· Freight Exchange');}
   if(event.key==='friday_catch'||event.key==='friday_drop'||event.key==='friday_loaded')audio.play(event.key==='friday_drop'?'hit':'handoff');
   if (event.key === 'm01_started' || event.key === 'm02_started' || event.key === 'm03_started') {
     const contact = event.key === 'm01_started' ? ['TESS BELL', 'Outstanding Balance'] : event.key === 'm02_started' ? ['VINCE', 'Harbor Rate'] : ['INEZ CALDER', 'Everybody Eats'];
@@ -1567,7 +1623,7 @@ function handleEvent(event: GameEvent): void {
   if (event.key === 'm03_alarm') audio.play('alert');
   if (event.key === 'delivery_completed' || event.key === 'p00_bag_delivered' || event.key === 'courier_completed') audio.play('handoff');
   if (event.key === 'worker_waiting' || event.key === 'worker_following' || event.key === 'worker_boarded' || event.key === 'worker_down' || event.key === 'worker_too_far') ui.notify(event.text ?? 'Kian is aboard. You can drive.', event.key === 'worker_down' ? 'EXTRACTION INTERRUPTED' : 'KIAN', 5);
-  if (event.key === 'm01_bonus_lost') ui.notify('The careful delivery bonus is lost. Bring the customerâ€™s car back for the base payment.', 'TESS / OUTSTANDING BALANCE', 7);
+  if (event.key === 'm01_bonus_lost') ui.notify('The careful delivery bonus is lost. Bring the customerÃ¢â‚¬â„¢s car back for the base payment.', 'TESS / OUTSTANDING BALANCE', 7);
   if (event.key === 'campaign_vehicle_wrecked') ui.notify(event.text ?? 'The job vehicle is disabled. Restore the checkpoint to retry without losing story progress.', 'JOB VEHICLE DISABLED', 8);
   if (event.key === 'workshop_repaired') { audio.play('repair'); ui.notify('Tess has you back on the road.', 'BELL AUTO', 5); }
   const reactiveKey = state.campaign.freightUnlocked ? event.key.replace(/^courier_/, 'freight_') : event.key;
@@ -1705,7 +1761,7 @@ function frame(now: number): void {
   }
   const equipped = state.arsenal.equipped;
   input.driveBy = !input.inHelicopter && equipped !== 'unarmed' && !!WEAPONS[equipped].oneHanded;
-  input.continuousCommand = state.rare.active?.id === 'K03';
+  input.continuousCommand = industrialOperating(state) || state.rare.active?.id === 'K03';
   const till = holdupStatus(state, WORLD);
   input.holdupControls = started && ui.screen === 'game' && !arsenal.opened && !!till?.canHold;
   const sampled = input.sample(); pendingInteract ||= sampled.interact;
@@ -1822,7 +1878,7 @@ function frame(now: number): void {
     if (completionPending && !ui.dialogueBusy && ui.screen === 'game') {
       const titles = { P00: 'The Wrong Car', M01: 'Outstanding Balance', M02: 'Harbor Rate', M03: 'Everybody Eats', M04: 'Siren Test', M05: 'Courtesy Call', M06: PEOPLE_JOBS.m06.title, M07: PEOPLE_JOBS.m07.title, M08: PEOPLE_JOBS.m08.title, M09: PEOPLE_JOBS.m09.title, M10: PEOPLE_JOBS.m10.title };
       questSuccessSound();
-      ui.missionBanner('MISSION PASSED', titles[completionPending], completionPending === 'M04' ? 'Handling setups and timed laps unlocked' : completionPending === 'M05' ? 'Offer refused  Â·  Rook Sidearm from Denny' : completionPending === 'P00' ? '$450  Â·  Red Book and cassette recovered' : Object.hasOwn(PEOPLE_JOBS,completionPending.toLowerCase()) ? 'Recorded in Missions & Objectives' : '$' + state.campaign.lastPayout);
+      ui.missionBanner('MISSION PASSED', titles[completionPending], completionPending === 'M04' ? 'Handling setups and timed laps unlocked' : completionPending === 'M05' ? 'Offer refused  Ã‚Â·  Rook Sidearm from Denny' : completionPending === 'P00' ? '$450  Ã‚Â·  Red Book and cassette recovered' : Object.hasOwn(PEOPLE_JOBS,completionPending.toLowerCase()) ? 'Recorded in Missions & Objectives' : '$' + state.campaign.lastPayout);
       // Denny's scene has played out on the audio clock, which can run ahead of a hitching simulation.
       if (completionPending === 'M05') endCourtesyDebrief(state);
       completionPending = null;
@@ -1887,6 +1943,7 @@ function frame(now: number): void {
     snowCover: surfaceLevel(climate, current.time, 'snow'), thunder: stormPulse(climate, current.time, 1.8),
     horn: !!vehicle && !vehicle.flight && started && (input.horn || !!current.yard && current.time < yardHornUntil),
     engineRevs: driving?.revs, engineRunning: driving?.running, tireSlip: driving?.tireSlip,
+    vehicleDamage: vehicle && driving ? { ...driving.condition, id: vehicle.id, time: current.time } : undefined,
     driving: vehicle && driving ? { id: vehicle.id, body: resolveVehicleModel(vehicle).visual.body, gear: driving.gear,
       steering: vehicle.steering, glassStress: vehicle.damage
         ? Math.max(vehicle.damage.front * .85, vehicle.damage.rear * .85, vehicle.damage.left * .95, vehicle.damage.right * .95)

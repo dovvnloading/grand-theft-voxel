@@ -113,7 +113,7 @@ export function revealLottery(s: GameState, id: number): LotteryResult {
 
 function snapshotPrizeCar(car: VehicleState): VehicleSnapshot {
   return { id: car.id, kind: car.kind, modelId: car.modelId, x: car.x, z: car.z, heading: car.heading,
-    health: car.health, color: car.color, ...(car.damage ? { damage: { ...car.damage } } : {}) };
+    health: car.health, color: car.color, ...(car.damage ? { damage: structuredClone(car.damage) } : {}) };
 }
 
 /** Receipts are consumed only after an entire award can be delivered. */

@@ -1,3 +1,4 @@
+import { buildIndustrialDistricts } from './industrial';
 import { buildWeighbridge } from './bell-weighbridge';
 import { buildLotteryRetailers } from './lottery-retailers';
 import * as THREE from 'three';
@@ -900,6 +901,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   const streetContext = buildStreetContext(b, CITY_DRESSING);
   const streetGrain = buildStreetGrain(b, namedExteriorParts);
   const helipads = buildHelipads(root, b, sign, pool);
+  buildIndustrialDistricts(b, sign, pool);
   batch.build(root);
   const livingTrees = createCityTrees(trees, uniforms);
   root.add(livingTrees.group); textures.push(livingTrees.atlas);

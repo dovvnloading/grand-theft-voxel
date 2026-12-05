@@ -49,6 +49,8 @@ Thread an Aster hatchback through traffic, carry a load in a Union Panel, or fee
 
 **The car carries the consequences.** Front, rear and side impacts crumple the panels they hit, scrape the paint, shatter glass and break individual lamps. Severe engine damage costs acceleration. The chassis pitches under acceleration and braking, rolls through a turn, and settles on its suspension while the tires stay planted. Automatic gears, engine revs, lateral tire scrub and persistent skid marks give the driving more feedback.
 
+**Every tire has a condition of its own.** Punctures lose pressure, flats pull the car off line, and blowouts tear away rubber until exposed rims scrape sparks from the road. Grip, braking, wheel alignment and the car's stance change with the damage; ease off and countersteer to recover. Independent headlight and tail-light failures, broken lens fragments, road grime and persistent component wear carry across the fleet and saved vehicles. [Tire failures, component aiming and repairs](docs/50-vehicle-damage-and-wear.md).
+
 **Headlights light the street.** Dipped halogen beams project from the actual lamps onto road surfaces and nearby objects, with occlusion in high graphics mode. Parked cars shut their lights off; a crushed lamp loses its beam. No solid headlight wedges float over the asphalt.
 
 **Smoke is a warning; fire is a reason to get out.** Critical impacts or incendiary hits can start an engine fire. There is an eight-second escape window before the blast, with a visible dashboard warning. Exit with **E** or controller **Y**, move clear, or use the **extinguisher** from the arsenal. An explosion throws debris, scorches the road, damages nearby vehicles and people, and can ignite another car with its own escape window. Buildings block blast damage. Wrecks burn down into blackened shells. Repair kits and garages restore damage; saved games retain the dents and any fire already in progress. [Vehicle systems and validation](docs/38-vehicle-overhaul.md)
@@ -84,6 +86,23 @@ Returns include the original stake; a clean-driving bonus can add to the payout.
 **Race hard, and own what you do.** A scrape is different from a deliberate ram. Repeated hostile contact brings penalties and retaliation from the rival you hit. Weapons break up the event, forfeit the pot and draw police attention. Crew reputation and individual grudges persist. Leaving the shift does not refund a paid entry. You can retire from the pause menu; discovered routes and results stay in the journal.
 
 [Street racing rules, systems and release notes](docs/street-racing.md) · [Dialogue and recording credits](docs/street-racing-audio.md)
+
+### Deadweight: clock in, then count the cost
+
+**Eight playable industrial story assignments and two repeatable legal jobs** give Mara a working route through Brine Ship Repair, Vesper Freight Exchange, Quinn Scrapworks and Union Garage. Start with inspection rounds and paid lifting work. A short manifest leads to an off-book heroin shipment, a murdered freight checker, a witness extraction and a final choice about a ledger that carries Mara's own signature. Ordinary crane and maintenance shifts stay available after qualification.
+
+Open **Pause → Industrial work · Deadweight**, choose **Route to the next shift**, then sign on **on foot at Brine's ochre work board** in eastern Breakwater. Industrial work is available to Mara between ordinary assignments, with pursuit clear. The opening job teaches the machinery; each later job adds actual inspection, carrying, combat, escort or decision objectives. The work record retains completed jobs, pay, best cargo condition and the final outcome. Continuing a saved assignment restarts its current stage from the recorded checkpoint.
+
+**Gantry 04 is playable.** Its bridge and trolley move over an open apron, the hook raises and lowers, and suspended freight swings as the operator accelerates and brakes. Center the hook, attach the load, lift clear, control the swing and land inside the marked receiving area. Hard drops damage the cargo and reduce repeatable shift pay. The work ticket shows the hook, cargo, destination, height, swing and condition.
+
+| Default gantry control | Action |
+| --- | --- |
+| **WASD / left stick** | Move the trolley and travelling bridge. |
+| **Hold Q + W/S / controller X + forward/back / touch SIGNAL + direction** | Raise or lower the hook. |
+| **E / controller Y / touch USE** | Take the console, then attach or release a load. |
+| **Space / controller B / touch DODGE** | Leave the controls; the brake holds the unfinished lift. |
+
+The working yards now have bolted crane supports, a maintenance rack, manifest desk, bottle cage, welding bench, dispatch booth, time clock, hydraulic scrap press, worn loading paint and drainage. The murder scene uses covered remains and blood governed by **Full / Reduced / Off**. Mission dialogue ships as subtitles with stable recording IDs and performance directions for later voiceover. [Mission guide and complete recording script](docs/50-industrial-deadweight.md).
 
 ### Twenty open doors
 

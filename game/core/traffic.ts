@@ -1,5 +1,6 @@
 import { clearIndexedRouteSegment, worldCollisionIndex } from '../navigation';
 import { vehicleSpec } from '../vehicle-catalog';
+import { vehicleDamageHandling } from './vehicle-damage';
 import { countyCruiseSpeed } from './county-vehicles';
 import { regionalRouteAllowed } from './regional-traffic';
 import { streetLineOfSight, hearsAt } from './street-senses';
@@ -245,6 +246,10 @@ export function trafficInput(s: GameState, car: VehicleState, dt: number, w: Wor
   desired = Math.min(desired * (chasing ? 1.38 : fleeing ? 1.21 : driver.mood === 'irritated' ? 1.06 : 1),
     spec.topSpeed * .62, sample.cornerSpeed);
   if (car.health < 40) desired *= .65 + car.health * .008;
+  // Ambient drivers nurse damaged running gear instead of demanding full speed
+  // while the shared physics pulls a flat tire across the lane.
+  const condition = vehicleDamageHandling(car, s.time);
+  desired *= Math.max(.22, Math.min(condition.grip, condition.topSpeed));
   if (sample.distanceFromPath > 3) desired = Math.min(desired, 5.5);
   let aim = passingAim(s, car, w, memory, sample, dt);
   if (memory.pass) desired = Math.min(desired, memory.pass.speedLimit);

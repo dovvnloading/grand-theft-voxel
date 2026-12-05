@@ -2,6 +2,7 @@ import { freshLoadout, snapshotLoadout, WEAPON_AMMO, WEAPONS, type Equipment, ty
 import { supplyLead } from '../supplies';
 import { worldCollisionIndex } from '../navigation';
 import { resolveVehicleModel } from '../vehicle-catalog';
+import { vehicleComponentAimLine } from './vehicle-component-targeting';
 import { damageCivilian, type CrowdPedestrian } from './crowd';
 import { damageNpc, type ActorEmit } from './actors';
 import { applyPlayerDamage, clipProjectileHeight, hasCombatStatus, PROJECTILE_HEIGHT } from './combat';
@@ -60,7 +61,7 @@ export function equipWeapon(s: GameState, id: Equipment): boolean {
 }
 interface Hooks {
   sizes: Record<VehicleKind, { width: number; length: number }>;
-  hitCar: (car: VehicleState, amount: number, dx?: number, dz?: number, source?: DamageSource) => void;
+  hitCar: (car: VehicleState, amount: number, dx?: number, dz?: number, source?: DamageSource, hit?: Vec2 & { y?: number }) => void;
   report: () => void;
   firearmTrace?: (weapon: WeaponId, from: Vec2 & { y?: number }, to: Vec2 & { y?: number }) => void;
   emit: ActorEmit;
@@ -76,7 +77,7 @@ function effect(h: Hooks, at: Vec2, weapon: WeaponId, kind: WeaponEffect['kind']
     weaponFx: { weapon, kind, traces, heading, surface, muzzleClearance, projectileId } });
 }
 function damage(s: GameState, w: WorldDefinition, h: Hooks, target: Target, amount: number,
-  source: DamageSource = 'firearm', origin: Vec2 = s.player, strength = .5): void {
+  source: DamageSource = 'firearm', origin: Vec2 = s.player, strength = .5, hit?: Vec2 & { y?: number }): void {
   const before = target.health;
   const dx = target.x - origin.x, dz = target.z - origin.z, length = Math.hypot(dx, dz) || 1;
   if (isAnimalTarget(target)) {
@@ -84,7 +85,7 @@ function damage(s: GameState, w: WorldDefinition, h: Hooks, target: Target, amou
     return;
   }
   if ('kind' in target) {
-    h.hitCar(target, amount, dx / length, dz / length, source);
+    h.hitCar(target, amount, dx / length, dz / length, source, hit);
     if (target.health < before) s.arsenal.hitMarker = .18;
     return;
   }
@@ -306,7 +307,7 @@ function advance(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, dt: numb
   f.z += f.dz * traveled;
   f.travel += Math.min(remainingRange, f.weapon === 'roman-candle' ? Math.hypot(hit.length, f.y - previousY) : hit.length);
   if (disc && hit.solid) {
-    if (hit.target) damage(s, w, h, hit.target, WEAPONS[f.weapon].damage);
+    if (hit.target) damage(s, w, h, hit.target, WEAPONS[f.weapon].damage, 'firearm', f, .5, { x: hit.x, z: hit.z, y: f.y });
     effect(h, f, f.weapon, 'bounce', undefined, undefined, surfaceOf(hit.target));
     if (++f.bounces > 2 || (hit.nx === 0 && hit.nz === 0)) return false;
     const dot = f.dx * hit.nx + f.dz * hit.nz;
@@ -341,7 +342,8 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId, poi
   const projectile = id === 'dead-letter' || id === 'roman-candle' || id === 'depth-charge' || id === 'eventide';
   const sourceY = id === 'roman-candle' ? PROJECTILE_HEIGHT : projectile ? 1.1 : 1.05;
   const pitch = id === 'depth-charge' || id === 'eventide' || id === 'roman-candle' && a.lock.locked ? { range: spec.range, endHeight: sourceY, slope: 0 }
-    : animalAimLine(s, w, from, Math.sin(angle), -Math.cos(angle), spec.range, sourceY, pointerDistance);
+    : vehicleComponentAimLine(s, w, from, Math.sin(angle), -Math.cos(angle), spec.range, sourceY, pointerDistance,
+      animalAimLine(s, w, from, Math.sin(angle), -Math.cos(angle), spec.range, sourceY, pointerDistance));
   if (projectile && a.flights.length >= 24) { a.cooldown = .15; return; }
   const clearanceY = id === 'roman-candle' ? PROJECTILE_HEIGHT : 1.05;
   const muzzleClearance = trace(s, w, h, from, Math.sin(angle), -Math.cos(angle), 2.5,
@@ -372,8 +374,9 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId, poi
     });
     if (id === 'roman-candle') clearWeaponLock(a.lock);
   } else {
-    const hits = new Map<Target, number>(),
+    const hits = new Map<Target, { amount: number; hit?: Vec2 & { y?: number } }>(),
       rays = id === 'coachlight' ? 7 : 1;
+    const vehicleHits: { target: VehicleState; hit: Vec2 & { y?: number }; amount: number }[] = [];
     for (let i = 0; i < rays; i++) {
       const baseSpread =
         rays > 1 ? (i - 3) * 0.062 + Math.sin(a.shots * 1.5 + i) * 0.012 : id === 'switchback' ? Math.sin(a.shots * 2.51) * 0.047 : 0;
@@ -384,7 +387,13 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId, poi
       h.firearmTrace?.(id, traceFrom, traceTo);
       traces.push({ from: traceFrom, to: traceTo, hit: hit.solid,
         surface: hit.solid ? surfaceOf(hit.target) : undefined, normal: hit.solid ? { x: hit.nx, z: hit.nz } : undefined });
-      if (hit.target) hits.set(hit.target, (hits.get(hit.target) ?? 0) + spec.damage);
+      if (hit.target && 'kind' in hit.target && id !== 'relay') {
+        vehicleHits.push({ target: hit.target, amount: spec.damage, hit: { x: hit.x, z: hit.z, y: sourceY + pitch.slope * hit.length } });
+      } else if (hit.target) {
+        const previous = hits.get(hit.target);
+        hits.set(hit.target, { amount: (previous?.amount ?? 0) + spec.damage,
+          hit: previous?.hit ?? { x: hit.x, z: hit.z, y: sourceY + pitch.slope * hit.length } });
+      }
       if (id === 'relay' && hit.target) {
         let last = hit.target;
         for (let j = 0; j < 2; j++) {
@@ -397,12 +406,13 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId, poi
           if (!next) break;
           traces.push({ from: isAnimalTarget(last) ? { ...position(last), y: animalBody(last).centerY } : position(last),
             to: isAnimalTarget(next) ? { ...position(next), y: animalBody(next).centerY } : position(next), hit: true, surface: surfaceOf(next) });
-          hits.set(next, spec.damage * (0.72 - j * 0.19));
+          hits.set(next, { amount: spec.damage * (0.72 - j * 0.19) });
           last = next;
         }
       }
     }
-    for (const [target, amount] of hits) damage(s, w, h, target, amount, id === 'relay' ? 'electric' : 'firearm');
+    for (const [target, hit] of hits) damage(s, w, h, target, hit.amount, id === 'relay' ? 'electric' : 'firearm', from, .5, hit.hit);
+    for (const hit of vehicleHits) damage(s, w, h, hit.target, hit.amount, 'firearm', from, .5, hit.hit);
   }
   a.bloom = Math.min(1, a.bloom + (id === 'switchback' ? .12 : id === 'coachlight' ? .36 : .22));
   effect(h, from, id, 'shot', traces, angle, undefined, muzzleClearance, projectile ? a.shots : undefined);

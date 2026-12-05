@@ -37,7 +37,7 @@ import { defaultVehicleModel, vehicleDefinition } from '../vehicle-catalog';
 import { WEAPON_CATALOG, WEAPON_ORDER, type FirearmId, type WeaponId } from '../weapon-catalog';
 import { createCombatState, type CombatSnapshot, type WeaponAmmo } from './combat';
 import type { CampaignState, Checkpoint, CityState, CourtesyStage, GameState, MissionState, NightProgress, NpcSnapshot, SideJobState, VehicleDamageState, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
-import { VEHICLE_FIRE_SUPPRESSION_TIME, VEHICLE_WRECK_FIRE_TIME } from './vehicle-damage';
+import { VEHICLE_FIRE_SUPPRESSION_TIME, VEHICLE_WRECK_FIRE_TIME, VEHICLE_ODOMETER_LIMIT, vehicleWheelLayout } from './vehicle-damage';
 import { readFriday } from './friday-save';
 import { readProtagonists, readRare } from './rare-save';
 import { rareDefinition } from '../rare-events';
@@ -45,6 +45,7 @@ import { BUSINESSES, businessDefinition, businessMission } from '../business-con
 import { BUSINESS_CUSTOMER_ID, BUSINESS_REPEAT_LIMIT, businessCustomerId } from './businesses';
 import { readBusinesses } from './business-save';
 import { readStreetRacing } from './street-racing-save';
+import { readIndustrial } from './industrial-save';
 import { readLottery } from './lottery-save';
 import { LOTTERY_PRIZE_CARS, isLotteryPrizeVehicle } from '../lottery';
 import { ferryBoardingWindow } from '../city-content';
@@ -280,11 +281,12 @@ const authoredModels = new Map<string, readonly string[]>([
   ['m02-partner', ['union-panel', 'lou-panel']],
   [TEST_CAR, ['vandal-gt']],
 ]);
-function readVehicleDamage(value: unknown, health: number, label: string): VehicleDamageState | undefined {
+function readVehicleDamage(value: unknown, health: number, label: string, car: { kind: VehicleKind; modelId: string }): VehicleDamageState | undefined {
   // Version-one saves remain valid without the additive damage record.
   if (value === undefined) return undefined;
   const source = object(value, `${label} damage`);
-  const keys = ['front', 'rear', 'left', 'right', 'heat', 'burning', 'fireTime', 'exploded', 'suppression', 'lastHealth'];
+  const keys = ['front', 'rear', 'left', 'right', 'heat', 'burning', 'fireTime', 'exploded', 'suppression', 'lastHealth',
+    'wheels', 'lamps', 'engine', 'grime', 'odometer'];
   if (Object.keys(source).some(key => !keys.includes(key))) fail(`${label} damage has unknown fields.`);
   const damage: VehicleDamageState = {
     front: number(source.front, `${label} front panel`, 0, 1), rear: number(source.rear, `${label} rear panel`, 0, 1),
@@ -297,6 +299,38 @@ function readVehicleDamage(value: unknown, health: number, label: string): Vehic
   };
   if (damage.lastHealth !== health || damage.exploded && health > 0 || damage.burning && damage.heat !== 1)
     fail(`${label} damage disagrees with its condition.`);
+  for (const key of ['engine', 'grime'] as const) if (source[key] !== undefined)
+    damage[key] = number(source[key], `${label} ${key}`, 0, 1);
+  if (source.odometer !== undefined) damage.odometer = number(source.odometer, `${label} distance`, 0, VEHICLE_ODOMETER_LIMIT);
+  if (source.lamps !== undefined) {
+    const lamps = object(source.lamps, `${label} lamps`), lampKeys = ['frontLeft', 'frontRight', 'rearLeft', 'rearRight'] as const;
+    if (Object.keys(lamps).some(key => !(lampKeys as readonly string[]).includes(key))) fail(`${label} lamps have unknown fields.`);
+    damage.lamps = { frontLeft: number(lamps.frontLeft, `${label} left headlight`, 0, 1),
+      frontRight: number(lamps.frontRight, `${label} right headlight`, 0, 1),
+      rearLeft: number(lamps.rearLeft, `${label} left tail light`, 0, 1),
+      rearRight: number(lamps.rearRight, `${label} right tail light`, 0, 1) };
+  }
+  if (source.wheels !== undefined) {
+    const layout = vehicleWheelLayout(car), wheelKeys = ['id', 'integrity', 'pressure', 'tread', 'temperature', 'rubber', 'rim', 'suspension', 'punctured', 'blown'];
+    if (!Array.isArray(source.wheels) || source.wheels.length !== layout.length) fail(`${label} wheel layout does not match its model.`);
+    const seen = new Set<string>();
+    damage.wheels = (source.wheels as unknown[]).map((value, index) => {
+      const wheel = object(value, `${label} wheel ${index + 1}`);
+      const location = layout.find(item => item.id === wheel.id) ?? fail(`${label} wheel identity is invalid.`);
+      if (seen.has(location.id)) fail(`${label} wheel identity is invalid.`);
+      if (Object.keys(wheel).some(key => !wheelKeys.includes(key))) fail(`${label} wheel has unknown fields.`);
+      seen.add(location.id);
+      const condition = { id: location.id,
+        integrity: number(wheel.integrity, `${label} tire integrity`, 0, 1), pressure: number(wheel.pressure, `${label} tire pressure`, 0, 1),
+        tread: number(wheel.tread, `${label} tire tread`, 0, 1), temperature: number(wheel.temperature, `${label} tire heat`, 0, 1),
+        rubber: number(wheel.rubber, `${label} tire rubber`, 0, 1), rim: number(wheel.rim, `${label} rim condition`, 0, 1),
+        suspension: number(wheel.suspension, `${label} suspension condition`, 0, 1),
+        punctured: boolean(wheel.punctured, `${label} puncture`), blown: boolean(wheel.blown, `${label} blowout`) };
+      if (condition.blown && (!condition.punctured || condition.pressure !== 0)
+        || location.solid && (condition.punctured || condition.blown || condition.pressure !== 1)) fail(`${label} tire state is inconsistent.`);
+      return condition;
+    });
+  }
   return damage;
 }
 
@@ -313,7 +347,7 @@ function readVehicle(value: unknown, world: WorldDefinition, label: string, mini
   const authored = authoredModels.get(car.id as string);
   if (authored && !authored.includes(model.id)) fail(`${label} model does not match the authored vehicle.`);
   const health = number(car.health, `${label} condition`, minimumHealth, 100);
-  const damage = readVehicleDamage(car.damage, health, label);
+  const damage = readVehicleDamage(car.damage, health, label, { kind: model.kind, modelId: model.id });
   let flight: VehicleSnapshot['flight'];
   if (car.flight !== undefined) {
     if (model.visual.body !== 'helicopter') fail(`${label} cannot carry flight state.`);
@@ -421,7 +455,7 @@ function readStory(value:unknown, courtesy:CourtesyStage, paid:Set<string>):Stor
   const hasRide=supplierRide || ['m06_keys','m06_drive','m07_ride','m09_ride'].includes(stage);
   if (supplierRide && p.ride!==SUPPLIER_TRUCK || hasRide!== (p.ride!==null) || p.ride!==null && !validId(p.ride) ||
       (stage==='m06_drive'||stage==='m06_keys') && p.ride!==REPO_CAR) fail('Story transport is inconsistent.');
-  const palletTravel=p.palletTravel===undefined?0:number(p.palletTravel,'Mercer’s pallet position',0,1);
+  const palletTravel=p.palletTravel===undefined?0:number(p.palletTravel,'Mercerâ€™s pallet position',0,1);
   if(palletTravel>0&&p.mercer!=='protected')fail('The consignment belongs to the supplier route.');
   return {stage,mercer:p.mercer as StoryProgress['mercer'],palletTravel,first:p.first as StoryProgress['first'],fares,privacy:p.privacy as StoryProgress['privacy'],ride:p.ride as string|null};
 }
@@ -765,7 +799,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (awaitingTicket(missionState.stage) && missionState.evidence || stage === 'debrief' && !missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
   const businessReceiptLimit = BUSINESSES.reduce((count, definition) => count + (BUSINESS_REPEAT_LIMIT + definition.missions.length) * 2, 0);
-  if (!Array.isArray(ledger) || ledger.length > 40_114 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|friday_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|race_pay_[1-9]\d{0,4}|rare_pay_[mk]\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
+  if (!Array.isArray(ledger) || ledger.length > 60_123 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|friday_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|industrial_pay_[a-z0-9-]+_\d+|race_pay_[1-9]\d{0,4}|rare_pay_[mk]\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
   if (paid.has('delivery_pay') !== missionState.deliveryRewarded || paid.has('p00_pay') !== missionState.rewarded) fail('Reward records do not match the checkpoint.');
   const sideCompleted = number(cp.sideCompleted, 'Repo count', 0, 10_000, true);
@@ -871,6 +905,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   }else if(highRide)fail('Unexpected chapter transport.');
   const retaliation=readRate(cp.retaliation,paid,campaign.m03Approach);
 
+  const industrial = readIndustrial(cp.industrial, paid, fail);
   const lottery = readLottery(cp.lottery, seed, paid, time, world, readVehicle, fail);
   const rare = readRare(cp.rare, world, readVehicle, fail), protagonists = readProtagonists(cp.protagonists, world, fail);
   if (cp.protagonistVehicles !== undefined && (!Array.isArray(cp.protagonistVehicles) || cp.protagonistVehicles.length > 2)) fail('Invalid protagonist vehicles.');
@@ -959,7 +994,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (city.active && !city.freeRoam && stage !== 'offer' && (!missionState.completed || !['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(campaign.stage))) fail('The city contract overlaps an active story encounter.');
   const sirenTestActive = campaign.testGate >= 0 && campaign.testGate < TEST_DONE;
   if (city.active && sirenTestActive) fail('A city job overlaps the circuit or detour.');
-  if (city.active && ['seized', 'escape', 'return'].includes(campaign.courtesy)) fail('A city job overlaps Marr’s seizure.');
+  if (city.active && ['seized', 'escape', 'return'].includes(campaign.courtesy)) fail('A city job overlaps Marrâ€™s seizure.');
   if ((city.freeRoam || city.active || city.trackedContractId || city.found.length || Object.keys(city.completed).length) && !playerPose) fail('The city checkpoint player position is missing.');
   // Version 1 originally persisted only the completed ticket count. When the
   // additive fields are present, restore the issued ticket rather than rolling
@@ -1038,6 +1073,12 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   const loadout = readLoadout(cp.loadout, { city, campaign, mission: missionState }, time), combat = readCombat(cp.combat);
   const safehouse = readSafehouse(cp.safehouse, world, missionState.completed, loadout, combat);
   const racing = readStreetRacing(cp.racing, paid, fail), holdups = readHoldups(cp.holdups, time, world);
+  if (industrial?.active && (city.active || businessRun || sideJob?.active || rare?.active || county?.work || racing?.entry
+    || safehouse.inside || lottery.vacation.trip || protagonists?.active === 'kian'
+    || sirenTestActive || ['seized', 'escape', 'return'].includes(campaign.courtesy)
+    || story.stage !== 'done' && !story.stage.endsWith('_offer')
+    || retaliation && !['meeting', 'terms', 'done'].includes(retaliation.stage)))
+    fail('The industrial assignment overlaps another activity.');
   if(!open && safehouse.garage && isCountyFleetCar(safehouse.garage.id))fail('The garaged county vehicle requires a pass.');
   if (playerVehicle.health < 1 && !atOpenHomeBay(safehouse, playerVehicle)) fail('Vehicle condition is out of range.');
   if (safehouse.inside && (!playerPose || playerPose.vehicleId !== null)) fail('An interior save requires an on-foot player.');
@@ -1084,6 +1125,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     if (rare?.active && (city.active || sideJob?.active || county?.work || story.stage !== 'done' && !story.stage.endsWith('_offer') || retaliation && !['meeting','terms','done'].includes(retaliation.stage))) fail('The rare encounter overlaps another activity.');
   }
   const checkpoint: Checkpoint = {
+    industrial,
     lottery,
     animals: animalSnapshot(restoreAnimalState(seed, cp.animals)),
     animalInjury: restoreAnimalInjury(cp.animalInjury, 100, protagonists?.active ?? 'mara'),
