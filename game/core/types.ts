@@ -251,6 +251,8 @@ export interface DamageImpact {
   targetId: string;
   instigatorId?: string;
   targetKind: 'player' | 'npc' | 'civilian' | 'animal' | 'vehicle' | 'world';
+  /** Actor awareness immediately before damage applied its own stun/reaction. */
+  targetWasConscious?: boolean;
   directionX: number; directionZ: number;
   /** Strength is normalized to [0, 1]; damage remains health points. */
   damage: number; fatal: boolean; strength: number;

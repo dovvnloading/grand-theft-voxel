@@ -1,6 +1,7 @@
 import { HomeArtLibrary } from './safehouse-art';
 import { EmergencyResponseSet } from './emergency-response';
 import { CivicServiceSet } from './civic-services';
+import { streetWorkGroundHeight } from './civic-ground';
 import { civicActorLook, civicCrew, dressCivicActor, dressIncidentFirefighter, poseCivicActor, poseIncidentSpray } from './civic-actors';
 import { SafehouseFrontage, SafehouseInterior } from './safehouse';
 import { VenueFrontages, VenueInterior } from './venues';
@@ -612,7 +613,9 @@ export class GameRenderer {
       const x = vehicle?.position.x ?? THREE.MathUtils.lerp(previous.x, actor.x, alpha);
       const z = vehicle?.position.z ?? THREE.MathUtils.lerp(previous.z, actor.z, alpha);
       const heading = angleLerp(previous.heading, actor.heading, alpha);
-      view.group.position.set(x, noScriptFloorAt(actor), z); view.group.visible = !titleMode;
+      const serviceGround = view.body.userData.civicEquipment || view.body.userData.incidentFireKit;
+      view.group.position.set(x, serviceGround && !riding ? streetWorkGroundHeight(x, z) - .03 : noScriptFloorAt(actor), z);
+      view.group.visible = !titleMode;
       view.body.visible = !riding && actor.id !== 'rare-k06-ram'; view.body.rotation.y = -heading;
       if (partner) { view.body.rotation.set(0, -heading, 0); view.body.position.set(0, 0, 0); }
       view.body.scale.setScalar(1);
@@ -653,7 +656,7 @@ export class GameRenderer {
       if (civic) poseCivicActor(view.body, actor, civic, state.time, this.reducedMotion,
         state.civic?.scenes.find(scene => scene.crew.includes(civic))?.signal?.cabinet);
       const spraying = state.worldIncidents?.scene?.cast.find(cast => cast.id === actor.id)?.spray;
-      if (spraying && actor.health > 0 && actor.stunTimer <= 0 && !actor.reaction && !riding) poseIncidentSpray(view.body);
+      if (spraying && actor.health > 0 && actor.stunTimer <= 0 && !actor.reaction && !riding) poseIncidentSpray(view.body, spraying.target);
       poseNoScriptActor(view.body, actor, state, this.reducedMotion);
       poseNoScriptOfficer(view.body, actor);
       if (actor.id==='story-foreman') {

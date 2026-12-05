@@ -14,7 +14,8 @@ import { walkTo as walkActorTo } from './actors';
 import { hasCombatStatus } from './combat';
 import { clearFootSegment } from './foot-navigation';
 import { streetLineOfSight } from './street-senses';
-import { senseTraffic, trafficManeuverClear, type TrafficObservation } from './traffic-perception';
+import { releaseTrafficManeuver, reserveTrafficManeuver, senseTraffic, trafficManeuverClear, trafficManeuverPreempted,
+  type TrafficManeuverPoint, type TrafficObservation } from './traffic-perception';
 import { rememberTrafficPath, trafficControlDecision } from './traffic-controls';
 import { buildTrafficPath, sampleTrafficPath, trafficAngle, trafficRoadRoute, type TrafficPath } from './traffic-routing';
 import { vehicleDamageHandling } from './vehicle-damage';
@@ -295,13 +296,23 @@ export function exitRoute(car: VehicleState, road: Pick<IncidentRoad, 'axis' | '
 }
 
 // ---- Driving ----
+type ReverseRecovery = { phase: 'centering'; until: number }
+  | { phase: 'backing' | 'braking'; from: TrafficManeuverPoint; rear: TrafficManeuverPoint; tick: number; until: number };
 interface Drive { path: TrafficPath; cursor?: number; mode: 'arrive' | 'leave'; cruise: number; nextSense: number; hazard?: TrafficObservation;
-  waiting: number; recoverAfter: number; arrived: boolean; started: number }
+  waiting: number; recoverAfter: number; arrived: boolean; started: number; finish: Vec2[]; arrivalRepathAt: number;
+  state: GameState; recovery?: ReverseRecovery }
 const drives = new WeakMap<VehicleState, Drive>();
 const idle = (): GameInput => ({ throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false });
 export function startDrive(s: GameState, car: VehicleState, route: readonly Vec2[], mode: Drive['mode'], w: WorldDefinition, cruise = 11): boolean {
   if (route.length < 2) return false;
-  drives.set(car, { path: buildTrafficPath(car, route.map(point), false, w), mode, cruise, nextSense: 0, waiting: 0, recoverAfter: 0, arrived: false, started: s.time });
+  const target = route[route.length - 1];
+  let finishAt = route.length - 2;
+  while (finishAt > 0 && gap(route[finishAt], target) < 12) finishAt--;
+  forgetDrive(car);
+  // A borrowed ambient car may also have a pass or pull-over reservation.
+  releaseTrafficManeuver(s, car.id);
+  drives.set(car, { path: buildTrafficPath(car, route.map(point), false, w), mode, cruise, nextSense: 0, waiting: 0, recoverAfter: 0,
+    arrived: false, started: s.time, finish: route.slice(finishAt).map(point), arrivalRepathAt: 0, state: s });
   car.driver = 'traffic'; car.route = []; car.routeIndex = 0; car.stuckTimer = 0; car.reverseTimer = 0;
   return true;
 }
@@ -309,20 +320,103 @@ export type IncidentDrive = Drive;
 export const driving = (car: VehicleState): IncidentDrive | undefined => drives.get(car);
 /** Parks the car where it stands, with nobody at the wheel. */
 export function stopDrive(car: VehicleState): void {
-  drives.delete(car); car.driver = null; car.vx = 0; car.vz = 0; car.speed = 0; car.stuckTimer = 0; car.reverseTimer = 0;
+  forgetDrive(car); car.driver = null; car.vx = 0; car.vz = 0; car.speed = 0; car.stuckTimer = 0; car.reverseTimer = 0;
 }
 /** Releases the route without touching the car: the player may already be driving it. */
-export function forgetDrive(car: VehicleState): void { drives.delete(car); }
+export function forgetDrive(car: VehicleState): void {
+  const drive = drives.get(car);
+  if (drive) releaseTrafficManeuver(drive.state, car.id);
+  drives.delete(car);
+}
+function cancelRecovery(car: VehicleState, drive: Drive): void {
+  if (drive.recovery) releaseTrafficManeuver(drive.state, car.id);
+  drive.recovery = undefined; drive.nextSense = 0; drive.hazard = undefined;
+  car.reverseTimer = 0;
+}
+/** The published sweep and actual reverse are both straight. Centre the wheels
+ * at rest first, then keep the fixed rear target instead of extending the
+ * reservation behind a moving vehicle. No trailer body is assumed to fit it. */
+function recoveryInput(s: GameState, car: VehicleState, drive: Drive, dt: number, w: WorldDefinition): GameInput | undefined {
+  const recovery = drive.recovery;
+  if (!recovery) return;
+  const controls = { ...idle(), brake: 1 };
+  if (s.time >= recovery.until || car.towedBy || s.vehicles.some(other => other.towedBy === car.id)) {
+    cancelRecovery(car, drive); return controls;
+  }
+  if (recovery.phase === 'centering') {
+    if (Math.hypot(car.vx, car.vz) > .12 || Math.abs(car.steering) > .025) return controls;
+    const from = { ...point(car), heading: car.heading };
+    const rear = { x: car.x - Math.sin(car.heading) * 4.5, z: car.z + Math.cos(car.heading) * 4.5, heading: car.heading };
+    if (!trafficManeuverClear(s, car, w, rear, 2)) { cancelRecovery(car, drive); return controls; }
+    reserveTrafficManeuver(s, car, [rear], 6);
+    drive.recovery = { phase: 'backing', from, rear, tick: s.tick, until: s.time + 6 };
+    car.reverseTimer = 1.1;
+    // Let all drivers publish before moving. A higher-priority same-tick
+    // commitment can then preempt this recovery before its first reverse step.
+    return controls;
+  }
+  const fx = Math.sin(recovery.from.heading), fz = -Math.cos(recovery.from.heading);
+  const dx = car.x - recovery.from.x, dz = car.z - recovery.from.z;
+  const progress = -(dx * fx + dz * fz), spec = vehicleSpec(car);
+  const deviation = Math.abs(dx * -fz + dz * fx)
+    + Math.abs(trafficAngle(car.heading, recovery.from.heading)) * Math.hypot(spec.width, spec.length) / 2;
+  if (trafficManeuverPreempted(s, car) || progress < -.15 || progress > 4.5 || deviation > .12
+    || !trafficManeuverClear(s, car, w, recovery.rear, Math.max(.5, car.reverseTimer + .7))) {
+    cancelRecovery(car, drive); return controls;
+  }
+  if (s.tick === recovery.tick) return controls;
+  if (recovery.phase === 'backing') {
+    car.reverseTimer = Math.max(0, car.reverseTimer - dt);
+    if (car.reverseTimer === 0 || progress >= 3) recovery.phase = 'braking';
+    else {
+      const forward = car.vx * Math.sin(car.heading) - car.vz * Math.cos(car.heading);
+      if (forward < -2) controls.brake = .35;
+      else { controls.throttle = -.48; controls.brake = 0; }
+    }
+  }
+  // Keep the reservation during the stop, then release it before normal
+  // forward routing resumes. Collisions or a new obstacle cancel immediately.
+  if (recovery.phase === 'braking' && Math.hypot(car.vx, car.vz) < .12) cancelRecovery(car, drive);
+  return controls;
+}
+/** A collision can put a stopped car beyond the last path projection without
+ * delivering it to the stand. Rejoin its approach through the road network;
+ * never latch arrival remotely or ask it to turn around against the curb. */
+function recoverArrival(s: GameState, car: VehicleState, drive: Drive, w: WorldDefinition): boolean {
+  if (s.time < drive.arrivalRepathAt) return false;
+  drive.arrivalRepathAt = s.time + 2;
+  let finish = drive.finish;
+  const target = finish[finish.length - 1];
+  if (gap(finish[0], target) < 12) {
+    const previous = finish[finish.length - 2];
+    const road = roadFrame({ ...target, heading: headingTo(previous, target) }, w);
+    finish = [roadPoint(road, alongOf(road, target) - road.direction * 18, road.side * T.laneOffset),
+      roadPoint(road, alongOf(road, target) - road.direction * 8, road.side * 4.1), target];
+  }
+  const route = trafficRoadRoute(car, finish[0], w);
+  if (route.length < 2 || gap(route[route.length - 1], finish[0]) > 4.5) return false;
+  cancelRecovery(car, drive);
+  drive.path = buildTrafficPath(car, [...route, ...finish.map(point)], false, w);
+  drive.cursor = undefined; drive.arrived = false; drive.hazard = undefined; drive.nextSense = 0; drive.waiting = 0;
+  car.stuckTimer = car.reverseTimer = 0;
+  return true;
+}
 /** Steering and speed match the ambient driver; the shared sensor brakes for cars, people and walls. */
 export function incidentDriveInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition): GameInput | undefined {
   const drive = drives.get(car);
   if (!drive) return undefined;
   const controls = idle();
-  if (car.health <= 0 || car.damage?.burning || drive.arrived) { controls.brake = 1; return controls; }
+  if (car.health <= 0 || car.damage?.burning) { cancelRecovery(car, drive); controls.brake = 1; return controls; }
+  const target = drive.finish[drive.finish.length - 1], atStand = gap(car, target) < 2.2;
+  if (drive.arrived && atStand) { cancelRecovery(car, drive); controls.brake = 1; return controls; }
+  if (drive.arrived) drive.arrived = false;
   const lookahead = clamp(3.1 + car.speed * .48, 3.4, 9.5);
   let sample = sampleTrafficPath(drive.path, car, drive.cursor, lookahead, 1);
   if (sample && sample.distanceFromPath > 9) sample = sampleTrafficPath(drive.path, car, undefined, lookahead, 1);
-  if (!sample) { controls.brake = 1; return controls; }
+  if (drive.mode === 'arrive' && sample && sample.remaining < 1.1 && !atStand && recoverArrival(s, car, drive, w)) {
+    sample = sampleTrafficPath(drive.path, car, undefined, lookahead, 1);
+  }
+  if (!sample) { cancelRecovery(car, drive); controls.brake = 1; return controls; }
   drive.cursor = sample.cursor;
   rememberTrafficPath(s, car, drive.path, sample.cursor);
   const spec = vehicleSpec(car), condition = vehicleDamageHandling(car, s.time);
@@ -333,11 +427,16 @@ export function incidentDriveInput(s: GameState, car: VehicleState, dt: number, 
   desired = Math.min(desired, Math.max(3.3, desired * clamp(1 - Math.abs(turn) * .55, .24, 1)));
   if (drive.mode === 'arrive') {
     desired = Math.min(desired, Math.sqrt(2 * 3.2 * Math.max(0, sample.remaining - .5)));
-    if (sample.remaining < 1.1 && car.speed < .8) { drive.arrived = true; controls.brake = 1; return controls; }
+    if (sample.remaining < 1.1 && atStand && car.speed < .8) {
+      cancelRecovery(car, drive); drive.arrived = true; controls.brake = 1; return controls;
+    }
   } else if (sample.remaining < 8) desired = Math.min(desired, Math.sqrt(2 * 3.2 * Math.max(0, sample.remaining - 1)));
   // The public road authority also owns municipal work routes and returning
   // responders. An active siren bypasses the lamps, never body-contact sensing.
   const authority = car.siren ? undefined : trafficControlDecision(s, car, w, dt);
+  if (authority?.holding && drive.recovery) {
+    cancelRecovery(car, drive); controls.steer = 0; controls.brake = 1; return controls;
+  }
   desired = Math.min(desired, authority?.speedLimit ?? Infinity);
   if (!drive.hazard || s.time >= drive.nextSense) {
     drive.nextSense = s.time + .12;
@@ -354,17 +453,12 @@ export function incidentDriveInput(s: GameState, car: VehicleState, dt: number, 
   const unintended = !authority?.holding && car.speed < .45
     && (desired > 2 && hazard.reason === 'clear' || hazard.reason === 'obstacle' && drive.waiting > 6);
   car.stuckTimer = unintended ? car.stuckTimer + dt : 0;
-  if (authority?.holding) car.reverseTimer = 0;
-  const rear = { x: car.x - Math.sin(car.heading) * 4.5, z: car.z + Math.cos(car.heading) * 4.5, heading: car.heading };
-  if (car.stuckTimer > 3 && s.time >= drive.recoverAfter) {
+  if (car.stuckTimer > 3 && s.time >= drive.recoverAfter && !drive.recovery) {
     car.stuckTimer = 0; drive.recoverAfter = s.time + 5; drive.cursor = undefined;
-    if (trafficManeuverClear(s, car, w, rear, 1.5)) car.reverseTimer = 1.1;
+    drive.recovery = { phase: 'centering', until: s.time + 1.5 };
   }
-  if (car.reverseTimer > 0) {
-    car.reverseTimer = Math.max(0, car.reverseTimer - dt);
-    if (trafficManeuverClear(s, car, w, rear, 1)) { controls.throttle = -.48; controls.brake = 0; controls.steer *= -.65; }
-    else { controls.throttle = 0; controls.brake = 1; car.reverseTimer = 0; }
-  }
+  const reverse = recoveryInput(s, car, drive, dt, w);
+  if (reverse) return reverse;
   if (authority?.holding && authority.speedLimit < .35) {
     controls.throttle = 0; controls.brake = 1; controls.handbrake = true;
   }

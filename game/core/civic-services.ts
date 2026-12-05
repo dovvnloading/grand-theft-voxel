@@ -6,7 +6,9 @@ import { createActor } from './actors';
 import { crimeAvailable } from './city-crime';
 import { hasCombatStatus } from './combat';
 import { clearFootSegment } from './foot-navigation';
+import { snapshotSuspect } from './police-identification';
 import { isAmbientTrafficDriver } from './traffic-personality';
+import { trafficJunctionHasCommittedTraffic } from './traffic-controls';
 import { trafficAngle } from './traffic-routing';
 import { vehicleBounds, vehicleExitPositions } from './vehicle-footprint';
 import { streetLineOfSight } from './street-senses';
@@ -160,8 +162,10 @@ function trafficStopSite(s: GameState, state: CivicState, w: WorldDefinition, h:
     subject.role = 'mission';
     addCrew(s, scene, patrol, 'officer', 1);
     startDrive(s, subject, [point(subject), roadPoint(road, road.along + d * 6, road.side * 4), subjectStand], 'arrive', w, 7);
-    startDrive(s, patrol, [point(patrol), roadPoint(road, road.along, road.side * 3),
-      roadPoint(road, alongOf(road, stand) - d * 5, road.side * 4.1), stand], 'arrive', w, 9);
+    // Use the full approach to move curbward. With a long civilian car, the
+    // old last two bends were only 0.1 m apart longitudinally: a sideways turn.
+    startDrive(s, patrol, [point(patrol), roadPoint(road, alongOf(road, stand) - d * 10, road.side * 4.1),
+      roadPoint(road, alongOf(road, stand) - d * 4, offsetOf(road, stand)), stand], 'arrive', w, 9);
     phase(scene, 'inbound');
     h.emit('vehicle', 'civic_stop_chirp', { x: patrol.x, z: patrol.z });
     return scene;
@@ -346,7 +350,9 @@ function stepCollection(c: Context, car: VehicleState): void {
   if (actor.mode === 'riding' && !deploy(c, car)) return;
   if (collection.compact > 0) { face(actor, car); return; }
   if (stop.bags <= 0) { stop.collected = true; beginBoarding(c); return; }
-  const hopper = carPoint(car, -(vehicleSpec(car).length / 2 + 1), vehicleSpec(car).width / 2 + .55);
+  // Keep the worker behind the actual opening. A curb-side diagonal throw
+  // intersects the hopper side wall before its bag can enter the recess.
+  const hopper = carPoint(car, -(vehicleSpec(car).length / 2 + 1), .45);
   if (crew.task === 'to-bin') {
     if (walk(actor, stop, 1.65, dt, s, w, .55)) { crew.task = 'lift'; crew.timer = T.pickupSeconds; cue(c, 'bin_lift', actor); }
   } else if (crew.task === 'lift') {
@@ -354,9 +360,9 @@ function stepCollection(c: Context, car: VehicleState): void {
     face(actor, stop); crew.timer = Math.max(0, crew.timer - dt);
     if (crew.timer === 0) { crew.carrying = true; crew.task = 'to-hopper'; }
   } else if (crew.task === 'to-hopper') {
-    if (walk(actor, hopper, 1.4, dt, s, w, .6)) { crew.task = 'load'; crew.timer = T.loadSeconds; }
+    if (walk(actor, hopper, 1.4, dt, s, w, .2)) { crew.task = 'load'; crew.timer = T.loadSeconds; }
   } else if (crew.task === 'load') {
-    if (gap(actor, hopper) > 1) { crew.task = 'to-hopper'; return; }
+    if (gap(actor, hopper) > .4) { crew.task = 'to-hopper'; return; }
     face(actor, car); crew.timer = Math.max(0, crew.timer - dt);
     if (crew.timer === 0 && crew.carrying) {
       stop.bags = Math.max(0, stop.bags - 1); collection.loaded++; crew.carrying = false; crew.task = 'to-bin';
@@ -369,6 +375,7 @@ function stepCollection(c: Context, car: VehicleState): void {
 function junctionEmpty(s: GameState, scene: CivicScene, w: WorldDefinition): boolean {
   const junction = trafficJunctions(w).find(j => j.id === scene.signal?.junctionId);
   if (!junction) return false;
+  if (trafficJunctionHasCommittedTraffic(s, junction)) return false;
   // Stop bars lie outside this box. A stopped queue cannot prevent restart;
   // full body bounds still count a long vehicle whose rear has not cleared.
   const half = junction.laneWidth + .65;
@@ -382,6 +389,29 @@ function junctionEmpty(s: GameState, scene: CivicScene, w: WorldDefinition): boo
   return (s.player.vehicleId !== null || !inside(s.player))
     && !s.crowd.some(ped => ped.health > 0 && inside(ped))
     && !s.peds.some(actor => actor.health > 0 && actor.mode !== 'riding' && actor.mode !== 'safe' && inside(actor));
+}
+function signalSafeToRetire(c: Context, hidden: boolean): boolean {
+  const signal = c.scene.signal;
+  if (!signal || signal.state === 'restored') return true;
+  if (!hidden) {
+    if (signal.retireUntil !== undefined) {
+      signal.state = 'failed'; signal.clearance = 0; signal.retireUntil = undefined; signal.retireAt = c.s.time + 12;
+    }
+    return false;
+  }
+  if (signal.retireUntil === undefined) {
+    if (c.s.time < (signal.retireAt ?? 0)) return false;
+    signal.state = 'testing'; signal.clearance = 0; signal.retireUntil = c.s.time + 12;
+  }
+  signal.clearance = junctionEmpty(c.s, c.scene, c.w) ? signal.clearance + c.dt : 0;
+  if (signal.clearance >= T.restartClearance) { signal.state = 'restored'; return true; }
+  // A stranded body must not leave every approach indefinitely red. Return
+  // to the failed all-way stop and retry; ordinary queues never count as
+  // occupation. This cleanup does not claim a technician completed a repair.
+  if (c.s.time >= signal.retireUntil) {
+    signal.state = 'failed'; signal.clearance = 0; signal.retireUntil = undefined; signal.retireAt = c.s.time + 12;
+  }
+  return false;
 }
 function stepSignal(c: Context, car: VehicleState): void {
   const { scene, s, w, dt } = c, signal = scene.signal!;
@@ -491,21 +521,45 @@ function safeScene(c: Context): boolean {
   return safe;
 }
 
-/** Only player-attributed harm opens a report; ordinary traffic mishaps and
- * seeing an officer at work never manufacture a wanted level. */
-export function civicImpact(s: GameState, impact: DamageImpact): void {
+/** Only player-attributed harm or a witnessed theft opens a report; ordinary
+ * traffic mishaps and seeing an officer at work do not create a wanted level. */
+export function civicImpact(s: GameState, impact: DamageImpact, w: WorldDefinition): void {
   if (impact.instigatorId !== 'player' && (!s.player.vehicleId || impact.instigatorId !== s.player.vehicleId)) return;
   const scene = s.civic?.scenes.find(scene => scene.crew.some(crew => crew.id === impact.targetId));
   if (!scene || scene.offenceReported) return;
   const actor = s.peds.find(actor => actor.id === impact.targetId);
-  if (actor) scene.offence = point(actor);
+  if (actor && !scene.offenceWitnesses?.length) {
+    const subject = s.vehicles.find(car => car.id === s.player.vehicleId) ?? s.player;
+    const at = actor.mode === 'riding' ? s.vehicles.find(car => car.id === actor.vehicleId) ?? actor : actor;
+    scene.offence = point(actor);
+    scene.offenceWitnesses = witnessesAt(s, scene, at, subject, w, impact.targetWasConscious ? actor.id : undefined);
+    scene.offenceSuspect = scene.offenceWitnesses.length ? snapshotSuspect(s) : undefined;
+  }
+}
+function witnessesAt(s: GameState, scene: CivicScene, at: Vec2, subject: Vec2, w: WorldDefinition,
+  consciousVictim?: string): string[] {
+  return scene.crew.filter(crew => {
+    const actor = actorFor(s, crew);
+    // Damage adds a stun before emitting its impact. Only that specific
+    // previously conscious victim may remember the assault through the new
+    // reaction; an already-stunned actor cannot acquire evidence.
+    if (!actor || actor.health <= 0 || actor.mode === 'downed' || actor.mode === 'safe'
+      || actor.id !== consciousVictim && (actor.mode === 'stunned' || actor.stunTimer > 0 || hasCombatStatus(s, actor.id, 'stun'))) return false;
+    const observer = actor.mode === 'riding' ? s.vehicles.find(car => car.id === actor.vehicleId) : actor;
+    if (!observer || gap(observer, at) > 22) return false;
+    const distance = gap(observer, subject);
+    if (distance > 22) return false;
+    if (distance > 4 && ((subject.x - observer.x) * Math.sin(observer.heading)
+      - (subject.z - observer.z) * Math.cos(observer.heading)) / distance < Math.cos(55 * Math.PI / 180)) return false;
+    return streetLineOfSight(s, observer, at, w) && (subject === at || streetLineOfSight(s, observer, subject, w));
+  }).map(crew => crew.id);
 }
 function reportOffence(c: Context): void {
-  const { scene, s, w } = c;
+  const { scene, s } = c;
   if (!scene.offence || scene.offenceReported) return;
-  const witness = scene.crew.map(crew => actorFor(s, crew)).find(actor => able(s, actor) && actor.mode !== 'riding'
-    && gap(actor, scene.offence!) <= 22 && streetLineOfSight(s, actor, scene.offence!, w));
-  if (witness) { scene.offenceReported = true; c.h.report(1, scene.offence, true); }
+  if (scene.offenceWitnesses?.some(id => able(s, s.peds.find(actor => actor.id === id)))) {
+    scene.offenceReported = true; c.h.report(1, scene.offence, true, scene.offenceSuspect);
+  }
   withdraw(c);
 }
 
@@ -526,9 +580,9 @@ function stepScene(c: Context): void {
         credit(c); phase(scene, 'departing');
       } else if (scene.phaseTime > T.arrivalTimeout) withdraw(c);
     } else {
-      if (driving(car)?.arrived && stationary(car)) stopDrive(car);
+      if (driving(car)?.arrived && stationary(car) && gap(car, scene.stand) < 2.5) stopDrive(car);
       const subject = scene.stop && s.vehicles.find(vehicle => vehicle.id === scene.stop!.vehicleId);
-      if (subject && driving(subject)?.arrived && stationary(subject)) stopDrive(subject);
+      if (subject && driving(subject)?.arrived && stationary(subject) && gap(subject, scene.stop!.stand) < 2.5) stopDrive(subject);
       const arrived = !driving(car) && stationary(car) && gap(car, scene.stand) < 2.5
         && (!scene.stop || subject && !driving(subject) && stationary(subject) && gap(subject, scene.stop.stand) < 2.5);
       if (arrived) {
@@ -580,7 +634,10 @@ function stepScene(c: Context): void {
     }
     scene.interrupted = true; phase(scene, 'cleared');
   }
-  if (scene.phase === 'cleared' && sceneInvisible(c)) disposeScene(s, scene);
+  if (scene.phase === 'cleared') {
+    const hidden = sceneInvisible(c);
+    if (signalSafeToRetire(c, hidden) && hidden) disposeScene(s, scene);
+  }
 }
 
 // ---- Cleanup and public lifecycle ----
@@ -610,7 +667,7 @@ function disposeScene(s: GameState, scene: CivicScene): void {
   releaseSubject(s, scene);
   const car = carFor(s, scene), people = new Set(scene.crew.map(crew => crew.id));
   if (car) {
-    forgetDrive(car);
+    if (!scene.claimed) forgetDrive(car);
     if (!scene.claimed && !retained(s, car)) s.vehicles = s.vehicles.filter(vehicle => vehicle !== car);
     else {
       // Later teardown must not undo a new owner's chosen siren or lights.
@@ -619,7 +676,9 @@ function disposeScene(s: GameState, scene: CivicScene): void {
         if (car.role === 'mission' || car.role === 'emergency') car.role = 'parked';
         car.siren = false; car.beacons = false; car.workLights = false;
       }
-      if (state && !state.strays.includes(car.id)) state.strays.push(car.id);
+      // An explicit claim ends this director's ownership permanently. The
+      // owner's later mission/parking state is not ours to interpret or retire.
+      if (state && !scene.claimed && !state.strays.includes(car.id)) state.strays.push(car.id);
     }
   }
   s.peds = s.peds.filter(actor => !people.has(actor.id));
@@ -645,8 +704,14 @@ export function clearCivicServices(s: GameState): void {
 /** A blocked occupied exit changes nothing. All exits are proved before the
  * first occupant moves, and a successful claim permanently releases ownership. */
 export function claimCivicVehicle(s: GameState, car: VehicleState, w: WorldDefinition): boolean {
-  const scene = s.civic?.scenes.find(scene => scene.vehicleId === car.id || scene.stop?.vehicleId === car.id && !scene.stop.released);
-  if (!scene) return true;
+  const scene = s.civic?.scenes.find(scene => !scene.claimed && scene.vehicleId === car.id
+    || scene.stop?.vehicleId === car.id && !scene.stop.released);
+  if (!scene) {
+    // A former service car can be taken after its original scene has retired.
+    // Re-entering a previously claimed car must not reset its lights or crew.
+    if (s.civic) s.civic.strays = s.civic.strays.filter(id => id !== car.id);
+    return true;
+  }
   const exits: { actor: NpcState; at: Vec2 }[] = [];
   for (const crew of scene.crew) {
     const actor = actorFor(s, crew);
@@ -656,7 +721,15 @@ export function claimCivicVehicle(s: GameState, car: VehicleState, w: WorldDefin
     exits.push({ actor, at });
   }
   for (const { actor, at } of exits) exitAt(actor, car, at);
+  const witnesses = witnessesAt(s, scene, car, car, w);
+  if (!scene.offenceReported && witnesses.length) {
+    // The observer sees entry into this exact vehicle. Capture that witnessed
+    // transfer without changing live control before the claim has returned.
+    const perspective = { ...s, player: { ...s.player, x: car.x, z: car.z, vehicleId: car.id } };
+    scene.offence = point(car); scene.offenceSuspect = snapshotSuspect(perspective); scene.offenceWitnesses = witnesses;
+  }
   forgetDrive(car); scene.interrupted = true;
+  if (s.civic) s.civic.strays = s.civic.strays.filter(id => id !== car.id);
   car.role = 'parked';
   if (scene.signal?.state === 'testing') { scene.signal.state = 'failed'; scene.signal.clearance = 0; }
   if (scene.collection) scene.collection.compact = 0;

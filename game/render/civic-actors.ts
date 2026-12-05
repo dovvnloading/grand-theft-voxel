@@ -4,6 +4,7 @@ import { CIVIC_TUNING } from '../civic-content';
 import type { CivicCrew } from '../core/civic-types';
 import type { GameState, NpcState, Vec2 } from '../core/types';
 import type { crimeAppearance } from './crime-actors';
+import { streetWorkGroundHeight } from './civic-ground';
 
 export interface ServiceRig {
   root: THREE.Bone;
@@ -20,13 +21,23 @@ const workGrip = new THREE.Vector3(), workDirection = new THREE.Vector3(), workP
 const workElbow = new THREE.Vector3(), workRest = new THREE.Vector3(), workFore = new THREE.Vector3();
 const workUpper = new THREE.Quaternion(), workLower = new THREE.Quaternion(), workInverse = new THREE.Quaternion();
 const workWrist = new THREE.Quaternion(), workTwist = new THREE.Quaternion(), workUp = new THREE.Vector3(0, 1, 0);
+const sprayDirection = new THREE.Vector3(), sprayGrip = new THREE.Vector3();
+
+/** Character boots extend to .03 above their body origin. A forward lean
+ * lowers the front toe, so leg shortening alone does not keep soles planted. */
+function plantServiceFeet(rig: ServiceRig): void {
+  const sole = .78 - .75 * rig.leftLeg.scale.y, pitch = rig.root.rotation.x;
+  rig.root.position.y = .03 - (sole * Math.cos(pitch) + .295 * Math.sin(pitch));
+}
 
 /** Fixed-length arms meet the controller face; only the wrist turns the tool. */
 function poseControllerTool(body: THREE.Group, rig: ServiceRig, actor: NpcState, cabinet: Vec2, time: number, reduced: boolean): void {
   rig.root.rotation.x = -.13;
+  plantServiceFeet(rig);
   const distance = Math.max(.01, Math.hypot(cabinet.x - actor.x, cabinet.z - actor.z));
   workDirection.set((cabinet.x - actor.x) / distance, 0, (cabinet.z - actor.z) / distance);
-  workGrip.set(cabinet.x, 1.03, cabinet.z).addScaledVector(workDirection, -.28 - TOOL_REACH);
+  workGrip.set(cabinet.x, streetWorkGroundHeight(cabinet.x, cabinet.z) + 1.03, cabinet.z)
+    .addScaledVector(workDirection, -.28 - TOOL_REACH);
   body.updateWorldMatrix(true, true);
   rig.root.worldToLocal(workGrip);
   rig.root.getWorldQuaternion(workInverse).invert();
@@ -34,14 +45,18 @@ function poseControllerTool(body: THREE.Group, rig: ServiceRig, actor: NpcState,
   workWrist.setFromUnitVectors(workUp, workDirection);
   workTwist.setFromAxisAngle(workUp, reduced ? 0 : Math.sin(time * 3.3) * .16);
   workWrist.multiply(workTwist);
-  const arm = rig.rightArm, forearm = rig.rightForearm, hand = rig.rightHand;
+  reachServiceHand(rig.rightArm, rig.rightForearm, rig.rightHand, .62);
+}
+
+/** Solve in the root bone's space; the original two segment lengths remain rigid. */
+function reachServiceHand(arm: THREE.Bone, forearm: THREE.Bone, hand: THREE.Bone, poleX: number): void {
   const upper = forearm.position.length(), lower = hand.position.length();
   workDirection.copy(workGrip).sub(arm.position);
   const reach = THREE.MathUtils.clamp(workDirection.length(), Math.abs(upper - lower) + .00001, upper + lower - .00001);
   workDirection.normalize();
   const along = (upper * upper - lower * lower + reach * reach) / (2 * reach);
   const bend = Math.sqrt(Math.max(0, upper * upper - along * along));
-  workPole.set(.62, -1, .16).addScaledVector(workDirection, -workPole.dot(workDirection)).normalize();
+  workPole.set(poleX, -1, .16).addScaledVector(workDirection, -workPole.dot(workDirection)).normalize();
   workElbow.copy(arm.position).addScaledVector(workDirection, along).addScaledVector(workPole, bend);
   workRest.copy(forearm.position).normalize();
   workFore.copy(workElbow).sub(arm.position).normalize();
@@ -124,8 +139,9 @@ export function poseCivicActor(body: THREE.Group, actor: NpcState, member: Civic
   if (!able) return;
   if (member.task === 'lift') {
     const progress = THREE.MathUtils.clamp(1 - member.timer / CIVIC_TUNING.pickupSeconds, 0, 1), bend = Math.sin(progress * Math.PI);
-    rig.root.position.y = -.33 * bend; rig.root.rotation.x = -.32 * bend;
+    rig.root.rotation.x = -.22 * bend;
     rig.leftLeg.scale.y = rig.rightLeg.scale.y = 1 - .3 * bend;
+    plantServiceFeet(rig);
     rig.rightArm.rotation.set(.35 + .55 * bend, 0, -.13); rig.rightForearm.rotation.x = -.12;
   } else if (member.carrying) {
     const load = member.task === 'load' ? THREE.MathUtils.smoothstep(1 - member.timer / CIVIC_TUNING.loadSeconds, 0, .7) : 0;
@@ -136,6 +152,7 @@ export function poseCivicActor(body: THREE.Group, actor: NpcState, member: Civic
     rig.leftArm.rotation.set(.85, .12, -.10); rig.leftForearm.rotation.x = -.36;
     rig.rightArm.rotation.set(1.02 + beat, -.12, .10); rig.rightForearm.rotation.x = -.34 - beat;
     rig.root.rotation.x = member.role === 'technician' ? -.08 : -.025;
+    plantServiceFeet(rig);
     if (member.role === 'technician' && cabinet) poseControllerTool(body, rig, actor, cabinet, time, reduced);
   }
 }
@@ -156,11 +173,20 @@ export function dressIncidentFirefighter(body: THREE.Group): void {
   for (const arm of [rig.leftArm, rig.rightArm]) blocks(arm, [[RUST, 0, -.18, 0, .22, .095, .28], [WHITE, 0, -.18, -.15, .23, .03, .025]]);
 }
 
-export function poseIncidentSpray(body: THREE.Group): void {
+export function poseIncidentSpray(body: THREE.Group, target: Vec2): void {
   const rig = body.userData.characterRig as ServiceRig | undefined;
   if (!rig) return;
-  rig.root.rotation.x = -.07; rig.root.position.y = -.08;
+  rig.root.rotation.x = -.07;
   rig.leftLeg.scale.y = rig.rightLeg.scale.y = .9;
-  rig.leftArm.rotation.set(1.13, .31, -.19); rig.rightArm.rotation.set(1.25, -.08, -.08);
-  rig.leftForearm.rotation.x = rig.rightForearm.rotation.x = -.28;
+  plantServiceFeet(rig);
+  body.updateWorldMatrix(true, true);
+  workGrip.set(-.035, 1.18, -.28);
+  rig.root.localToWorld(sprayGrip.copy(workGrip));
+  sprayDirection.set(target.x, .65, target.z).sub(sprayGrip).normalize();
+  rig.root.getWorldQuaternion(workInverse).invert(); sprayDirection.applyQuaternion(workInverse);
+  workWrist.setFromUnitVectors(workUp, sprayDirection);
+  reachServiceHand(rig.rightArm, rig.rightForearm, rig.rightHand, .62);
+  // The supporting palm holds the same nozzle, 15cm ahead of the trigger hand.
+  workGrip.addScaledVector(sprayDirection, .15);
+  reachServiceHand(rig.leftArm, rig.leftForearm, rig.leftHand, -.62);
 }

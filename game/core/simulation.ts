@@ -672,7 +672,7 @@ function unclaimedStreetService(s: GameState, car: VehicleState): boolean {
     || Object.values(s.protagonists.poses).some(pose => pose.vehicleId === car.id)) return false;
   return !!(s.civic?.scenes.some(scene => scene.vehicleId === car.id && !scene.claimed
       || scene.stop?.vehicleId === car.id && !scene.stop.released)
-    || s.worldIncidents?.scene?.vehicles.some(entry => entry.id === car.id && !entry.taken)
+    || s.worldIncidents?.scene?.vehicles.some(entry => entry.id === car.id && !entry.taken && !entry.claimed)
     || s.emergency?.incidents.some(call => call.vehicleId === car.id && !call.claimed));
 }
 
@@ -1420,6 +1420,7 @@ export function lotteryCommand(s: GameState, world: WorldDefinition, retailerId:
           index = s.vehicles.findIndex(car => /^(traffic-|city-parked-)/.test(car.id)
             && !s.lottery.ownedCars.includes(car.id) && car.id !== s.player.vehicleId && car.id !== s.checkpoint.vehicle.id
             && !Object.values(s.protagonists.poses).some(pose => pose.vehicleId === car.id)
+            && !unclaimedStreetService(s, car)
             && (car.driver === null || car.driver === 'traffic') && distance(car, s.player) > 100);
           if (index < 0) return undefined;
           retired = s.vehicles.splice(index, 1)[0];
@@ -1500,7 +1501,18 @@ function worldIncidentHooks(s: GameState, w: WorldDefinition): WorldIncidentHook
       s.checkpoint.crime = snapshotCrime(s.crime); s.checkpoint.cash = s.player.cash;
     },
     spawnVehicle: request => spawnReservedVehicle(s, w, request),
-    report: (tier, at, delayed) => { reportHeat(s, tier, at, delayed); },
+    report: (tier, at, delayed, suspect) => {
+      const observed = suspect ?? snapshotSuspect(s);
+      // Service witnesses add evidence to the existing search. They cannot
+      // erase an identification or promote a radio report to a patrol sighting.
+      dispatchIncident(s, { kind: 'violence', tier, at: copyPoint(suspect?.at ?? at),
+        observedAt: observed.observedAt, armed: false, suspect: observed }, true,
+      'A street incident was reported. Patrols are responding to the recorded sighting.');
+      if (!delayed && (s.wanted.dispatchIn ?? 0) > 0) {
+        s.wanted.dispatchIn = 0; s.wanted.dispatchTotal = 0;
+        s.wanted.nextDispatchAt = Math.min(s.wanted.nextDispatchAt ?? s.time, s.time);
+      }
+    },
   };
 }
 function crimeHooks(s: GameState) {
@@ -3287,8 +3299,9 @@ function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
   if (helicopter) helicopter.claimed = true;
   const alreadyRunning = car.driver !== null;
   const transfer = observeTransfer(s, w);
-  if (!claimCivicVehicle(s, car, playableWorld(s, w)) || !claimWorldIncidentVehicle(s, car, playableWorld(s, w))
-    || car.role === 'emergency' && !claimEmergencyVehicle(s, car, playableWorld(s, w))) {
+  const entryWorld = rateCollisionWorld(s, playableWorld(s, w));
+  if (!claimCivicVehicle(s, car, entryWorld) || !claimWorldIncidentVehicle(s, car, entryWorld)
+    || car.role === 'emergency' && !claimEmergencyVehicle(s, car, entryWorld)) {
     emit(s, 'vehicle', 'exit_blocked', { text: 'Clear a door for the crew before taking this vehicle.' });
     return;
   }
@@ -4027,7 +4040,8 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   const aftermathWorld = playableWorld(s, w);
   stepStreetDamage(s, Math.max(0, s.time - before.time), aftermathWorld, viewBounds);
   // Ground-only early returns must not strand a crew or a failed junction.
-  stepCivicServices(s, Math.min(dt, Math.max(0, s.time - before.time)), aftermathWorld, worldIncidentHooks(s, aftermathWorld), viewBounds);
+  const civicWorld = rateCollisionWorld(s, aftermathWorld);
+  stepCivicServices(s, Math.min(dt, Math.max(0, s.time - before.time)), civicWorld, worldIncidentHooks(s, civicWorld), viewBounds);
   validatePlayerCover(s, undefined, aftermathWorld);
   stepNutrition(s, s.time - before.time, before);
   stepLottery(s, Math.min(dt, Math.max(0, s.time - before.time)), { emit: (type, key, extra) => emit(s, type, key, extra) });
@@ -4269,7 +4283,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     }
     if(hit)rateImpact(s,hit,{x:extra?.x??s.player.x,z:extra?.z??s.player.z});
     if (hit) crimeImpact(s, hit, physical);
-    if (hit) { worldIncidentImpact(s, hit); civicImpact(s, hit); }
+    if (hit) { worldIncidentImpact(s, hit); civicImpact(s, hit, physical); }
     const byPlayer = hit?.instigatorId === 'player' || !!s.player.vehicleId && hit?.instigatorId === s.player.vehicleId;
     // The partner's fire on police is the crew's violence: it draws the same response as the player's own.
     const byCrew = !!hit && isPartnerActor(hit.instigatorId ?? '');
@@ -4400,7 +4414,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     }
     const clearPose = integrateCar(s, car, hasCombatStatus(s, car.id, 'stun') ? { ...EMPTY_INPUT, brake: 1, handbrake: true }
       : car === controlled ? fridayDrive(s,car,streetRacePlayerInput(s, input)) : car.driver === 'traffic' || car.driver === 'police' || car.driver === 'emergency' || car.driver === 'rival' || car.driver === 'racer'
-        ? aiInput(s, car, dt, isAmbientTrafficDriver(car) || car.role === 'emergency' ? physical : w) : EMPTY_INPUT, dt, w, collisionIndex,fridayHandlingSpec(s,car),climate);
+        ? aiInput(s, car, dt, isAmbientTrafficDriver(car) || car.role === 'emergency' || unclaimedStreetService(s, car) ? physical : w) : EMPTY_INPUT, dt, w, collisionIndex,fridayHandlingSpec(s,car),climate);
     if (clearPose) clearVehiclePoses.add(car);
   }
   stepAirSupport(s, dt, physical, helicopterHooks(s, physical), viewBounds, vehiclePopulationLimit(physical));

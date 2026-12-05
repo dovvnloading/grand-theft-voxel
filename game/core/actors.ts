@@ -98,6 +98,8 @@ export function damageNpc(s: GameState, actor: NpcState, amount: number, source:
     return false;
   }
   const counter = actor.role === 'incident-hostile' && source === 'melee' && canCounterPunch(s, actor, dx, dz);
+  const targetWasConscious = actor.mode !== 'downed' && actor.mode !== 'stunned'
+    && actor.stunTimer <= 0 && !hasCombatStatus(s, actor.id, 'stun');
   const damage = Math.min(actor.health, amount), length = Math.hypot(dx, dz) || 1;
   dx /= length; dz /= length;
   actor.health = Math.max(0, actor.health - damage); actor.moving = false;
@@ -143,7 +145,8 @@ export function damageNpc(s: GameState, actor: NpcState, amount: number, source:
     emit('companion', 'worker_hit', { value: damage, x: actor.x, z: actor.z });
   }
   emit('combat', 'damage_impact', { x: actor.x, z: actor.z, value: damage,
-    impact: { source, targetId: actor.id, targetKind: 'npc', instigatorId:instigator, directionX: dx, directionZ: dz, damage, fatal, strength: intensity } });
+    impact: { source, targetId: actor.id, targetKind: 'npc', instigatorId:instigator, targetWasConscious,
+      directionX: dx, directionZ: dz, damage, fatal, strength: intensity } });
   panicCrowd(s, actor, source === 'firearm' ? 38 : 18, world, 'impact');
   return true;
 }

@@ -4,6 +4,7 @@ import { climateAt } from '../climate';
 import { routeDistance } from '../navigation';
 import { resolveVehicleModel, selectVehicleModel, vehicleSpec } from '../vehicle-catalog';
 import { civilianPaint } from '../vehicle-paint';
+import type { SuspectObservation } from '../police-identification';
 import type { VehicleDefinition, VehicleSpawnContext } from '../vehicle-types';
 import { ASSIST_DEEDS, CAST_NAMES, DEED_LABELS, INCIDENT_BARKS, INCIDENT_SHOP_NAMES, INCIDENT_TAKES, OUTCOME_LABELS, RESPONDER_NAMES,
   WORLD_INCIDENT_FAMILIES, WORLD_INCIDENT_TUNING as T, worldIncidentFamily } from '../world-incident-content';
@@ -13,7 +14,7 @@ import { applyPlayerDamage, combatOwns, hasCombatStatus } from './combat';
 import { clearFootSegment, findFootRoute } from './foot-navigation';
 import { streetLineOfSight } from './street-senses';
 import { ensureVehicleDamage, recordVehicleDamage, repairVehicleDamage } from './vehicle-damage';
-import { crossesVehicle, vehicleExitPositions } from './vehicle-footprint';
+import { crossesVehicle, pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
 import { ACTOR_PREFIX, VEHICLE_PREFIX, alongOf, between, choose, clamp, curbOffset, driving, exitRoute, face, findApproach,
   findRoadSite, findShopSite, footClear, footSpot, forgetDrive, forwardOf, gap, headingTo, incidentDriveInput, laneSide, modelPose,
   modelSize, offsetOf, placeName, playerPosition, point, poseClear, probeVehicle, protectedPoint, roadCrossings, roadFrame, roadPoint,
@@ -37,7 +38,7 @@ export interface WorldIncidentHooks {
   capture(): void;
   spawnVehicle(request: WorldIncidentSpawn): VehicleState | undefined;
   /** A civilian or responder calls the police about the player. */
-  report(tier: number, at: Vec2, delayed: boolean): void;
+  report(tier: number, at: Vec2, delayed: boolean, suspect?: SuspectObservation): void;
 }
 interface Ctx { s: GameState; state: WorldIncidentState; scene: WorldIncidentScene; w: WorldDefinition; h: WorldIncidentHooks; view?: ViewBounds; dt: number }
 
@@ -69,14 +70,16 @@ export function clearWorldIncidents(s: GameState): void {
   const state = s.worldIncidents;
   if (!state) return;
   const people = new Set(s.peds.filter(actor => actor.id.startsWith(ACTOR_PREFIX)).map(actor => actor.id));
+  const cars = new Set([...(state.scene?.vehicles ?? []).filter(entry => !entry.taken && !entry.claimed).map(entry => entry.id),
+    ...state.strays.filter(id => id.startsWith(VEHICLE_PREFIX))]);
   s.peds = s.peds.filter(actor => !people.has(actor.id));
   s.combat.statuses = s.combat.statuses.filter(status => !people.has(status.targetId));
-  for (const car of s.vehicles) if (car.id.startsWith(VEHICLE_PREFIX)) {
+  for (const car of s.vehicles) if (cars.has(car.id)) {
     forgetDrive(car);
     if (kept(s, car.id)) { car.siren = false; car.beacons = false; if (car.driver === 'traffic') car.driver = null; }
   }
-  s.vehicles = s.vehicles.filter(car => !car.id.startsWith(VEHICLE_PREFIX) || kept(s, car.id));
-  for (const car of s.vehicles) if (car.towedBy) car.towedBy = undefined;
+  s.vehicles = s.vehicles.filter(car => !cars.has(car.id) || kept(s, car.id));
+  for (const car of s.vehicles) if (car.towedBy && (cars.has(car.id) || cars.has(car.towedBy))) car.towedBy = undefined;
   state.scene = null; state.strays = []; state.cooldown = Math.max(state.cooldown, 30);
 }
 
@@ -95,6 +98,8 @@ export function stepWorldIncidents(s: GameState, dt: number, w: WorldDefinition,
 /** Incident cars drive themselves; every other AI car is untouched. */
 export function worldIncidentVehicleInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition): GameInput | undefined {
   if (!car.id.startsWith(VEHICLE_PREFIX)) return undefined;
+  const state = s.worldIncidents, entry = state?.scene?.vehicles.find(entry => entry.id === car.id);
+  if (entry?.claimed || entry?.taken || !entry && !state?.strays.includes(car.id)) return undefined;
   const input = incidentDriveInput(s, car, dt, w);
   if (input) return input;
   car.driver = null;
@@ -398,7 +403,7 @@ function clearDismount(s: GameState, actor: NpcState, car: VehicleState, w: Worl
     && reserved.every(other => gap(other, at) > 1.3));
 }
 function exitAt(actor: NpcState, car: VehicleState, at: Vec2): void {
-  actor.mode = 'waiting'; actor.vehicleId = null; actor.x = at.x; actor.z = at.z; actor.heading = car.heading;
+  actor.mode = actor.health > 0 ? 'waiting' : 'downed'; actor.vehicleId = null; actor.x = at.x; actor.z = at.z; actor.heading = car.heading;
   actor.previous = { x: at.x, z: at.z, heading: car.heading }; actor.moving = false; actor.path = []; actor.pathIndex = 0; actor.repathTimer = 0;
 }
 /** Occupants remain aboard when a door is blocked; callers retry without moving a body through scenery. */
@@ -409,17 +414,29 @@ function dismount(s: GameState, actor: NpcState, car: VehicleState, w: WorldDefi
 }
 /** Claiming a responder is atomic: all occupied exits are proved before any crew member moves. */
 export function claimWorldIncidentVehicle(s: GameState, car: VehicleState, w: WorldDefinition): boolean {
-  const scene = s.worldIncidents?.scene;
+  const state = s.worldIncidents, scene = state?.scene;
+  const entry = scene?.vehicles.find(entry => entry.id === car.id);
   const unit = scene?.units.find(unit => unit.vehicleId === car.id && !['lost', 'gone'].includes(unit.state));
-  if (!scene || !unit) return true;
+  if (!state || !entry && !unit && !state.strays.includes(car.id)) return true;
+  if (entry?.claimed || entry?.taken) {
+    state.strays = state.strays.filter(id => id !== car.id);
+    return true;
+  }
   const exits: { actor: NpcState; at: Vec2 }[] = [];
   for (const actor of s.peds) {
-    if (actor.mode !== 'riding' || actor.vehicleId !== car.id || !actor.id.startsWith(ACTOR_PREFIX) || actor.health <= 0) continue;
+    if (actor.mode !== 'riding' || actor.vehicleId !== car.id || !actor.id.startsWith(ACTOR_PREFIX)) continue;
     const at = clearDismount(s, actor, car, w, exits.length % 2, exits.map(exit => exit.at));
     if (!at) return false;
     exits.push({ actor, at });
   }
-  for (const { actor, at } of exits) exitAt(actor, car, at);
+  for (const { actor, at } of exits) {
+    exitAt(actor, car, at);
+    const cast = scene?.cast.find(cast => cast.id === actor.id);
+    if (cast && !unit) { cast.task = 'panic'; cast.pose = undefined; }
+  }
+  if (entry) { entry.claimed = true; entry.leaving = false; }
+  state.strays = state.strays.filter(id => id !== car.id);
+  forgetDrive(car); car.role = 'parked'; car.towedBy = undefined;
   return true;
 }
 /** Riders travel inside their vehicle; a rider whose vehicle is gone leaves with it. */
@@ -448,11 +465,14 @@ function stepPeople(c: Ctx): void {
   const { s, scene, w, dt } = c;
   for (const cast of scene.cast) {
     const actor = actorOf(s, cast.id);
-    if (!actor || actor.health <= 0) continue;
+    if (!actor) continue;
     if (cast.task === 'exit' && actor.mode === 'riding') {
       const car = carOf(s, actor.vehicleId);
-      if (car && dismount(s, actor, car, w)) sendAway(c, cast);
+      if (car && dismount(s, actor, car, w)) {
+        if (actor.health > 0) sendAway(c, cast); else { cast.task = 'idle'; cast.pose = undefined; }
+      }
     }
+    if (actor.health <= 0) continue;
     if (actor.mode === 'riding') continue;
     if (cast.task === 'panic') sendAway(c, cast, true);
     if (cast.task === 'flee') walk(actor, cast.home, 3.4, dt, s, w, .8);
@@ -529,7 +549,7 @@ function sprayFire(c: Ctx, event: GameEvent): void {
     if (patch.heat <= 0) continue;
     const dx = patch.x - event.x!, dz = patch.z - event.z!, distance = Math.hypot(dx, dz);
     const aimed = distance < 1 || ((effect.directionX ?? 0) * dx + (effect.directionZ ?? -1) * dz) / distance > .35;
-    if (distance > effect.radius + .8 || !aimed) continue;
+    if (distance > effect.radius + .8 || !aimed || !clearFireLine(c.s, { x: event.x!, z: event.z! }, patch, c.w)) continue;
     const removed = Math.min(patch.heat, .065);
     patch.heat -= removed; fire.removed += removed; fire.player += removed; hit = true;
   }
@@ -549,7 +569,8 @@ function stepThefts(c: Ctx): void {
   if (!car) return;
   if (gap(car, entry.staged) <= 30) { if (entry.role === 'striking' && scene.lane) scene.lane.byPlayer = true; return; }
   entry.taken = true; forgetDrive(car); car.workLights = false;
-  addDeed(scene, 'vehicle-theft'); scene.exploited = true; state.strays.push(car.id);
+  addDeed(scene, 'vehicle-theft'); scene.exploited = true;
+  state.strays = state.strays.filter(id => id !== car.id);
   h.report(1, point(car), true);
   receipt(h, scene, 'incident_deed', 'You drove off in a car from the scene.');
   if (entry.role === 'struck') { const tow = unitOf(scene, 'recovery'); if (tow) recallUnit(c, tow); }
@@ -566,7 +587,8 @@ function loseUnit(c: Ctx, unit: ResponderUnit, stolen: boolean): void {
   }
   for (const other of s.vehicles) if (other.towedBy === car.id) other.towedBy = undefined;
   scene.vehicles = scene.vehicles.filter(entry => entry.id !== car.id);
-  if (!state.strays.includes(car.id)) state.strays.push(car.id);
+  if (stolen) state.strays = state.strays.filter(id => id !== car.id);
+  else if (!state.strays.includes(car.id)) state.strays.push(car.id);
   for (const id of unit.crew) { const cast = scene.cast.find(entry => entry.id === id); if (cast && present(s, cast)) sendAway(c, cast); }
   if (!stolen) return;
   addDeed(scene, 'vehicle-theft'); scene.exploited = true;
@@ -626,7 +648,12 @@ function stepUnit(c: Ctx, unit: ResponderUnit): void {
   if (unit.state === 'gone' || unit.state === 'lost') return;
   const car = carOf(s, unit.vehicleId);
   if (!car) { unit.state = 'gone'; return; }
-  if (car.health <= 0) { stopDrive(car); loseUnit(c, unit, false); return; }
+  if (car.health <= 0 || car.damage?.burning) { stopDrive(car); loseUnit(c, unit, false); return; }
+  if (unit.service === 'fire' && unit.crew.length && unit.crew.every(id => !present(s, scene.cast.find(cast => cast.id === id)))) {
+    // A dead or fleeing crew cannot leave an empty pumper reported on scene
+    // until the incident's lifetime expires. Temporary stuns remain recoverable.
+    stopDrive(car); loseUnit(c, unit, false); return;
+  }
   if (unit.state === 'inbound') {
     const drive = driving(car);
     if (drive?.arrived || gap(car, unit.stand) < 9 && car.speed < .3 && (drive?.waiting ?? 0) > 2.5) arriveUnit(c, unit, car);
@@ -642,18 +669,28 @@ function stepUnit(c: Ctx, unit: ResponderUnit): void {
     return;
   }
   if (unit.state === 'boarding') {
+    if (Math.hypot(car.vx, car.vz) > .8) return;
     towAlong(s, car, 1);
     let ready = true;
     [...unit.crew, ...unit.carrying].forEach((id, index) => {
       const actor = actorOf(s, id), cast = scene.cast.find(entry => entry.id === id), carried = index >= unit.crew.length;
       if (!actor || actor.health <= 0 || actor.mode === 'riding' || !cast || cast.task === 'flee' || cast.task === 'panic' || cast.task === 'leave') return;
+      if (unit.service === 'fire' && !capableFirefighter(s, cast, actor)) { ready = false; return; }
       const door = carried ? unit.service === 'medical' ? tailOf(car) : doorOf(car, 1) : doorOf(car, index % 2 === 0 ? -1 : 1);
       const late = scene.elapsed - unit.departAt > 25;
-      if (walk(actor, door, carried ? 1.3 : 2.2, c.dt, s, w, .5) || gap(actor, door) < 1.3 || late && unseen(s, actor, c.view, w)) {
+      const reached = walk(actor, door, carried ? 1.3 : 2.2, c.dt, s, w, .5) || gap(actor, door) < 1.3;
+      const clear = unit.service !== 'fire' || clearFireLine(s, actor, door, w);
+      if (reached && clear || unit.service !== 'fire' && late && unseen(s, actor, c.view, w)) {
         ride(actor, car); cast.task = 'aboard'; cast.pose = undefined;
-      } else ready = false;
+      } else if (unit.service === 'fire' && late && unseen(s, actor, c.view, w)) sendAway(c, cast);
+      else ready = false;
     });
-    if (ready) departUnit(c, unit, car);
+    if (ready) {
+      if (unit.service === 'fire' && !unit.crew.some(id => {
+        const actor = actorOf(s, id); return actor?.mode === 'riding' && actor.vehicleId === car.id;
+      })) { stopDrive(car); loseUnit(c, unit, false); }
+      else departUnit(c, unit, car);
+    }
     return;
   }
   if (unit.state === 'outbound') {
@@ -738,7 +775,7 @@ function stepCollision(c: Ctx): void {
   } else if (!care.treated) ambientBark(c, patient, INCIDENT_BARKS.patient);
 
   // The other driver backs out and drives on once the argument is over.
-  if (argument.over && other && otherA && B && entryB && !entryB.leaving && s.player.vehicleId !== B.id) {
+  if (argument.over && other && otherA && B && entryB && !entryB.claimed && !entryB.leaving && s.player.vehicleId !== B.id) {
     const door = doorOf(B, -1);
     if (walk(otherA, door, 1.5, dt, s, w, .5) || gap(otherA, door) < 1.3) {
       ride(otherA, B); other.task = 'aboard';
@@ -796,7 +833,7 @@ function stepCollision(c: Ctx): void {
 
   // Rook & Venn take the struck car once the lane is clear, unless the player is driving it in.
   const job = scene.recovery;
-  if (!lane.blocked && A && A.health > 0 && !A.towedBy && !job?.active && !recovery && scene.reported) {
+  if (!lane.blocked && A && A.health > 0 && !A.towedBy && !entryOf(scene, 'struck')?.claimed && !job?.active && !recovery && scene.reported) {
     const lengthA = vehicleSpec(A).length, alongA = alongOf(road, A), truck = modelSize(RESPONDER_NAMES.recovery.model).length;
     planUnit(c, 'recovery', alongA + d * (lengthA / 2 + truck / 2 + 9), { shifts: [0, 3, 6], dispatchAt: scene.elapsed + 2,
       route: stand => ({ approach: roadPoint(road, alongA - d * 16, side * T.laneOffset),
@@ -812,7 +849,7 @@ function stepTow(c: Ctx, unit: ResponderUnit, A: VehicleState | undefined, owner
   const { s, scene, w, dt } = c, truck = carOf(s, unit.vehicleId), operator = crewOf(s, scene, unit)[0];
   if (!truck || !operator) { beginBoarding(c, unit); return; }
   const { cast, actor } = operator;
-  if (!A || A.health <= 0 || gap(A, truck) > 30) { beginBoarding(c, unit); return; }
+  if (!A || A.health <= 0 || entryOf(scene, 'struck')?.claimed || gap(A, truck) > 30) { beginBoarding(c, unit); return; }
   if (cast.task === 'idle') {
     const nose = noseOf(A);
     if (walk(actor, nose, 1.8, dt, s, w, .5) || gap(actor, nose) < .9) { cast.task = 'hook'; cast.pose = 'working'; cast.timer = 2.5; }
@@ -834,7 +871,7 @@ function wreckSettled(c: Ctx, A: VehicleState | undefined, tow: ResponderUnit | 
   const job = c.scene.recovery;
   if (job?.active) return job.done || job.failed || job.lapsed;
   const entry = entryOf(c.scene, 'struck');
-  if (!A || !entry || entry.taken || A.health <= 0) return true;
+  if (!A || !entry || entry.taken || entry.claimed || A.health <= 0) return true;
   return !!tow && (tow.state === 'outbound' || tow.state === 'gone' || tow.state === 'lost');
 }
 function nearestGarage(at: Vec2) {
@@ -895,7 +932,7 @@ function stepBreakdown(c: Ctx): void {
 
   if (driver && driverA) {
     if (lift?.offered && !lift.boarded && !lift.failed && !lift.done) followForLift(c, driver, driverA);
-    else if (repair.done && car && entry && !entry.leaving && driver.task !== 'aboard' && s.player.vehicleId !== car.id) {
+    else if (repair.done && car && entry && !entry.claimed && !entry.leaving && driver.task !== 'aboard' && s.player.vehicleId !== car.id) {
       const door = doorOf(car, -1);
       if (walk(driverA, door, 1.5, dt, s, w, .5) || gap(driverA, door) < 1.3) {
         ride(driverA, car); driver.task = 'aboard'; car.workLights = false;
@@ -991,12 +1028,43 @@ function stepLift(c: Ctx, cast: IncidentCast | undefined): void {
 
 // ---- Shop fire ----
 function capableFirefighter(s: GameState, cast: IncidentCast, actor: NpcState): boolean {
-  return !!present(s, cast) && actor.mode !== 'riding' && actor.mode !== 'stunned' && actor.mode !== 'safe'
-    && actor.stunTimer <= 0 && actor.damageCooldown <= 0 && !actor.reaction && !hasCombatStatus(s, actor.id, 'stun');
+  if (!present(s, cast) || actor.mode === 'riding' || actor.mode === 'safe' || actor.stunTimer > 0
+    || actor.damageCooldown > 0 || actor.reaction || hasCombatStatus(s, actor.id, 'stun')) return false;
+  // The shared actor step expires incident-local stun timers without changing
+  // their mode. Recover here before the capability gate can lock out walk().
+  if (actor.mode === 'stunned') actor.mode = 'waiting';
+  return true;
 }
 function clearFireLine(s: GameState, from: Vec2, to: Vec2, w: WorldDefinition, ignore?: VehicleState): boolean {
   return clearFootSegment(from, to, w, .08)
     && !s.vehicles.some(car => car !== ignore && (!car.flight || car.flight.altitude < 2) && crossesVehicle(from, to, car, .12));
+}
+interface FireWorkPosition { target: Vec2; kind: 'spray' | 'inspect'; lateral: number; nextPlanAt: number; at?: Vec2 }
+const firefighterPositions = new WeakMap<NpcState, FireWorkPosition>();
+function clearFirePosition(s: GameState, at: Vec2, w: WorldDefinition): boolean {
+  return clearFootSegment(at, at, w, .62)
+    && !s.vehicles.some(car => (!car.flight || car.flight.altitude < 2) && pointVehicleContact(at, .7, car));
+}
+/** A nominal hose stand can lie inside the pumper on shallow storefronts.
+ * Choose a reachable body-sized position, keeping both the operator and the
+ * stream clear of scenery and vehicles. Failed searches retry at a bounded rate. */
+function fireWorkPosition(s: GameState, actor: NpcState, target: Vec2, normal: Vec2, lateral: number,
+  kind: FireWorkPosition['kind'], w: WorldDefinition): Vec2 | undefined {
+  let cached = firefighterPositions.get(actor);
+  if (cached && cached.target === target && cached.kind === kind && cached.lateral === lateral) {
+    if (cached.at && clearFirePosition(s, cached.at, w) && clearFireLine(s, cached.at, target, w)) return cached.at;
+    if (s.time < cached.nextPlanAt) return undefined;
+  }
+  cached = { target, kind, lateral, nextPlanAt: s.time + .6 }; firefighterPositions.set(actor, cached);
+  const distances = kind === 'spray' ? [4.5, 3.4, 2.4, 5] : [2.5, 2, 3.5];
+  for (const distance of distances) for (const shift of [lateral, lateral - 1.3, lateral + 1.3]) {
+    const at = { x: target.x + normal.x * distance - normal.z * shift,
+      z: target.z + normal.z * distance + normal.x * shift };
+    if (gap(at, target) > 5.6 || !clearFirePosition(s, at, w) || !clearFireLine(s, at, target, w)) continue;
+    const route = findFootRoute(actor, at, w);
+    if (route.length < 2 || routeDistance(route) > 50) continue;
+    cached.at = at; return at;
+  }
 }
 interface FireHoseRoute {
   engine: VehicleState;
@@ -1021,7 +1089,7 @@ function hoseClear(s: GameState, hose: readonly Vec2[], engine: VehicleState, w:
 /** Both ends are physical: the pumper's side outlet, a clear hose route, and the operator. */
 function fireHose(s: GameState, engine: VehicleState, actor: NpcState, w: WorldDefinition): Vec2[] | undefined {
   if (engine.health <= 0 || engine.damage?.burning || Math.hypot(engine.vx, engine.vz) > .5) return undefined;
-  const width = vehicleSpec(engine).width;
+  const { width, length } = vehicleSpec(engine);
   let cached = fireHoseRoutes.get(actor);
   if (!cached || cached.engine !== engine || s.time < cached.nextPlanAt - .55) {
     cached = { engine, engineAt: { ...point(engine), heading: engine.heading }, operatorAt: point(actor),
@@ -1047,11 +1115,22 @@ function fireHose(s: GameState, engine: VehicleState, actor: NpcState, w: WorldD
   })).sort((a, b) => gap(a.shoulder, actor) - gap(b.shoulder, actor));
   for (const { side, socket, shoulder } of sides) {
     if (!clearFireLine(s, socket, shoulder, w, engine)) continue;
-    const path = findFootRoute(shoulder, actor, w, .12);
-    if (path.length < 2 || path.length > 24 || routeDistance(path) > 38) continue;
-    const hose = [socket, ...path];
-    if (!hoseClear(s, hose, engine, w)) continue;
-    cached.side = side; cached.path = hose; return hose;
+    // Static foot routing does not include vehicle bodies. When the operator
+    // stands behind the pumper, a direct outlet diagonal cuts its rear corner.
+    // Offer the real front/rear corners before the static route, checking every
+    // resulting segment against the pumper and all other vehicles as usual.
+    const around = ([-1, 1] as const).flatMap(end => {
+      const near = carPoint(engine, end * (length / 2 + .65), side * (width / 2 + .95));
+      const far = carPoint(engine, end * (length / 2 + .65), -side * (width / 2 + .95));
+      return [[shoulder, near], [shoulder, near, far]];
+    }).sort((a, b) => routeDistance(a) + gap(a[a.length - 1], actor) - routeDistance(b) - gap(b[b.length - 1], actor));
+    for (const prefix of [[shoulder], ...around]) {
+      const path = findFootRoute(prefix[prefix.length - 1], actor, w, .12);
+      if (path.length < 2 || path.length > 24 || routeDistance(path) > 38) continue;
+      const hose = [socket, ...prefix, ...path.slice(1)];
+      if (!hoseClear(s, hose, engine, w)) continue;
+      cached.side = side; cached.path = hose; return hose;
+    }
   }
 }
 function stepFirePatches(c: Ctx): void {
@@ -1076,7 +1155,8 @@ function stepShopFire(c: Ctx): void {
   const keeper = castOf(scene, 'shopkeeper'), customer = castOf(scene, 'customer'), overcome = castOf(scene, 'overcome');
   const overcomeA = present(s, overcome);
 
-  if (overcomeA && !evacuation.rescued && fire.patches[0].heat > .75) overcomeA.health = Math.max(25, overcomeA.health - 1.5 * dt);
+  if (overcomeA && overcomeA.health > 25 && !evacuation.rescued && fire.patches[0].heat > .75)
+    overcomeA.health = Math.max(25, overcomeA.health - 1.5 * dt);
   if (overcome && overcomeA && evacuation.rescued && overcome.task === 'to-curb') {
     const curb = roadPoint(scene.road, alongOf(scene.road, overcome.home), scene.road.side * 7.6);
     if (walk(overcomeA, curb, 1.1, dt, s, w, .6)) { overcome.task = 'safe'; overcome.home = curb; }
@@ -1107,9 +1187,8 @@ function stepShopFire(c: Ctx): void {
         return;
       }
       if (fire.out) {
-        const tangent = { x: -fire.normal.z, z: fire.normal.x };
-        const inspection = { x: fire.door.x + fire.normal.x * 2.5 + tangent.x * (index ? 1.2 : -1.2),
-          z: fire.door.z + fire.normal.z * 2.5 + tangent.z * (index ? 1.2 : -1.2) };
+        const inspection = fireWorkPosition(s, actor, fire.door, fire.normal, index ? 1.2 : -1.2, 'inspect', w);
+        if (!inspection) return;
         if (walk(actor, inspection, 1.5, dt, s, w, .5) && clearFireLine(s, actor, fire.door, w)) {
           face(actor, fire.door); cast.pose = 'working'; inspecting = true;
         }
@@ -1121,9 +1200,8 @@ function stepShopFire(c: Ctx): void {
         if (patch) { firefighterTargets.set(actor, patch); assigned.add(patch); }
       }
       if (!patch || !engine) return;
-      const lateral = index ? .55 : -.55;
-      const spot = { x: patch.x + fire.normal.x * 4.5 - fire.normal.z * lateral,
-        z: patch.z + fire.normal.z * 4.5 + fire.normal.x * lateral };
+      const spot = fireWorkPosition(s, actor, patch, fire.normal, index ? .55 : -.55, 'spray', w);
+      if (!spot) return;
       if (!walk(actor, spot, 2.6, dt, s, w, .6) && gap(actor, spot) > 1.2) return;
       if (gap(actor, patch) > 5.8 || !clearFireLine(s, actor, patch, w)) return;
       const hose = fireHose(s, engine, actor, w); if (!hose) return;
@@ -1290,7 +1368,8 @@ function resolve(c: Ctx, closing: boolean): void {
     return;
   }
   const assisted = scene.deeds.some(deed => ASSIST_DEEDS.includes(deed));
-  const outcome: WorldIncidentOutcome = scene.exploited ? 'exploited' : assisted ? 'assisted' : scene.watched ? 'cleared' : 'passed';
+  const serviceCompleted = !scene.fire || scene.fire.out && (scene.fire.overhaul ?? 0) >= FIRE_OVERHAUL_SECONDS;
+  const outcome: WorldIncidentOutcome = scene.exploited ? 'exploited' : assisted ? 'assisted' : scene.watched && serviceCompleted ? 'cleared' : 'passed';
   scene.outcome = outcome;
   if (s.crime) {
     let delta = outcome === 'assisted' ? 3 + (scene.deeds.some(deed => deed === 'first-aid' || deed === 'evacuation' || deed === 'extinguished') ? 1 : 0) : 0;
@@ -1320,7 +1399,12 @@ function teardown(c: Ctx): void {
     if (RESPONDER_ROLES.has(entry.role)) continue;
     const car = carOf(s, entry.id);
     if (!car) { scene.vehicles = scene.vehicles.filter(item => item !== entry); continue; }
-    if (entry.taken || kept(s, car.id)) {
+    if (entry.taken || entry.claimed) {
+      state.strays = state.strays.filter(id => id !== car.id);
+      scene.vehicles = scene.vehicles.filter(item => item !== entry);
+      continue;
+    }
+    if (kept(s, car.id)) {
       if (!state.strays.includes(car.id)) state.strays.push(car.id);
       scene.vehicles = scene.vehicles.filter(item => item !== entry);
       continue;
@@ -1339,7 +1423,7 @@ function teardown(c: Ctx): void {
   const leftovers = scene.vehicles.length + scene.cast.length;
   if (leftovers && scene.elapsed - scene.resolvedAt < 150) return;
   // Anything still in view after a long while is handed to the stray sweep.
-  for (const entry of scene.vehicles) if (!state.strays.includes(entry.id)) state.strays.push(entry.id);
+  for (const entry of scene.vehicles) if (!entry.taken && !entry.claimed && !state.strays.includes(entry.id)) state.strays.push(entry.id);
   for (const cast of scene.cast) if (!state.strays.includes(cast.id)) state.strays.push(cast.id);
   state.scene = null;
 }
@@ -1363,7 +1447,8 @@ function removeVehicle(s: GameState, car: VehicleState, scene: WorldIncidentScen
 }
 function kept(s: GameState, id: string): boolean {
   const car = carOf(s, id);
-  return id === s.player.vehicleId || ['player', 'mara', 'kian'].includes(car?.driver ?? '')
+  return !!s.worldIncidents?.scene?.vehicles.some(entry => entry.id === id && (entry.taken || entry.claimed))
+    || id === s.player.vehicleId || ['player', 'mara', 'kian'].includes(car?.driver ?? '')
     || id === s.checkpoint?.vehicle?.id || !!s.checkpoint?.protagonistVehicles?.some(vehicle => vehicle.id === id)
     || id === s.safehouse.garage?.id || id === s.crownAccess?.stored?.id || s.workshop.cars.some(vehicle => vehicle.id === id)
     || Object.values(s.protagonists.poses).some(pose => pose.vehicleId === id);
