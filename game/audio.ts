@@ -4,6 +4,9 @@ import { onBoardwalk } from './boardwalk';
 import { HelicopterAudio, type HelicopterSound } from './helicopter-audio';
 import { MarineAudio, type MarineSound } from './marine-audio';
 import { RailAudio } from './rail-audio';
+import { StreetDamageAudio } from './street-damage-audio';
+import { streetPropCatalog, streetPropDefinition, STREET_HYDRANT_SPRAY_SECONDS, type StreetDamageState } from './street-damage';
+import { WORLD } from './world';
 import type { RailTransitState } from './core/rail-transit';
 import { AnimalAudio } from './animal-audio';
 import type { AnimalState } from './core/animals';
@@ -67,6 +70,8 @@ const WEAPON_SOUND = {
 } as const;
 
 export interface AudioFrame {
+  /** Persistent street damage drives water pressure; only fresh events make impact sounds. */
+  streetDamage?: StreetDamageState;
   rail?: RailTransitState;
   railTime?: number;
   animals?: readonly AnimalState[];
@@ -238,6 +243,10 @@ export class AudioEngine {
   private helicopters?: HelicopterAudio;
   private watercraft?: MarineAudio;
   private rail?: RailAudio;
+  private streetDamage?: StreetDamageAudio;
+  private streetDamageInVehicle = false;
+  private streetDamageAltitude = 0;
+  private streetDamageSpeech = false;
   private nextMarineHorn = 0;
   streetReaction(ped: StreetSpeaker, cue: string | NeighborLine, caption: (active:boolean)=>void): void {
     if (this.racing.busy) return;
@@ -367,7 +376,7 @@ export class AudioEngine {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if(!enabled) { this.animalSounds?.silence(); this.watercraft?.silence(); this.rail?.silence(); }
+    if(!enabled) { this.animalSounds?.silence(); this.watercraft?.silence(); this.rail?.silence(); this.streetDamage?.silence(); }
     this.racing.update(!!this.opening?.scene || !!this.testimony?.scene, enabled);
     this.theme?.setEnabled(enabled);
     if (!enabled) { this.homeRoom?.pause(); this.venueRoom?.pause(); this.clearCombatAudio(); this.arsenal?.silence(); this.city?.silence(); this.testimony?.stop(); }
@@ -429,7 +438,7 @@ export class AudioEngine {
   setPaused(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused;
-    if(paused) { this.animalSounds?.silence(); this.watercraft?.silence(); this.rail?.silence(); }
+    if(paused) { this.animalSounds?.silence(); this.watercraft?.silence(); this.rail?.silence(); this.streetDamage?.silence(); }
     this.racing.setPaused(paused);
     this.theme?.setPaused(paused);
     if (paused) { this.clearCombatAudio(); this.sprintingOnFoot = false; }
@@ -531,6 +540,24 @@ export class AudioEngine {
     this.rail?.update(frame.rail, listener ?? { x: 0, z: 0 }, frame.railTime ?? 0,
       !this.enabled || frame.paused || !!frame.indoors || !!frame.vacation || !listener,
       speaking || !!frame.dialogueBusy, frame.listenerAltitude ?? 0);
+    this.streetDamageInVehicle = frame.inVehicle;
+    this.streetDamageAltitude = frame.listenerAltitude ?? 0;
+    this.streetDamageSpeech = speaking || !!frame.dialogueBusy;
+    if (frame.streetDamage?.records.length && !this.streetDamage && this.effects)
+      this.streetDamage = new StreetDamageAudio(context, this.effects);
+    if (this.streetDamage) {
+      const damage = frame.streetDamage, catalog = streetPropCatalog(WORLD);
+      const sprays = damage?.records.flatMap(record => {
+        if (record.brokenAt === null) return [];
+        const prop = catalog.get(record.id), age = damage.time - record.brokenAt;
+        if (prop?.kind !== 'hydrant' || age < 0 || age >= STREET_HYDRANT_SPRAY_SECONDS) return [];
+        return [{ id: record.id, x: prop.x, z: prop.z,
+          pressure: Math.min(1, age / .18, (STREET_HYDRANT_SPRAY_SECONDS - age) / 6) }];
+      }) ?? [];
+      this.streetDamage.update(sprays, listener ?? { x: 0, z: 0 }, damage?.time ?? 0,
+        !this.enabled || frame.paused || !!frame.indoors || !!frame.vacation || !listener || !damage,
+        frame.inVehicle, this.streetDamageSpeech, frame.listenerAltitude ?? 0);
+    }
     const roadVehicle = !frame.helicopter && !frame.marine;
     if (frame.marine && frame.horn && !frame.paused && this.enabled && this.effects && now >= this.nextMarineHorn) {
       this.tone(154, now, .62, .07, 'sine', this.effects, 150);
@@ -1224,6 +1251,18 @@ export class AudioEngine {
     } else if (flap <= .015) this.nextTireFlap = now;
   }
 
+  /** Fresh material contacts are separate from generic car/body collision audio. */
+  streetDamageEvent(event: GameEvent, listener: Vec2, world: WorldDefinition = WORLD): void {
+    const context = this.context;
+    if (!context || context.state !== 'running' || !this.effects || !this.enabled || this.paused || this.indoor || this.disposed
+      || !event.ref || event.key !== 'street_prop_hit' && event.key !== 'street_prop_broken') return;
+    const prop = streetPropDefinition(world, event.ref);
+    if (!prop) return;
+    this.streetDamage ??= new StreetDamageAudio(context, this.effects);
+    this.streetDamage.impact(event.ref, prop.kind, prop, listener, event.value ?? .5, event.key === 'street_prop_broken',
+      this.streetDamageInVehicle, this.streetDamageSpeech, this.streetDamageAltitude);
+  }
+
   /** Collision feedback scaled by the simulation impulse. */
   collision(impulse: number, at: Vec2, scrape = false, surface?: VehicleCollisionSurface): void {
     const context = this.context;
@@ -1270,6 +1309,7 @@ export class AudioEngine {
     this.watercraft?.dispose();
     this.watercraft = undefined;
     this.rail?.dispose(); this.rail = undefined;
+    this.streetDamage?.dispose(); this.streetDamage = undefined;
     for (const source of this.voices) this.stopVoice(source);
     for (const source of this.continuous) {
       try { source.stop(); } catch { /* Already stopped. */ }

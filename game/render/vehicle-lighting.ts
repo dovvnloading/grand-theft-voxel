@@ -3,6 +3,7 @@ import type { GameState, Vec2, VehicleState, WorldDefinition } from '../core/typ
 import { vehicleLampStrength } from '../core/vehicle-damage';
 import { vehicleHeadlightStrength } from './models';
 import { BEACON_LENS_INTENSITY } from './vehicle-light-signals';
+import { worldCollisionIndex } from '../navigation';
 
 /** Four headlight projectors are shared by the whole fleet, never allocated per vehicle. */
 export const VEHICLE_LIGHT_LIMIT = 4;
@@ -36,7 +37,9 @@ export function createHeadlightCookie(): THREE.DataTexture {
 /** Performance mode still stops the projected light at opaque buildings. */
 export function headlightClearance(origin: Vec2, dx: number, dz: number, world: WorldDefinition, range = 31): number {
   let nearest = range;
-  for (const obstacle of world.obstacles) {
+  const endX = origin.x + dx * range, endZ = origin.z + dz * range;
+  for (const obstacle of worldCollisionIndex(world).query(Math.min(origin.x, endX), Math.min(origin.z, endZ),
+    Math.max(origin.x, endX), Math.max(origin.z, endZ))) {
     if (obstacle.height < .45) continue;
     // Most county buildings are nowhere near these short rays. Avoid slab work for them.
     if (Math.abs(obstacle.x - origin.x) > range + obstacle.width / 2

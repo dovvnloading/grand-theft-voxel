@@ -43,10 +43,13 @@ import { bakeWeatherMap } from './weather-map';
 import { serviceTank } from './industrial-towers';
 import { freightApron } from './freight-platform';
 import { buildHelipads } from './helipads';
+import { streetPropCatalog } from '../street-damage';
+import type { StreetFixtureVisual } from './street-damage';
 
 export interface CityView {
   streetLamps: readonly CityLamp[];
   trees: readonly TreeSite[];
+  streetFixtures: ReadonlyMap<string, StreetFixtureVisual>;
   update(dt: number, time: number, reducedMotion: boolean, yardProtected?: boolean, relayReset?: boolean, mercerSupplies?: boolean, northbankOpen?: boolean,
     player?: Readonly<{ x: number; y: number; z: number }>): void;
   dispose(): void;
@@ -319,7 +322,11 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   const signGeometry = new THREE.PlaneGeometry(1, 1);
   const signMaterials = new Map<string, THREE.MeshBasicMaterial>();
   const pools: (CityLamp & { stretch: number })[] = [];
+  const poolViews = new Map<CityLamp, { mesh: THREE.InstancedMesh; index: number; original: THREE.Matrix4 }>();
   const streetLamps: CityLamp[] = [];
+  const streetFixtures = new Map<string, StreetFixtureVisual>();
+  const destructible = streetPropCatalog(WORLD);
+  let updateLampPower: ((lamp: CityLamp, enabled: boolean) => void) | undefined;
   const trees: TreeSite[] = [];
   const buildingLots = new Set<Collider>(), buildingMasses: LightBlocker[] = [];
   const namedExteriorParts = new Map<string, Parameters<CityBox>[]>();
@@ -329,6 +336,19 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
 
   function b(c: number, x: number, y: number, z: number, w: number, h: number, d: number, e = 0, r = 0, finish: FinishId = Finish.paint, profile?: RoofProfile): void {
     batch.box(c, x, y, z, w, h, d, e, r, finish, profile);
+  }
+  function fixture(id: string, parts: Parameters<CityBox>[], lamp?: CityLamp, foundation: Parameters<CityBox>[] = []): void {
+    if (!destructible.has(id)) { for (const part of [...foundation, ...parts]) b(...part); return; }
+    const intact = batch.cutaway([...foundation, ...parts]);
+    streetFixtures.set(id, { id, parts, setVisible: visible => intact.setVisible(visible),
+      setPowered: lamp ? enabled => {
+        updateLampPower?.(lamp, enabled);
+        const pool = poolViews.get(lamp);
+        if (!pool) return;
+        pool.mesh.setMatrixAt(pool.index, enabled ? pool.original : new THREE.Matrix4().makeScale(0, 0, 0));
+        pool.mesh.instanceMatrix.addUpdateRange(pool.index * 16, 16);
+        pool.mesh.instanceMatrix.needsUpdate = true;
+      } : undefined });
   }
   function structure(c: number, x: number, y: number, z: number, w: number, h: number, d: number, e = 0, r = 0, finish: FinishId = Finish.paint, profile?: RoofProfile): void {
     const wall = !profile || profile[4] === 'front' || profile[4] === 'back';
@@ -363,9 +383,11 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     dummy.rotation.x = -Math.PI / 2;
     for (const [key, items] of groups) {
       const mesh = new THREE.InstancedMesh(glowGeometry, material, items.length); mesh.name = `city-light-pools:${key}`;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       items.forEach((item, i) => {
         dummy.position.set(item.x, .15, item.z); dummy.scale.set(item.size, item.size * item.stretch, 1); dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix); mesh.setColorAt(i, color.setHex(item.color).multiplyScalar(item.strength / .23));
+        poolViews.set(item, { mesh, index: i, original: dummy.matrix.clone() });
       });
       mesh.renderOrder = 1; mesh.computeBoundingSphere(); root.add(mesh);
     }
@@ -778,20 +800,25 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   const fixtures = sidewalkFixtures(WORLD.roads);
   for (const {x,z,side,cool} of fixtures.lamps) {
     const lightColor = cool ? 0x8fcbcf : 0xe9b46a;
-    b(0x283c3c, x, 0.3, z, 0.9, 0.6, 0.9);
-    b(0x68756a, x, 3.6, z, 0.2, 7.2, 0.2);
-    b(0x68756a, x + side * 1.0, 7.1, z, 2.1, 0.16, 0.16);
-    b(0x233639, x + side * 1.8, 6.95, z, 1.6, 0.3, 0.65);
-    b(lightColor, x + side * 1.8, 6.77, z, 1.3, 0.1, 0.49, 1.9);
+    // The concrete plinth fractures with the pole. Only a flush, passable
+    // socket remains after its physical collision footprint is removed.
+    b(0x283c3c, x, .065, z, .9, .13, .9);
     pool(x + side * 1.8, z, lightColor, 18, 0.19, 1.2, 6.7);
-    streetLamps.push(pools[pools.length - 1]);
+    const lamp = pools[pools.length - 1]; streetLamps.push(lamp);
+    fixture(`foot-lamp-${x}-${z}`, [
+      [0x68756a, x, 3.725, z, .2, 6.95, .2],
+      [0x68756a, x + side, 7.1, z, 2.1, .16, .16],
+      [0x233639, x + side * 1.8, 6.95, z, 1.6, .3, .65],
+      [lightColor, x + side * 1.8, 6.77, z, 1.3, .1, .49, 1.9],
+    ], lamp, [[0x283c3c, x, .3, z, .9, .6, .9]]);
   }
   for (const {x,z,kind} of fixtures.props) {
     if (kind === 'bin') {
-      b(0x5c756a, x, .7, z, .7, 1.4, .7);
-      b(0x2b443e, x, 1.43, z, .78, .1, .78);
+      fixture(`foot-bin-${x}-${z}`, [
+        [0x5c756a, x, .7, z, .7, 1.4, .7], [0x2b443e, x, 1.43, z, .78, .1, .78],
+      ]);
     } else if (kind === 'hydrant') {
-      b(0xac8255, x, .55, z, .4, 1.1, .4);
+      fixture(`foot-hydrant-${x}-${z}`, [[0xac8255, x, .55, z, .4, 1.1, .4]]);
     } else {
       b(0x607b73, x, 1.4, z, .75, 2.8, .75);
       b(0x203e43, x, 2, z+.38, .55, .8, .04);
@@ -807,12 +834,16 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     b(0x556d67, x, 1.4, z, 0.75, 2.8, 0.75);
     b(0x28434a, x, 2.1, z - 0.05, 0.62, 1.1, 0.7);
     b(0xa8bca9, x, 2.2, z + 0.32, 0.43, 0.55, 0.06, 0.12);
-    b(0xb9935c, x + 1.1, 0.6, z, 0.7, 1.2, 0.6);
-    b(0x283e40, x + 1.1, 0.9, z + 0.31, 0.49, 0.39, 0.03);
-    b(0x526359, x - 1.6, 0.6, z, 0.8, 1.2, 0.8);
-    b(0x223d3d, x - 1.6, 1.22, z, 0.85, 0.08, 0.85);
-    b(0xae7449, x - 3.1, 0.55, z + 0.1, 0.36, 1.1, 0.36);
-    b(0x77583c, x - 3.1, 0.65, z + 0.1, 0.85, 0.18, 0.25);
+    fixture(`foot-paper-${x + 1.1}-${z}`, [
+      [0xb9935c, x + 1.1, .6, z, .7, 1.2, .6], [0x283e40, x + 1.1, .9, z + .31, .49, .39, .03],
+    ]);
+    fixture(`foot-bin-${x - 1.6}-${z}`, [
+      [0x526359, x - 1.6, .6, z, .8, 1.2, .8], [0x223d3d, x - 1.6, 1.22, z, .85, .08, .85],
+    ]);
+    fixture(`foot-hydrant-${x - 3.1}-${z + .1}`, [
+      [0xae7449, x - 3.1, .55, z + .1, .36, 1.1, .36],
+      [0x77583c, x - 3.1, .65, z + .1, .85, .18, .25],
+    ]);
   }
   for (const [x, z] of HARBOR_STREET_FURNITURE) streetFurniture(x, z);
   // Street trees keep the authored sidewalk roots; crowns are pruned toward nearby façades.
@@ -938,7 +969,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   skyline.build(farBank);
   dressGutters(b);
   buildStreetDetails(b, sign, (x, z, margin) => railwayAt(x, z, margin) || drivewayAt(x, z, margin));
-  textures.push(dressCityStreets(root, b, CITY_DRESSING));
+  textures.push(dressCityStreets(root, b, CITY_DRESSING, (item, parts) => fixture(item.id, parts)));
   const streetContext = buildStreetContext(b, CITY_DRESSING);
   const streetGrain = buildStreetGrain(b, namedExteriorParts);
   const helipads = buildHelipads(root, b, sign, pool);
@@ -949,6 +980,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   buildPools();
   registerPracticalLights(scene, root, pools);
   const lightField = bakeDistrictIrradiance(WORLD.bounds, [...WORLD.obstacles.filter(o => !buildingLots.has(o)), ...buildingMasses], pools);
+  updateLampPower = lightField.setLampEnabled;
   uniforms.uDistrictLight.value = lightField.texture;
   uniforms.uDistrictBounds.value.copy(lightField.bounds);
   const weatherMap = bakeWeatherMap(lightField.heights, lightField.texture.image.width, lightField.bounds, trees);
@@ -965,7 +997,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   };
 
   return {
-    streetLamps, trees,
+    streetLamps, trees, streetFixtures,
     update(dt, time, reducedMotion, yardProtected = false, relayReset = false, mercerSupplies = false, northbankOpen = false, player) {
       farBank.visible = !northbankOpen;
       helipads.update(time, uniforms.uWind.value, reducedMotion);
