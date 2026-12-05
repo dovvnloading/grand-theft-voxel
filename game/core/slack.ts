@@ -3,7 +3,7 @@ import { SLACK_JOBS, freshLedger, type SlackProgress, type SlackState } from '..
 import { cityCanStart } from './city-life';
 import { stepBench, terminalKey } from './slack-bench';
 import { SLACK_BEATS, slackBeat } from './slack-jobs';
-import { P, clearCast, distance, go, here, prop, say, stepCast, type Beat, type Ctx, type SlackHooks, type Text } from './slack-kit';
+import { P, answerable, clearCast, distance, go, here, prop, say, stepCast, type Beat, type Ctx, type SlackHooks, type Text } from './slack-kit';
 import type { GameInput, GameState, Objective, Vec2 } from './types';
 
 export type { SlackHooks } from './slack-kit';
@@ -78,7 +78,7 @@ export function stepSlack(s: GameState, input: GameInput, dt: number, h: SlackHo
       beat.bench?.(c, result, bench);
       if (beatOf(j) !== beat || !j.entered) return;
     }
-  } else if (j.choice && command) {
+  } else if (command && answerable(j)) {
     j.choice = null; beat.pick?.(c, 'q');
     if (beatOf(j) !== beat || !j.entered) return;
   }
@@ -121,7 +121,7 @@ export function slackInteract(s: GameState, h: SlackHooks): boolean {
     return true;
   }
   const beat = beatOf(j); if (!beat) return false;
-  if (j.choice) { j.choice = null; beat.pick?.(c, 'e'); return true; }
+  if (j.choice) { if (answerable(j)) { j.choice = null; beat.pick?.(c, 'e'); } return true; }
   if (!beat.use || !inReach(c, beat)) return false;
   if ((typeof beat.prompt === 'function' ? beat.prompt(c) : beat.prompt) === null) return false;
   beat.use(c);

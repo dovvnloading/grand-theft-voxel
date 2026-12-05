@@ -25,9 +25,9 @@ function split(n: number, scene: (c: Ctx) => string, amount: (c: Ctx) => number 
 }
 /** The crew goes to ground. The player is free until the hour named. */
 function lieLow(id: string, seconds: number, next: string, why: string, scene?: string): Beat {
-  return { id, free: true, title: 'Lie low', label: 'LIE LOW', at: () => null,
+  return { id, save: true, free: true, title: 'Lie low', label: 'LIE LOW', at: () => null,
     detail: c => `${why} Stay clear of the police until ${worldClock(c.j.readyAt).label}. Nettie will page.`,
-    enter(c) { c.j.readyAt = c.s.time + seconds; },
+    enter(c) { if (!(c.j.readyAt > c.s.time)) c.j.readyAt = c.s.time + seconds; },
     step(c) {
       if (c.s.time < c.j.readyAt || !calm(c) || c.s.venue || c.s.safehouse.inside) return;
       if (scene) say(c, scene);
@@ -72,7 +72,10 @@ const J1: Beat[] = [
     detail: 'He is up at the fourth door. The week’s money is in his trunk. Pop it, swap it for the newspaper, walk away.',
     enter(c) { sayOnce(c, 'sw1_trunk'); c.j.vars.back = 36; },
     use(c) { open(c, pickBench('TRUNK LOCK · MARLOW FOUR', 'Three pins. Press USE as the needle crosses the gap.', 3, .9, .2)); },
-    bench(c, r) { if (r === 'win') { sound(c, 'trunk'); go(c, 'walk'); } else if (r === 'fail') go(c, 'loud'); },
+    bench(c, r) {
+      if (r === 'win') { const left = c.j.vars.back ?? 0; sound(c, 'trunk'); go(c, 'walk'); c.j.vars.back = left; }
+      else if (r === 'fail') go(c, 'loud');
+    },
     step(c) {
       const dale = find(c, 'npc', 'dale'), v = c.j.vars; if (!dale) return;
       if (v.back > 0) {
@@ -87,8 +90,9 @@ const J1: Beat[] = [
   { id: 'walk', title: 'Walk away', label: 'LEAVE', at: () => null,
     detail: 'Newspaper in his trunk, his week in your hand. Be somewhere else when he gets back to the car.',
     step(c) {
-      const dale = find(c, 'npc', 'dale'); if (!dale) return;
+      const dale = find(c, 'npc', 'dale'), v = c.j.vars; if (!dale) return;
       if (distance(dale, here(c.s)) < 8) { go(c, 'loud'); return; }
+      if ((v.back ?? 0) > 0) { v.back -= c.dt; walk(c, dale, P(c, 'door4')); return; }
       if (!walk(c, dale, trunk(c)) || near(c, trunk(c), 26)) return;
       // He drives the route's last mile with a bag of newspaper. Crown counts it on Monday.
       dismiss(c, 'npc', 'dale'); c.s.vehicles = c.s.vehicles.filter(v => v !== jobCar(c, 'dale'));
@@ -120,7 +124,7 @@ const J2: Beat[] = [
     step(c) {
       const v = c.j.vars, two = find(c, 'npc', 'two'); v.t -= c.dt;
       meter(c, 'SECOND GUARD LEAVES', v.t / 22, 'paper', `${Math.max(0, Math.ceil(v.t))} s`);
-      if (v.t < 8 && two) walk(c, two, P(c, 'door4'), 1.9);
+      if (v.t < 8 && two) walk(c, two, P(c, 'guardOut'), 1.9);
       if (v.t <= 0) { dismiss(c, 'npc', 'two'); go(c, 'yard'); }
     } },
   { id: 'yard', title: 'Get to the count-room door', label: 'COUNT ROOM', at: c => P(c, 'countDoor'), radius: 2.6, prompt: 'Work the lock',
@@ -129,7 +133,7 @@ const J2: Beat[] = [
     use(c) { open(c, pickBench('COUNT ROOM · MORTICE', 'Three levers. He is thirty feet behind you.', 3, 1, .19)); },
     bench(c, r) { if (r === 'win') go(c, 'count'); else if (r === 'fail') { loud(c, 1); rouse(c, 'one'); sayOnce(c, 'sw2_made'); } },
     step(c) {
-      const guard = find(c, 'sentry', 'one'); if (!guard) return;
+      const guard = find(c, 'sentry', 'one'); if (!guard) { c.j.meter = null; return; }
       if (down(guard)) { meter(c, 'HE IS DOWN', 0, 'rose'); return; }
       if (guard.health < 95) { loud(c, 1); rouse(c, 'one'); sayOnce(c, 'sw2_made'); return; }
       const v = c.j.vars; v.leg = v.leg ?? 0;
@@ -149,7 +153,7 @@ const J2: Beat[] = [
   { id: 'out', title: 'Back to the pole', label: 'EAST QUAY', at: c => P(c, 'pole'), radius: 4,
     detail: 'Milo has the alley. Walk. Running is how people remember you.',
     step(c) {
-      if (has(c, 'loud') && c.j.beatTime > 6 && !find(c, 'gun', 'two') && !has(c, 'second')) { mark(c, 'second'); cast(c, 'gun', 'two', P(c, 'door4'), here(c.s), 80); }
+      if (has(c, 'loud') && c.j.beatTime > 6 && !find(c, 'gun', 'two') && !has(c, 'second')) { mark(c, 'second'); cast(c, 'gun', 'two', P(c, 'guardOut'), here(c.s), 80); }
       if (near(c, P(c, 'pole'), 4) && standing(c) === 0) go(c, 'milo');
     } },
   { id: 'milo', title: 'Milo wants in', label: 'MILO', at: c => find(c, 'npc', 'milo') ?? P(c, 'pole'),
@@ -183,7 +187,8 @@ const J3: Beat[] = [
     prompt: c => standing(c) ? null : 'Sign for the float',
     detail: c => has(c, 'traced') ? 'They traced the session. He has not come alone.' : 'Freight Exchange, the unstaffed bay. He expects a night clerk. Be one.',
     enter(c) {
-      car(c, 'courier', 'crown-fleet', beside(c, P(c, 'bay7'), 4, 0), 0, 'Crown Title courier · C-14');
+      const spot = beside(c, P(c, 'bay7'), 4, 0), van = car(c, 'courier', 'crown-fleet', spot, 0, 'Crown Title courier · C-14');
+      if (van && c.s.player.vehicleId !== van.id && distance(van, spot) > 12) Object.assign(van, { x: spot.x, z: spot.z, vx: 0, vz: 0, speed: 0 });
       cast(c, 'npc', 'courier', P(c, 'bay7'));
       if (has(c, 'traced')) for (const name of ['esc1', 'esc2']) cast(c, 'sentry', name, beside(c, P(c, 'bay7'), name === 'esc1' ? 7 : -7, 3), P(c, 'bay7'), 80);
     },
@@ -372,7 +377,7 @@ const J7: Beat[] = [
   { id: 'drive', title: 'Drive. Smooth.', label: 'LOW WARD CLINIC', at: c => P(c, 'clinic'),
     detail: 'Low Ward Clinic. Every hard stop opens them up again. Kian is in the back with both hands on it.',
     step(c) {
-      const seated = !!playerCar(c.s), blood = bleed(c, seated ? .0085 : .014), who = wounded(c);
+      const seated = !!playerCar(c.s), blood = bleed(c, seated ? .0072 : .014), who = wounded(c);
       meter(c, seated ? 'BLOOD' : 'GET THEM TO A CAR', blood, 'red', who === 'milo' ? 'MILO' : 'NETTIE');
       if (blood < .66) sayOnce(c, 'sw7_drive_1');
       if (blood < .33) sayOnce(c, who === 'milo' ? 'sw7_drive_milo' : 'sw7_drive_nettie');
@@ -384,7 +389,10 @@ const J7: Beat[] = [
     } },
   { id: 'burn', title: 'Burn the car', label: 'QUINN SCRAPWORKS', at: c => P(c, 'torch'), radius: 7, prompt: 'Torch it',
     detail: 'It has their blood and your prints in it. Leave it behind the crusher and walk away from the light.',
-    use(c) { prop(c, 'torch', 'fire', here(c.s)); sound(c, 'fire'); say(c, 'sw7_burn'); go(c, 'split'); } },
+    use(c) {
+      const me = here(c.s), wreck = c.s.vehicles.filter(v => distance(v, me) < 14).sort((a, b) => distance(a, me) - distance(b, me))[0];
+      prop(c, 'torch', 'fire', wreck ?? me); sound(c, 'fire'); say(c, 'sw7_burn'); go(c, 'split');
+    } },
   split(7, c => c.L.miloFate === 'shot' ? 'sw7_done_dead' : 'sw7_done'),
 ];
 
@@ -410,6 +418,13 @@ const J8: Beat[] = [
 ];
 
 // 9 · Gaff
+const SLIP = ['a', 'b', 'c', 'd'] as const;
+/** Walk up to Dunn's men and they stop being scenery. */
+function slipWatch(c: Ctx): void {
+  if (!SLIP.some(name => { const man = find(c, 'sentry', name); return !!man && distance(man, here(c.s)) < 10; })) return;
+  for (const name of SLIP) rouse(c, name, 'gun');
+  loud(c, 2);
+}
 const J9: Beat[] = [
   { id: 'dock', save: true, title: 'Set a charge on the fuel dock', label: 'BRINE SHIP REPAIR', at: c => P(c, 'fuelDock'), radius: 2.6, prompt: 'Seat the charge',
     detail: 'Dunn has four men on the slip and Iggy inside. Give them something else to look at.',
@@ -419,9 +434,11 @@ const J9: Beat[] = [
       car(c, 'gaff', 'marlow-four', P(c, 'gaffCar'), 0, 'Marlow Four · no plates', 0x4a4d52);
     },
     use(c) { open(c, pickBench('SHAPED CHARGE · SEATING', SEAT, 2, .85, .2, 3)); },
+    step: slipWatch,
     bench(c, r) { if (r === 'win') { prop(c, 'fuel', 'charge', P(c, 'fuelDock'), { live: true }); go(c, 'blow'); } } },
   { id: 'blow', title: 'Get back and fire it', label: 'COVER', at: c => P(c, 'cover'), radius: 6, prompt: 'Fire the charge',
     detail: 'Behind the stacked hulls, well back. Then press USE.',
+    step: slipWatch,
     use(c) {
       sound(c, 'boom', P(c, 'fuelDock')); unprop(c, 'fuel'); prop(c, 'fuelfire', 'fire', P(c, 'fuelDock'));
       mark(c, 'blown'); say(c, 'sw9_blow'); c.h.reportCrime(2, P(c, 'fuelDock')); go(c, 'shed');
@@ -533,11 +550,11 @@ const J10: Beat[] = [
       c.L.nettieFate = held ? 'alive' : 'drowned'; if (!held) c.L.dead++;
       car(c, 'out', 'marlow-four', P(c, 'vaultCar'), 0, 'Marlow Four · no plates', 0x4a4d52);
       say(c, c.L.miloFate === 'alive' ? 'sw10_sluice_milo' : held ? 'sw10_sluice_iggy' : 'sw10_sluice_alone');
-      c.j.vars.t = 45;
+      c.j.vars.t = 30;
     },
     step(c) {
       const v = c.j.vars; v.t -= c.dt;
-      meter(c, 'WATER', v.t / 45, 'red', `${Math.max(0, Math.ceil(v.t))} s`);
+      meter(c, 'WATER', v.t / 30, 'red', `${Math.max(0, Math.ceil(v.t))} s`);
       if (v.t <= 0) { retry(c, 'The water closed the conduit with you still in it.'); return; }
       if (near(c, jobCar(c, 'out') ?? P(c, 'vaultCar'), 6)) go(c, 'doors');
     } },

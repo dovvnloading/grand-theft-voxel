@@ -51,7 +51,7 @@ export const SLACK_PLACES = {
   door4: landmark('canal-market', 46, 2),
   // 2 · Party Line
   pole: landmark('mercer-diner', 38, 14), sentry: landmark('mercer-diner', 54, 20), countDoor: landmark('mercer-diner', 66, 22),
-  sentryWalk: landmark('mercer-diner', 60, 12),
+  sentryWalk: landmark('mercer-diner', 60, 12), guardOut: landmark('mercer-diner', 66, -8),
   // 3 · Night Batch
   courierBay: landmark('title-office', 12, 6), dialPhone: landmark('vesper-radio', 8, 3), bay7: landmark('freight-exchange', -16, 10),
   // 4 · The Outfall

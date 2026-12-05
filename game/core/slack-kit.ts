@@ -95,7 +95,10 @@ export const has = (c: Ctx, fact: string) => c.j.marks.includes(fact);
 /** The job went loud. Recorded when it is finished. */
 export function loud(c: Ctx, tier = 0, at?: Vec2): void { mark(c, 'loud'); if (tier) c.h.reportCrime(tier, at ?? here(c.s)); }
 export function open(c: Ctx, bench: SlackBench): void { c.j.bench = bench; c.j.choice = null; }
-export function ask(c: Ctx, e: string, q: string): void { c.j.choice = { e, q }; }
+/** Put a choice to the player. It takes no answer for a moment, so a press meant for something else cannot make it. */
+export function ask(c: Ctx, e: string, q: string): void { c.j.choice = { e, q }; c.j.vars.askedAt = c.j.beatTime; }
+export const ASK_SETTLE = 1.4;
+export const answerable = (j: SlackState) => !!j.choice && j.beatTime - (j.vars.askedAt ?? 0) >= ASK_SETTLE;
 export function meter(c: Ctx, label: string, value: number, tone: 'paper' | 'rose' | 'red' | 'green' = 'paper', text?: string): void {
   c.j.meter = { label, value: clamp(value), tone, note: text };
 }
