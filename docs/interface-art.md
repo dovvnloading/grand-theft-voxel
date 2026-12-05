@@ -369,3 +369,70 @@ Use case: illustration-story. A complete ultra-wide hand-printed chapter-journal
 Use case: ui-mockup. One production municipal pictogram atlas for fifteen neighborhood stories plus a journal bookmark, in the fictional 1998 port of Vesper Bay. Square page, EXACTLY FOUR columns by FOUR rows, all 16 independent bold solid BLACK stencilled motifs centered in equal invisible square cells on a perfectly WHITE opaque background. Broad clear breathing room down every column and row so the images can be sliced independently. Deliberate shapes, big white cutouts and strong silhouettes legible reduced to 18 pixels. No text, labels, numerals, frames, lines between cells, ornamental backgrounds, shadows or other colors. EXACT ORDER: Row one: a looped memorial ribbon with two tapered tails; a small timber pier with three pilings and one simple wave beneath it; a mended upholstered armchair on four short feet, straight on; one hanging electric lightbulb with two short rays. Row two: a 1990s boxy sedan with its bonnet propped up in side silhouette; a delivery box truck facing right with one broad direction arrow on its side; a handbell with angled handle and round clapper; a triangular roadside hazard reflector on its hinged feet, empty center. Row three: a folding rectangular table with crossed legs; a wrench mounted upright on a broad sculptor's plinth; a theatre proscenium with drawn-back curtains framing a bold empty central doorway; a prize envelope with one large round arcade token partly in front, blank. Row four: a portable storm lantern with a handle and glow chamber; a front view of a broad windshield city coach with a blank destination blind; a young tree with a leafy crown and its root ball in a square crate; an open chapter notebook with one bold ribbon bookmark hanging below. One emblem per cell, no extras. Contemporary ink handling of late-20th-century printed city signage. No outside logos or references.
 
 </details>
+
+## Field controls, activity records and Open File
+
+The four icon sheets share the 96-pixel cells used by DOM masks and atlas stamps. The three 1200 × 400 mastheads leave space for live type over the left edge. The investigation dossier, street map and pause menu share the same case symbols and crew emblems.
+
+<details>
+<summary>Field controls · ImageGen production prompt</summary>
+
+Production asset `public/interface/display/field-controls.webp`.
+
+Use case: ui-mockup. One original professional game-interface mask sheet. SQUARE, strict FOUR columns by FOUR rows of isolated bold black municipal pictograms on solid pure white. A 1998 working port's printed instruction manual. Center each single sign independently in its own equal square cell. Very large clear silhouettes, 18 percent white clearance on all edges of every cell. Thick strokes and a few wide white counter cuts. Unmistakable at twenty pixels. No letters, numbers, frames, borders, grid lines, shadows, color, textures or decorative flourishes. Read LEFT TO RIGHT exactly. FIRST ROW: 1 a hand reaching out and turning a door handle; 2 classic car handbrake lever raised off its base in side profile; 3 a low sidestepping runner changing direction with a small curved motion line; 4 two rounded rotation arrows circling a closed equipment satchel. SECOND ROW: 1 a broad return arrow above three upright refill bars, abstract replenish command; 2 a chunky boxing glove viewed from the side; 3 a small unmistakable helicopter profile under a thick UP arrow; 4 matching helicopter profile above a thick DOWN arrow. THIRD ROW: 1 forklift side silhouette with forks raised and a thick arrow pointing up, 2 forklift side silhouette with lowered forks and a thick arrow pointing down; 3 an old bulb truck horn with a flared trumpet mouth; 4 a strapped crate on a slatted wooden shipping pallet. FOURTH ROW: 1 striped folding roadworks barricade on two feet; 2 an open watchful eye with a round pupil; 3 a spiral inspection notepad crossed by a stub pencil; 4 a punch card inserted into a wall-mounted time clock. Use strong solid masters for a black-and-white screenprint mask, aligned evenly throughout. Each pictogram contains only the elements named.
+
+</details>
+
+<details>
+<summary>Activity and scorekeeping marks · ImageGen production prompt</summary>
+
+Production asset `public/interface/display/activity-signs.webp`.
+
+Use case: ui-mockup. Single SQUARE flat proof sheet of SIXTEEN original Vesper Bay wayfinding marks for an analog 1998 port-city game. Invisible 4-column 4-row grid of equal square cells, each centered isolated black pictogram on solid pure white. Clear white gutters and at least 15% white margin inside every cell. Bold practical shapes with broad cut-outs designed for 18-24px. Black ink only. No gray, paper texture, lettering, numerals, cell borders, decoration, watermarks, or backgrounds. Exactly this order left to right. ROW 1, billiards: a single diagonal cue tip striking one ball; a triangular billiards rack enclosing a few solid and hollow balls; fingertips lowering a single ball to the tabletop; top-down corner of a billiards table with one round corner pocket. ROW 2: one billiards ball with a simple angled dotted rebound path off a short straight cushion; two stacked coins and a third leaning against them; a large plain analog stopwatch with a top button and angled hand; start gantry with three hanging round race lights. ROW 3: a three-place stepped sporting winners' podium no numbers; two striped course cones facing each other to form a checkpoint; a paper drum with a stylus drawing a single angular signal trace; a square STOP switch on an old tape deck as a solid inset black square within an open rectangular switch bezel. ROW 4: a folding fan of continuous-feed chart paper with a bold zigzag plot; a perforated work-order ticket with a clipped corner; the folded front page of a newspaper drawn with fat blocks for photo and headline, ABSOLUTELY NO LETTERS; a torn narrow receipt with a broad hand-written check mark. Product should be clean, dark and optically balanced with useful negative space; all sixteen signs separate.
+
+</details>
+
+<details>
+<summary>Public service and access marks · ImageGen production prompt</summary>
+
+Production asset `public/interface/display/desk-signs.webp`.
+
+Use case: ui-mockup. One square 4 by 4 typesetter’s mask sheet for the Vesper Bay street handbook in a 1998 video game. Exactly sixteen individually centered solid black pictograms on opaque pure white in a regular 4 column by 4 row grid. Bold angular wayfinding silhouettes with roomy white knockout cuts, clear at 18 pixels. Equal visual weight, 16% empty margin per cell. No frames around cells, grid lines, handwriting, letters, numbers, textures, shadows, or color. FIRST ROW, from left: swimmer’s head and arm above two short waves; a running shoe with two short speed strokes; side-view helicopter holding level above a flat horizontal line with two short downwash marks; a vintage radio's round power switch with a bold vertical notch. SECOND ROW: vertical three-light traffic signal with the TOP lamp as a big hollow disc and the other two as black discs on open white frame; matching vertical signal with MIDDLE lamp hollow; matching signal with BOTTOM lamp hollow; plain octagonal stop sign with raised flat palm cutout and short pole instead of letters. THIRD ROW: two thick lines of subtitles in a small rectangular screen; three motion trails ending at a short vertical stop bar for reduced motion; electric lightbulb with two steady rays, non-flashing; a monitor showing a small pattern of square pixels for graphics settings. FOURTH ROW: thumb pressing a transit stop-request button; a thick simple ink check stroke inside an incomplete round inspector’s stamp; matching round inspector’s stamp with a diagonal X inside; a train platform with an open sliding railcar door and one small step. All signs optically balanced and separated. Pure black print masters, white counters, no decorative additions.
+
+</details>
+
+<details>
+<summary>Investigation and evidence marks · ImageGen production prompt</summary>
+
+Production asset `public/interface/display/case-desk-signs.webp`.
+
+Create an original wayfinding sticker production master, absolutely square canvas, exactly FOUR columns and FOUR rows of 16 solid black pictograms on a seamless pure white background. For a 1998 harbor-city municipal case dossier, same consistent bold engraved shapes and clean incised white negative spaces, legible at 16 px. Each equal invisible cell has a single centered isolated independent symbol, same optical weight, generous blank margin, nothing crossing a cell. No words, numbers, lettering, captions, color, borders, shadows, off-register ghosts or grids. ROW 1: open manila folder holding a paper sheet with a single horizontal rule; brass-free detective credential wallet with a simple shield outline; closed file folder topped with a small clock indicating a dormant file; a pair of carbon-copy documents offset diagonally with their top corners folded. ROW 2: one discrete speech balloon nested in an open hand for confidential testimony; a compact period car seen from behind with one simple paper tag above it for an evidence transfer; a parcel of documents in a binder clip for the field copy; two people's opposite-facing heads meeting a single speech bubble in the middle for a liaison. ROW 3: a single observer's open eye within a square crop bracket; a witness silhouette in profile at an old public payphone handset; compact car license plate with only two abstract screw dots and a central recessed bar, no characters; a walking person's upper torso inside a square portrait frame. ROW 4: a closed file with a small bold circular closure stamp; a folder tab bearing one large diagonal slash for a lost field copy; an hourglass with a thick central neck for elapsed quiet time; three stacked archival drawers with a single handle each. Graphic monotypes should be crisp, modular, immediately differentiated, big generous forms, no fine detail. Use the entire square with a little safety margin around each symbol.
+
+</details>
+
+<details>
+<summary>Crown Yard work docket · ImageGen production prompt</summary>
+
+Production asset `public/interface/display/menus/yard-docket.webp`.
+
+Use case: illustration-story. A finished panoramic illustrated masthead for the Crown Yard freight/loading plan in the original game Rising Tides: Syndicate. 1998 Mid-Atlantic working harbor in rain. View from a dispatch shed through a large loading-bay opening: a compact counterbalance forklift in convincing side silhouette forks facing a strapped pallet, a boxy freight truck waiting beyond, overhead gantry lattice and blurred cranes through drizzle. Worker-free scene. Rich physical linocut and two-ink press engraving, angular confident hand-cut strokes, weathered concrete, road reflections, deep charcoal shadows and crisp cool-paper highlights. A single small patch of faded cranberry on the truck side. Wide landscape around 3:1. Arrange the recognisable forklift and truck in the center-right with readable shapes in the middle horizontal third; generous quiet dark left third for editable headline. Dry print texture, austere editorial quality matching existing game book plates. No text, numbers, branding, UI, lettering, frames, watermarks, weapon imagery, warm yellow, tan, orange, green, cyan, teal or gold. Full bleed.
+
+</details>
+
+<details>
+<summary>Vesper Bay city edition · ImageGen production prompt</summary>
+
+Production asset `public/interface/display/menus/city-edition.webp`.
+
+Use case: illustration-story. Original release-quality wide linocut frontispiece for the Vesper Bay newspaper morgue and campaign journal, a 1998 harbor city's final-edition press. Panoramic composition roughly 3:1. View close across the delivery tray of a small web-offset newspaper press; folded broadsheets with a bold abstract photo block, rolling spindles, a metal ink roller, with a glimpse of the South Ferry wharf and a ferry silhouette through the right-hand high factory window, even gray late-December light. Print objects large and unmistakable at menu-banner scale, center and right. The left third falls into deep quiet charcoal for live typography. Distinct densely carved relief-print shapes, considered perspective, contrasting cool silver-gray paper, near-black ink, one small cranberry registration mark. White/gray/black and muted cranberry only. All pages impressionistic blank blocks with NO letters, actual words or numerals. No characters, badges, logos, borders, watermarks, weaponry, gold, teal, sepia or warm cream. Full-bleed art, not a UI mock-up.
+
+</details>
+
+<details>
+<summary>Municipal investigations desk · ImageGen production prompt</summary>
+
+Production asset `public/interface/display/menus/investigations.webp`.
+
+Editorial masthead illustration for Rising Tides: Syndicate, the fictional 1998 working port of Vesper Bay. Landscape 3:1 crop-safe art, photographed like a richly inked black and cool-silver linocut on newsprint. Late-night municipal records office seen at desk level. On the RIGHT half, a battered dark case folder is half open across a tabbed paper index, one gloved-free hand of a records clerk barely visible sliding a carbon-copy document onto it; a fat metal binder clip, desk lamp lighting a sliver of harbor visible through venetian blinds. The LEFT half is deep charcoal shadow with restrained paper hatching for later typesetting. Restrained period photoengraving, slightly misregistered cranberry/crimson ink edge on folder tab and half pulled-out sheet, good bold composition at thin horizontal strip sizes. No readable lettering, dates, numbers, logos, captions or typography. Use strictly cool white, black, neutral silver and cranberry. No sepia, gold, yellow, green or teal. Not a user interface, just the original illustrated plate.
+
+</details>

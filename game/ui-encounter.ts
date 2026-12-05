@@ -116,7 +116,9 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
   const actionLabel = street ? 'FIRE' : weaponActionLabel(weapon);
   refs['attack-label'].textContent = actionLabel;
   refs['touch-attack-label'].textContent = actionLabel;
-  setSign(refs['touch-attack-sign'], street ? 'aim' : weapon?.mode === 'utility' ? 'utility' : weapon?.mode === 'melee' || !weapon ? 'field-strike' : 'aim');
+  const touchActionSign = street ? 'aim' : weapon?.mode === 'utility' ? 'utility' : weapon?.mode === 'throwable' ? 'throwable'
+    : weapon?.mode === 'melee' || !weapon ? 'field-strike' : 'aim';
+  setSign(refs['touch-attack-sign'], touchActionSign);
   refs['dodge-key'].textContent = gamepad ? 'B' : key('handbrake');
   const busy = street ? arsenal.cooldown > 0 || arsenal.reloadLeft > 0
     : weapon ? combat.cooldown > 0 || combat.reloadTimer > 0 || ammo?.magazine === 0 : state.foot.attackCooldown > 0;

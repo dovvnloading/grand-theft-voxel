@@ -2,7 +2,7 @@ import type { GameState, Vec2 } from './core/types';
 import { partnerView } from './core/partner';
 import { openFileMapMarkers } from './core/open-file';
 import { RIVAL_EXPOSE, RIVAL_FENCE, RIVAL_LIMITS, rivalMeeting } from './rival-content';
-import type { Sign } from './ui-art';
+import { investigationMarkerSigns, type Sign } from './ui-art';
 import { clothierEmblems } from './clothing-sign';
 import { venueEmblem } from './venue-sign';
 import { islandStopSigns } from './atlas-map';
@@ -122,7 +122,7 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
   // Case locations contain only known public addresses and acquired sightings.
   // Inspecting a symbol never spends intelligence or commits a handoff.
   for (const marker of openFileMapMarkers(state)) add({ id: `open-file:${marker.id}`,
-    name: marker.label, category: 'activities', position: marker.at, icon: 'journal',
+    name: marker.label, category: 'activities', position: marker.at, icon: investigationMarkerSigns[marker.kind],
     status: marker.selected ? 'OPEN FILE · SELECTED LEAD' : 'OPEN FILE · KNOWN ADDRESS',
     description: marker.kind === 'deal'
       ? 'The investigator’s liaison meets on the Archive steps. Arrive on foot with pursuit clear, then use the contact or open the dossier to review a deal. Trading a crew’s intelligence has a lasting cost; choosing a route commits nothing.'

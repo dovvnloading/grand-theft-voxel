@@ -82,8 +82,22 @@ const deskNames = [
   'rail-request', 'case-verified', 'case-disputed', 'rail-platform',
 ] as const;
 
+const caseNames = [
+  'case-file', 'case-investigator', 'case-dormant', 'case-carbon',
+  'case-testimony', 'case-transfer', 'case-packet', 'case-liaison',
+  'case-recognition', 'case-witness', 'case-plate', 'case-person',
+  'case-closed', 'case-withdrawn', 'case-hourglass', 'case-archive',
+] as const;
+
 export type Sign = typeof signNames[number] | typeof cityNames[number] | typeof serviceNames[number] | typeof surveyNames[number] | typeof partnerNames[number]
-  | typeof archiveNames[number] | typeof streetFileNames[number] | typeof chapterNames[number] | typeof fieldNames[number] | typeof activityNames[number] | typeof deskNames[number];
+  | typeof archiveNames[number] | typeof streetFileNames[number] | typeof chapterNames[number] | typeof fieldNames[number] | typeof activityNames[number] | typeof deskNames[number] | typeof caseNames[number];
+export const crewSigns: Record<string, Sign> = {
+  hookline: 'crew-hookline', 'velvet-ledger': 'crew-velvet', 'spur-dogs': 'crew-spur',
+  'gilt-security': 'crew-security', 'after-hours': 'crew-after-hours', cutwater: 'crew-cutwater',
+};
+
+export const investigationMarkerSigns = { transfer: 'case-transfer', packet: 'case-packet', deal: 'case-liaison' } as const;
+
 export const interfaceArt = (name: string) => (import.meta.env?.BASE_URL ?? './') + 'interface/' + name;
 
 interface SignPlate { file: string; cell: number; rows: number; }
@@ -94,7 +108,7 @@ for (const [names, file] of [
   [partnerNames, 'display/ride-together-signs.webp'], [archiveNames, 'display/save-signs.webp'],
   [streetFileNames, 'display/street-file-signs.webp'], [chapterNames, 'display/chapter-signs.webp'],
   [fieldNames, 'display/field-controls.webp'], [activityNames, 'display/activity-signs.webp'],
-  [deskNames, 'display/desk-signs.webp'],
+  [deskNames, 'display/desk-signs.webp'], [caseNames, 'display/case-desk-signs.webp'],
 ] as const) {
   names.forEach((name, cell) => plates.set(name, { file, cell, rows: names.length / 4 }));
 }

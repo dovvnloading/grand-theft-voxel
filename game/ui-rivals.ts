@@ -4,7 +4,7 @@ import { RIVAL_EXPOSE, RIVAL_FENCE, RIVAL_LIMITS, RIVAL_METHODS, RIVAL_RANKS, ri
 import { rivalActionReason } from './core/rivals';
 import type { GameState, Vec2, WorldDefinition } from './core/types';
 import type { RivalAction, RivalCaptain, RivalRecord } from './rival-types';
-import { interfaceArt, paintSign, setSign, sign, type Sign } from './ui-art';
+import { crewSigns, interfaceArt, paintSign, setSign, sign } from './ui-art';
 import { menuHeading } from './ui-menu-print';
 import './rivals.css';
 
@@ -17,11 +17,6 @@ const remaining = (until: number, now: number) => `${Math.max(1, Math.ceil((unti
 const recordLabels: Record<RivalRecord['kind'], string> = {
   identified: 'NAME ON FILE', survived: 'A SCORE UNSETTLED', defeated: 'SETBACK', killed: 'EMPTY CHAIR',
   promoted: 'MOVING UP', marked: 'COLLECTION MARKED', stolen: 'BOOKS TAKEN', sold: 'PAID IN CASH', exposed: 'RACKET EXPOSED', lost: 'OPERATION LOST',
-};
-
-const crewSigns: Record<string, Sign> = {
-  hookline: 'crew-hookline', 'velvet-ledger': 'crew-velvet', 'spur-dogs': 'crew-spur',
-  'gilt-security': 'crew-security', 'after-hours': 'crew-after-hours', cutwater: 'crew-cutwater',
 };
 
 export const rivalsDialog = `<section id="rivals-screen" class="modal rivals-panel" role="dialog" aria-modal="true" aria-labelledby="rivals-title" hidden>

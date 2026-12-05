@@ -5,7 +5,7 @@ import { OPEN_FILE, OPEN_FILE_DEAL, OPEN_FILE_KIND_LABELS, OPEN_FILE_OUTCOMES, o
 import type { OpenFileAction, OpenFileCase, OpenFileRecord, OpenFileView } from './open-file-types';
 import { suspectDescriptionLabel } from './police-identification';
 import type { GameState, Vec2, WorldDefinition } from './core/types';
-import { sign } from './ui-art';
+import { crewSigns, sign, type Sign } from './ui-art';
 import { worldClock } from './world-clock';
 import './open-file.css';
 
@@ -19,12 +19,12 @@ const leadName = (id: string): string => id === 'kian' ? 'Kian' : 'Mara';
 
 export const openFileDialog = `<section id="open-file-screen" class="modal open-file-panel" role="dialog" aria-modal="true" aria-labelledby="open-file-title" hidden>
   <header class="open-file-mast">
-    <div class="open-file-imprint"><span>VESPER BAY / MUNICIPAL INVESTIGATIONS</span><button type="button" class="open-file-close" data-action="close" aria-label="Close Open File">${sign('close')}<span>Close</span></button></div>
+    <div class="open-file-imprint"><span>${sign('case-file')} VESPER BAY / MUNICIPAL INVESTIGATIONS</span><button type="button" class="open-file-close" data-action="close" aria-label="Close Open File">${sign('close')}<span>Close</span></button></div>
     <div class="open-file-heading"><h2 id="open-file-title">Open file</h2><p>You lost the tail.<br>The report stayed on somebody’s desk.</p></div>
   </header>
   <div class="open-file-body" data-scroll-panel tabindex="0" aria-label="Investigation, recorded evidence and your options">
     <section id="of-empty" class="open-file-empty" aria-labelledby="of-empty-title">
-      <div class="open-file-empty-art" aria-hidden="true"></div>
+      <div class="open-file-empty-art" aria-hidden="true">${sign('case-closed')}</div>
       <div><span class="open-file-kicker">THE DESK IS CLEAR</span><h3 id="of-empty-title">A little breathing room.</h3>
         <p id="of-empty-copy">There is no open investigation. A serious street crime can leave a file after a witness reaches a phone or an officer sees what happened. Losing the pursuit ends the chase; the report can remain.</p>
         <p class="open-file-empty-note">Keep driving. If a file opens, its evidence, investigator and your options will be here.</p></div>
@@ -32,37 +32,37 @@ export const openFileDialog = `<section id="open-file-screen" class="modal open-
     <div id="of-workspace" class="open-file-workspace" hidden>
       <article class="open-file-dossier" aria-labelledby="of-case-title">
         <div class="open-file-section-heading"><span>FIELD COPY / CURRENT INVESTIGATION</span><strong id="of-number"></strong></div>
-        <div class="open-file-case-heading"><div><span id="of-case-kicker" class="open-file-kicker"></span><h3 id="of-case-title"></h3><p id="of-case-place" class="open-file-case-place"></p></div><div class="open-file-seal" aria-hidden="true">${sign('citation')}<span>ON RECORD</span></div></div>
+        <div class="open-file-case-heading"><div><span id="of-case-kicker" class="open-file-kicker"></span><h3 id="of-case-title"></h3><p id="of-case-place" class="open-file-case-place"></p></div><div class="open-file-seal" aria-hidden="true">${sign('case-file')}<span>ON RECORD</span></div></div>
         <div class="open-file-status"><strong id="of-phase"></strong><span id="of-followup"></span></div>
-        <div class="open-file-investigator"><span class="open-file-investigator-mark" aria-hidden="true">${sign('witness')}</span><div><small id="of-investigator-desk"></small><strong id="of-investigator-name"></strong><p id="of-investigator-motto"></p></div></div>
-        <section class="open-file-observed" aria-labelledby="of-observed-title"><h4 id="of-observed-title" class="open-file-subheading">What they can identify</h4><ul id="of-known" class="open-file-known" aria-label="People and vehicles actually on record"></ul><p id="of-known-note" class="open-file-observed-note"></p></section>
-        <section class="open-file-evidence" aria-labelledby="of-evidence-title"><div class="open-file-evidence-heading"><h4 id="of-evidence-title" class="open-file-subheading">How it reached the desk</h4><span id="of-evidence-count"></span></div><ol id="of-evidence" class="open-file-timeline" aria-label="Recent received reports, oldest first"></ol></section>
+        <div class="open-file-investigator"><span class="open-file-investigator-mark" aria-hidden="true">${sign('case-investigator')}</span><div><small id="of-investigator-desk"></small><strong id="of-investigator-name"></strong><p id="of-investigator-motto"></p></div></div>
+        <section class="open-file-observed" aria-labelledby="of-observed-title"><h4 id="of-observed-title" class="open-file-subheading">${sign('case-recognition')} What they can identify</h4><ul id="of-known" class="open-file-known" aria-label="People and vehicles actually on record"></ul><p id="of-known-note" class="open-file-observed-note"></p></section>
+        <section class="open-file-evidence" aria-labelledby="of-evidence-title"><div class="open-file-evidence-heading"><h4 id="of-evidence-title" class="open-file-subheading">${sign('case-carbon')} How it reached the desk</h4><span id="of-evidence-count"></span></div><ol id="of-evidence" class="open-file-timeline" aria-label="Recent received reports, oldest first"></ol></section>
       </article>
       <aside class="open-file-options" aria-labelledby="of-options-title">
-        <div class="open-file-section-heading"><span id="of-options-title">YOUR NEXT MOVE</span><strong>YOUR CHOICE</strong></div>
+        <div class="open-file-section-heading"><span id="of-options-title">YOUR NEXT MOVE</span></div>
         <p class="open-file-options-intro">The city is still yours to move through. Leave the file alone, follow its paper trail, or give the detective another name.</p>
-        <section class="open-file-choice" aria-labelledby="of-quiet-title"><div class="open-file-choice-head"><span class="open-file-choice-number" aria-hidden="true">01</span><h4 id="of-quiet-title">Let it go cold.</h4></div><p class="open-file-choice-copy">Keep out of fresh trouble. Use a vehicle they have not linked to the case. The follow-up runs out of quiet street time.</p>
+        <section class="open-file-choice" aria-labelledby="of-quiet-title"><div class="open-file-choice-head">${sign('case-dormant', 'open-file-choice-mark')}<h4 id="of-quiet-title">Let it go cold.</h4></div><p class="open-file-choice-copy">Keep out of fresh trouble. Use a vehicle they have not linked to the case. The follow-up runs out of quiet street time.</p>
           <div class="open-file-clock"><strong id="of-clock"></strong><span id="of-clock-label">QUIET FREE ROAM REMAINING</span></div><div id="of-clock-meter" class="open-file-meter" role="progressbar" aria-label="Progress toward the investigation going cold" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><p id="of-clock-note" class="open-file-clock-note"></p>
         </section>
-        <section class="open-file-choice" aria-labelledby="of-trace-title"><div class="open-file-choice-head"><span class="open-file-choice-number" aria-hidden="true">02</span><h4 id="of-trace-title">Follow the paper.</h4></div><p id="of-trace-copy" class="open-file-choice-copy">Trace the unmarked evidence car. Keep it in sight, reach the field copy at its handoff, then get clear with it.</p>
+        <section class="open-file-choice" aria-labelledby="of-trace-title"><div class="open-file-choice-head">${sign('case-transfer', 'open-file-choice-mark')}<h4 id="of-trace-title">Follow the paper.</h4></div><p id="of-trace-copy" class="open-file-choice-copy">Trace the unmarked evidence car. Keep it in sight, reach the field copy at its handoff, then get clear with it.</p>
           <div id="of-field" class="open-file-field" hidden><small id="of-field-kicker"></small><strong id="of-field-title"></strong><p id="of-field-detail"></p></div>
-          <ol id="of-steps" class="open-file-steps" aria-label="Evidence transfer progress" hidden><li><b>01</b>TRACE</li><li><b>02</b>TAIL</li><li><b>03</b>TAKE</li><li><b>04</b>ESCAPE</li></ol>
-          <button type="button" id="of-trace" class="open-file-button is-primary" data-action="open-file-command" data-value="trace" aria-describedby="of-trace-note"><span>Trace the transfer</span>${sign('heading')}</button><p id="of-trace-note" class="open-file-action-note"></p>
-          <button type="button" id="of-cancel" class="open-file-button is-subtle" data-action="open-file-command" data-value="cancel" aria-describedby="of-cancel-note" hidden><span>Leave this transfer</span>${sign('close')}</button><p id="of-cancel-note" class="open-file-action-note" hidden>The transfer ends. The investigation stays on file.</p>
+          <ol id="of-steps" class="open-file-steps" aria-label="Evidence transfer progress" hidden><li>${sign('case-carbon')}TRACE</li><li>${sign('case-transfer')}TAIL</li><li>${sign('case-packet')}TAKE</li><li>${sign('incident-exit')}ESCAPE</li></ol>
+          <button type="button" id="of-trace" class="open-file-button is-primary" data-action="open-file-command" data-value="trace" aria-describedby="of-trace-note"><span>Trace the transfer</span>${sign('case-transfer')}</button><p id="of-trace-note" class="open-file-action-note"></p>
+          <button type="button" id="of-cancel" class="open-file-button is-subtle" data-action="open-file-command" data-value="cancel" aria-describedby="of-cancel-note" hidden><span>Leave this transfer</span>${sign('case-withdrawn')}</button><p id="of-cancel-note" class="open-file-action-note" hidden>The transfer ends. The investigation stays on file.</p>
         </section>
-        <section class="open-file-choice" aria-labelledby="of-deal-title"><div class="open-file-choice-head"><span class="open-file-choice-number" aria-hidden="true">03</span><h4 id="of-deal-title">Give them a name.</h4></div><p id="of-deal-copy" class="open-file-choice-copy">Meet the investigator’s liaison at the Archive steps. Trade intelligence you earned about a street crew for the closure of your own file. The crew will remember.</p>
-          <button type="button" id="of-route-deal" class="open-file-button" data-action="open-file-command" data-value="route-deal" aria-describedby="of-route-note" aria-pressed="false"><span>Route to the liaison</span>${sign('heading')}</button><p id="of-route-note" class="open-file-action-note"></p>
-          <span id="of-crew-label" class="open-file-crew-label">WHOSE NAME GOES ON THE RECORD?</span><div class="open-file-crew-list" role="group" aria-labelledby="of-crew-label">${CRIME_GANGS.map(gang => `<button type="button" class="open-file-crew" data-of-crew="${gang.id}" aria-pressed="false" aria-controls="of-deal-review" hidden><span><strong>${gang.crew}</strong><small data-of-crew-person></small></span><b data-of-crew-intel></b></button>`).join('')}</div>
+        <section class="open-file-choice" aria-labelledby="of-deal-title"><div class="open-file-choice-head">${sign('case-liaison', 'open-file-choice-mark')}<h4 id="of-deal-title">Give them a name.</h4></div><p id="of-deal-copy" class="open-file-choice-copy">Meet the investigator’s liaison at the Archive steps. Trade intelligence you earned about a street crew for the closure of your own file. The crew will remember.</p>
+          <button type="button" id="of-route-deal" class="open-file-button" data-action="open-file-command" data-value="route-deal" aria-describedby="of-route-note" aria-pressed="false"><span>Route to the liaison</span>${sign('case-liaison')}</button><p id="of-route-note" class="open-file-action-note"></p>
+          <span id="of-crew-label" class="open-file-crew-label">WHOSE NAME GOES ON THE RECORD?</span><div class="open-file-crew-list" role="group" aria-labelledby="of-crew-label">${CRIME_GANGS.map(gang => `<button type="button" class="open-file-crew" data-of-crew="${gang.id}" aria-pressed="false" aria-controls="of-deal-review" hidden>${sign(crewSigns[gang.id] ?? 'rival-ledger')}<span><strong>${gang.crew}</strong><small data-of-crew-person></small></span><b data-of-crew-intel></b></button>`).join('')}</div>
           <p id="of-crew-empty" class="open-file-crew-empty">You have no identified crew to trade. Learn who is giving the orders in street encounters; their dossier keeps your intelligence.</p>
-          <div id="of-deal-review"><button type="button" id="of-review" class="open-file-button" data-of-review aria-controls="of-confirm" aria-expanded="false" aria-describedby="of-inform-note"><span>Review the deal</span>${sign('right')}</button><p id="of-inform-note" class="open-file-action-note"></p></div>
-          <section id="of-confirm" class="open-file-confirm" aria-label="Confirm intelligence handoff" hidden><strong>A NAME YOU CANNOT TAKE BACK.</strong><p id="of-confirm-copy"></p><p id="of-confirm-consequence" class="open-file-confirm-note"></p><div><button type="button" id="of-inform" class="open-file-button is-primary" data-action="open-file-command" aria-describedby="of-confirm-copy of-confirm-consequence"><span>Hand over the intelligence</span>${sign('right')}</button><button type="button" id="of-keep" class="open-file-button" data-of-keep><span>Keep their name to yourself</span>${sign('close')}</button></div></section>
+          <div id="of-deal-review"><button type="button" id="of-review" class="open-file-button" data-of-review aria-controls="of-confirm" aria-expanded="false" aria-describedby="of-inform-note"><span>Review the deal</span>${sign('case-carbon')}</button><p id="of-inform-note" class="open-file-action-note"></p></div>
+          <section id="of-confirm" class="open-file-confirm" aria-label="Confirm intelligence handoff" hidden><strong>A NAME YOU CANNOT TAKE BACK.</strong><p id="of-confirm-copy"></p><p id="of-confirm-consequence" class="open-file-confirm-note"></p><div><button type="button" id="of-inform" class="open-file-button is-primary" data-action="open-file-command" aria-describedby="of-confirm-copy of-confirm-consequence"><span>Hand over the intelligence</span>${sign('case-testimony')}</button><button type="button" id="of-keep" class="open-file-button" data-of-keep><span>Keep their name to yourself</span>${sign('close')}</button></div></section>
         </section>
         <p id="of-feedback" class="open-file-feedback" role="status" aria-live="polite" aria-atomic="true" hidden></p>
       </aside>
     </div>
-    <section class="open-file-archive" aria-labelledby="of-archive-title"><div class="open-file-archive-heading"><h3 id="of-archive-title">The record remains.</h3><span id="of-archive-count">NO CLOSED FILES</span></div><ol id="of-history" class="open-file-history" aria-label="Closed investigations, newest first"></ol><p id="of-history-empty" class="open-file-history-empty">Closed investigations stay here. How you got your breathing room becomes part of the city’s history.</p></section>
+    <section class="open-file-archive" aria-labelledby="of-archive-title"><div class="open-file-archive-heading"><h3 id="of-archive-title">${sign('case-archive')} The record remains.</h3><span id="of-archive-count">NO CLOSED FILES</span></div><ol id="of-history" class="open-file-history" aria-label="Closed investigations, newest first"></ol><p id="of-history-empty" class="open-file-history-empty">Closed investigations stay here. How you got your breathing room becomes part of the city’s history.</p></section>
   </div>
-  <footer class="open-file-footer"><span id="of-footer-note">WHAT WAS SEEN. WHAT WAS SAID. WHAT YOU DID NEXT.</span><span>GAME PAUSED / <kbd>ESC</kbd> BACK</span></footer>
+  <footer class="open-file-footer"><span id="of-footer-note" hidden></span><span>GAME PAUSED / <kbd>ESC</kbd> BACK</span></footer>
 </section>`;
 
 /** The file presents received evidence. Only the core action router changes it. */
@@ -112,13 +112,13 @@ export class OpenFileUI {
 
     this.hud.type = 'button'; this.hud.className = 'open-file-hud'; this.hud.hidden = true;
     this.hud.dataset.action = 'open-file'; this.hud.setAttribute('aria-controls', 'open-file-screen'); this.hud.setAttribute('aria-haspopup', 'dialog');
-    this.hud.innerHTML = `${sign('citation')}<span><small>OPEN FILE</small><strong id="of-hud-status"></strong></span>${sign('right')}`;
+    this.hud.innerHTML = `${sign('case-file')}<span><small>OPEN FILE</small><strong id="of-hud-status"></strong></span>${sign('right')}`;
     this.nodes['of-hud-status'] = this.hud.querySelector<HTMLElement>('#of-hud-status')!;
     root.querySelector('.objective-panel')?.append(this.hud);
 
     this.warning.className = 'open-file-warning'; this.warning.hidden = true;
     this.warning.setAttribute('aria-label', 'Investigation recognition');
-    this.warning.innerHTML = `<strong>${sign('witness')}<span id="of-warning-title">CASE RECOGNITION</span></strong><div id="of-warning-meter" class="open-file-warning-meter" role="progressbar" aria-label="Recognition of an open-case suspect" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><p id="of-warning-copy"></p>`;
+    this.warning.innerHTML = `<strong>${sign('case-recognition')}<span id="of-warning-title">CASE RECOGNITION</span></strong><div id="of-warning-meter" class="open-file-warning-meter" role="progressbar" aria-label="Recognition of an open-case suspect" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><p id="of-warning-copy"></p>`;
     this.warning.querySelectorAll<HTMLElement>('[id]').forEach(node => { this.nodes[node.id] = node; });
     this.wanted = root.querySelector('#wanted'); this.bottom = root.querySelector('.bottom-center');
     this.placeWarning();
@@ -177,8 +177,9 @@ export class OpenFileUI {
     }
     this.nodes['of-empty'].hidden = !!active; this.nodes['of-workspace'].hidden = !active;
     this.renderHistory(view.archive);
+    this.nodes['of-footer-note'].hidden = !active;
     this.set('of-footer-note', active ? `${openFileNumber(active.id)} / ${active.receiptSerial} RECEIVED ${active.receiptSerial === 1 ? 'REPORT' : 'REPORTS'}`
-      : 'WHAT WAS SEEN. WHAT WAS SAID. WHAT YOU DID NEXT.');
+      : '');
     if (!active) {
       this.set('of-empty-copy', view.archive.length
         ? 'There is no open investigation. The city has recorded how the last one ended. New trouble can leave a new file, but the old case cannot keep chasing you.'
@@ -207,17 +208,17 @@ export class OpenFileUI {
     if (key === this.knownKey) return;
     this.knownKey = key;
     const rows: HTMLElement[] = [];
-    for (const person of active.people) rows.push(this.knownRow('walk', `${leadName(person)} · observed on foot`,
+    for (const person of active.people) rows.push(this.knownRow('case-person', `${leadName(person)} · observed on foot`,
       person === state.protagonists.active ? 'Your current lead is personally identified.' : 'This person was seen. The other lead is not identified by association.'));
-    for (const car of active.vehicles) rows.push(this.knownRow('car', suspectDescriptionLabel(car),
+    for (const car of active.vehicles) rows.push(this.knownRow('case-plate', suspectDescriptionLabel(car),
       car.vehicleId === state.player.vehicleId ? 'You are driving this recorded vehicle.' : 'This exact vehicle is linked to the file.'));
-    if (!rows.length) rows.push(this.knownRow('witness', 'No confirmed identity', 'The report has no retained personal or vehicle description.'));
+    if (!rows.length) rows.push(this.knownRow('case-file', 'No confirmed identity', 'The report has no retained personal or vehicle description.'));
     this.nodes['of-known'].replaceChildren(...rows);
     this.set('of-known-note', active.people.length === 0
       ? 'Driver not identified. A vehicle report does not put an unseen person’s name on the file.'
       : 'Only observed people and vehicles appear here. A hidden vehicle change can leave a new car unlinked.');
   }
-  private knownRow(icon: 'walk' | 'car' | 'witness', title: string, detail: string): HTMLElement {
+  private knownRow(icon: Sign, title: string, detail: string): HTMLElement {
     const item = document.createElement('li'), copy = document.createElement('div'), strong = document.createElement('strong'), small = document.createElement('small');
     item.innerHTML = sign(icon); strong.textContent = title; small.textContent = detail; copy.append(strong, small); item.append(copy);
     return item;
@@ -234,6 +235,7 @@ export class OpenFileUI {
       stamp.textContent = `${receipt.source === 'witness' ? 'WITNESS REPORT' : 'POLICE OBSERVATION'} / ${cityTime(observation.observedAt)} CITY TIME`;
       title.textContent = OPEN_FILE_KIND_LABELS[receipt.kind];
       detail.textContent = `${suspectDescriptionLabel(observation.subject)}. ${place?.name ?? 'Vesper Bay'}; the location and description belong to this sighting.`;
+      item.innerHTML = sign(receipt.source === 'witness' ? 'case-witness' : 'case-investigator');
       item.append(stamp, title, detail); return item;
     }));
   }
@@ -317,6 +319,7 @@ export class OpenFileUI {
       const investigator = openFileInvestigator(record.investigator)?.name ?? 'The investigator';
       copy.textContent = `${districtName(record.district)}. ${record.outcome === 'informed' && gang
         ? `${investigator} took your intelligence on ${gang.crew}. Your file closed; their crew remembers who supplied the name.` : outcome.detail}`;
+      title.insertAdjacentHTML('afterbegin', sign(record.outcome === 'cold' ? 'case-hourglass' : record.outcome === 'informed' ? 'case-testimony' : record.outcome === 'intercepted' ? 'case-packet' : 'case-closed'));
       heading.append(title, stamp); item.append(heading, copy); return item;
     }));
   }

@@ -174,8 +174,7 @@ export class BusinessesView {
         event.className = 'business-event'; title.textContent = step.event.title + '. ';
         event.append(title, document.createTextNode(step.event.detail)); current.append(event);
       }
-      setSign(this.serviceMark, icons[business.id]);
-    const onTime = run.elapsed <= mission.parSeconds, careful = run.damageTaken <= mission.cleanDamage;
+      const onTime = run.elapsed <= mission.parSeconds, careful = run.damageTaken <= mission.cleanDamage;
       const rows: [string, string, boolean][] = [
         ['Handoffs saved', `${run.step} / ${mission.steps.length}`, true],
         ['Service time', `${clock(run.elapsed)} / ${clock(mission.parSeconds)}`, onTime],
@@ -229,6 +228,7 @@ export class BusinessesView {
     text(this.refs['objective-count'], run && mission ? run.suspended ? 'RETRY AVAILABLE' : `STOP ${run.step + 1} / ${mission.steps.length}` : record.owned ? 'OWNED' : money(business.price));
     this.refs['objective-count'].classList.remove('urgent', 'stroke-ready');
     if (!run || !mission) return;
+    setSign(this.serviceMark, icons[business.id]);
     const onTime = run.elapsed <= mission.parSeconds, careful = run.damageTaken <= mission.cleanDamage;
     const step = mission.steps[run.step];
     text(this.manifest, run.suspended ? 'Completed stops saved · free replacement at the office' : step.subject ?? step.label);

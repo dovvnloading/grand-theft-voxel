@@ -7,7 +7,7 @@ import { isFarShore } from './regions/finale';
 import { REGIONS,GATEWAYS,stageForChapter } from './regions/world';
 import { BOARDWALK_WHEEL } from './boardwalk';
 import { CHART_INK } from './map-ink';
-import { paintSign, type Sign } from './ui-art';
+import { investigationMarkerSigns, paintSign, type Sign } from './ui-art';
 import { COUNTY, COUNTY_END, countyOpen } from './bellwether';
 import { COUNTY_WORK } from './county-businesses';
 import { WORLD, type WorldPoint } from './world';
@@ -475,12 +475,12 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   }
   drawRivalsMap(ctx, state, x, z, full, symbolScale);
   for (const marker of openFileMapMarkers(state)) {
-    const sx = x(marker.at.x), sz = z(marker.at.z), ink = marker.selected ? '#f2a69a' : '#dad7d1';
+    const sx = x(marker.at.x), sz = z(marker.at.z), ink = marker.selected ? '#ffa3b8' : '#dedde3';
     if (!full && Math.hypot(marker.at.x - p.x, marker.at.z - p.z) > span) continue;
     ctx.save();
     ctx.fillStyle = '#24252aee'; ctx.strokeStyle = ink; ctx.lineWidth = 1.5 * symbolScale;
     ctx.beginPath(); ctx.rect(sx - 11 * symbolScale, sz - 11 * symbolScale, 22 * symbolScale, 22 * symbolScale); ctx.fill(); ctx.stroke();
-    paintSign(ctx, 'journal', sx, sz, 16 * symbolScale, ink);
+    paintSign(ctx, investigationMarkerSigns[marker.kind], sx, sz, 17 * symbolScale, ink, null);
     if (full) tag(marker.label.toUpperCase(), sx + 15 * symbolScale, sz, ink);
     if (still) mark(sx, sz, 24 * symbolScale);
     ctx.restore();

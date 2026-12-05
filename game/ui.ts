@@ -229,7 +229,7 @@ export class GameUI {
         }
         this.onAction('atlas-follow');
       },
-      notify: message => this.notify(message, 'STREET ATLAS', 5),
+      notify: message => this.notify(message, 'STREET ATLAS', 5, 'map'),
     });
     this.refs['cabinet-filter'].addEventListener('change', () => { if (this.lastState) this.showCabinet(this.lastState); }, { signal: this.abort.signal });
     const actions = { pager: 'PAGER', accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE / CLIMB', interact: 'ENTER / INTERACT', sprint: 'SPRINT / FLIGHT HOVER', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'COVER / SNEAK / FLIGHT DESCEND', command: 'FOLLOW / WAIT / HOLD UP COUNTER', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
@@ -537,7 +537,7 @@ export class GameUI {
     const elapsed = simulationTime - this.huntNoticeAt;
     if (elapsed >= 0 && (elapsed < 4 || text === this.huntNotice && elapsed < 12)) return false;
     this.huntNoticeAt = simulationTime; this.huntNotice = text;
-    this.notify(text, 'POLICE SEARCH', 5);
+    this.notify(text, 'POLICE SEARCH', 5, 'field-report');
     return true;
   }
   clearYardNotice(): void {

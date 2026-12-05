@@ -401,7 +401,7 @@ export class AtlasController {
       if (place.id.startsWith('open-file:') && !this.config.browseOnly) {
         const dossier = text('button', 'atlas-save', 'Open dossier') as HTMLButtonElement;
         dossier.type = 'button'; dossier.dataset.action = 'open-file';
-        dossier.insertAdjacentHTML('afterbegin', sign('journal'));
+        dossier.insertAdjacentHTML('afterbegin', sign('case-file'));
         actions.append(dossier);
       }
       this.detail.append(actions);
