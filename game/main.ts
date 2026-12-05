@@ -124,7 +124,8 @@ import { neighborPerformance } from './neighbor-voice';
 import { ArsenalPicker } from './ui-encounter';
 import { WEAPON_ORDER } from './weapon-catalog';
 import { WORLD } from './world';
-import { createGame, createYardRehearsal, prepareSimulation, stepGame, deliverHomeCall, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, switchProtagonist, leaveCurrentActivity, businessCommand, weaponStoreCommand, clothingStoreCommand, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
+import { acknowledgeLongTransaction, revertLongTransaction } from './core/long-events/kit';
+import { createGame, createYardRehearsal, prepareSimulation, stepGame, deliverHomeCall, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, switchProtagonist, leaveCurrentActivity, pauseCurrentActivity, longActivityControls, businessCommand, weaponStoreCommand, clothingStoreCommand, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
 import { checkpointTravelReason, protagonistSwitchReason } from './protagonists';
 import { rareDefinition } from './rare-events';
 import { createMercerChapter, createRetaliationChapter, createBoardwalkVisit } from './core/chapter';
@@ -882,6 +883,7 @@ function routeToWeaponStore(id?: string): void {
   ui.notify(`${branch.name} · ${branch.address}. Visit the counter on foot.`, 'BRASS & IRON', 6);
 }
 
+ui.activityControls = () => longActivityControls(state, WORLD);
 ui.onAction = (action, value) => {
   handleAction(action, value);
   // After the action, so a pause that silences gameplay sound does not cut the click.
@@ -1412,6 +1414,7 @@ function handleAction(action: string, value?: string): void {
   if (action === 'industrial-leave' && leaveCurrentActivity(state, WORLD)) { ui.clearDialogue(); saveCheckpoint(); screen('game'); }
   if (action === 'rampage-leave' && leaveCurrentActivity(state, WORLD)) { ui.clearDialogue(); saveCheckpoint(); screen('game'); }
   if ((action === 'rare-leave' || action === 'race-leave') && leaveCurrentActivity(state, WORLD)) { audio.clearRacing(); ui.clearDialogue(); saveCheckpoint(); screen('game'); }
+  if (action === 'rare-pause' && pauseCurrentActivity(state, WORLD)) { ui.clearDialogue(); saveCheckpoint(); screen('game'); }
   if (action === 'recover') { heldDeparture=undefined;stopCapture('Checkpoint restored'); audio.clearRacing(); audio.theme?.clear(); if (state.rampage.active || state.rare.active || state.racing.active) leaveCurrentActivity(state, WORLD); resetCheckpoint(state, WORLD, true); resumeInventory(); syncHeldWeapon(); renderer.snapToPlayer(state); completionPending = null; ui.clearDialogue(); screen('game'); }
   if (action === 'skip-line') ui.skipLine();
   if (action === 'reload') location.reload();
@@ -2046,9 +2049,15 @@ function handleEvent(event: GameEvent): void {
     return;
   }
   if (event.key === 'rare_checkpoint') { saveCheckpoint(); return; }
+  // A long-event decision is only real once it is stored; otherwise it is undone on the spot.
+  if (event.key === 'rare_commit') {
+    if (saveCheckpoint()) acknowledgeLongTransaction(state);
+    else if (revertLongTransaction(state)) ui.notify('That decision could not be saved, so it has been undone. It is still yours to make.', 'SAVE NOTICE', 8);
+    return;
+  }
   if (event.key === 'protagonist_locked') { ui.notify(event.text ?? '', 'CHARACTER SWITCH', 4); return; }
   if (event.key === 'protagonist_switched') {
-    audio.play('radio-toggle');
+    ui.cancelLongDialogue(); audio.play('radio-toggle');
     const ending=state.regional?.finale;
     if(state.story.stage.startsWith('m07_')&&state.story.stage!=='m07_offer')ui.notify(event.text??'','COVER CHARGE',3);
     else if(state.friday?.stage==='travel')ui.notify('Kian · Mercer Diner','FRIDAY LIST',3);
@@ -2059,11 +2068,16 @@ function handleEvent(event: GameEvent): void {
   if (event.key.startsWith('rare_') && event.type !== 'combat') {
     const encounter = event.ref ? rareDefinition(event.ref) : undefined;
     if (event.key.startsWith('rare_pay_')) return;
-    if (event.key === 'rare_line' && event.text) {
+    if (event.key === 'rare_line' && event.cue && ui.queueLongCue(event.cue, event.value === 1)) {
+      // Long-event cues carry their whole exchange; the event text is only the first line.
+    } else if (event.key === 'rare_line' && event.text) {
       ui.queueDialogue([{ speaker: event.speaker ?? encounter?.contact ?? 'PASSERBY', text: event.text }]);
     } else if (event.key === 'rare_bell') {
       audio.rareBell(event.value ?? 0, { x: event.x ?? state.player.x, z: event.z ?? state.player.z }, state.player);
       if (event.text) ui.streetCaption(event.text);
+    } else if (event.key === 'rare_started' && encounter?.long) {
+      const chapter = Math.min(2, state.rare.active?.episode ?? 0), plan = encounter.long.chapters[chapter];
+      ui.notify(plan.title + ' · ' + plan.directions, encounter.title.toUpperCase() + ' · CHAPTER ' + (chapter + 1) + '/3', 9);
     } else if (event.key === 'rare_started') {
       ui.notify(encounter?.directions ?? event.text ?? '', encounter?.title.toUpperCase() ?? 'ENCOUNTER', 8);
     } else if (event.key === 'rare_settled') {

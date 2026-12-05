@@ -302,6 +302,8 @@ export interface GameEvent {
   text?: string; speaker?: string; value?: number; x?: number; z?: number; y?: number;
   /** Contract, service kind or street find behind a city event. */
   ref?: string;
+  /** Long-event cue identity; captions and recorded VO resolve their lines from it. */
+  cue?: string;
   collisionSurface?: VehicleCollisionSurface;
   /** Local arsenal presentation receipt (see game/core/weapons.ts). */
   weaponFx?: WeaponEffect;

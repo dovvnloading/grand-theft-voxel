@@ -889,7 +889,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (awaitingTicket(missionState.stage) && missionState.evidence || stage === 'debrief' && !missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
   const businessReceiptLimit = BUSINESSES.reduce((count, definition) => count + (BUSINESS_REPEAT_LIMIT + definition.missions.length) * 2, 0);
-  if (!Array.isArray(ledger) || ledger.length > 60_123 + RAMPAGE_LIMIT + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit + PAGER_LEDGER_LIMIT || !ledger.every(id => typeof id === 'string' && /^(pager_tip_(?:taxi|medical|recovery|courier)_\d{1,4}|pager_favor_(?:civilian|resident)-\d{1,5}|delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|friday_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|industrial_pay_[a-z0-9-]+_\d+|race_pay_[1-9]\d{0,4}|rampage_pay_[1-9]\d{0,4}|rare_pay_[mk]\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
+  if (!Array.isArray(ledger) || ledger.length > 60_123 + RAMPAGE_LIMIT + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit + PAGER_LEDGER_LIMIT || !ledger.every(id => typeof id === 'string' && /^(pager_tip_(?:taxi|medical|recovery|courier)_\d{1,4}|pager_favor_(?:civilian|resident)-\d{1,5}|delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|friday_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|industrial_pay_[a-z0-9-]+_\d+|race_pay_[1-9]\d{0,4}|rampage_pay_[1-9]\d{0,4}|rare_pay_(?:[mk]|le)\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
   if (paid.has('delivery_pay') !== missionState.deliveryRewarded || paid.has('p00_pay') !== missionState.rewarded) fail('Reward records do not match the checkpoint.');
   const sideCompleted = number(cp.sideCompleted, 'Repo count', 0, 10_000, true);
@@ -1012,7 +1012,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if(isFarShore(regional?.finale)&&(!protagonists||protagonists.active!=='mara'||!atFarShore(protagonists.poses.mara)||protagonists.poses.mara.vehicleId||atFarShore(protagonists.poses.kian)))fail('Invalid far-shore walking checkpoint.');
   const protagonistVehicles = cp.protagonistVehicles === undefined ? undefined : (cp.protagonistVehicles as unknown[]).map(v => readVehicle(v, world, 'Protagonist vehicle', 0));
   for (const receipt of rewards.filter(key => key.startsWith('rare_pay_'))) {
-    const match = /^rare_pay_([mk]\d{2})_([0-2])$/.exec(receipt)!;
+    const match = /^rare_pay_((?:[mk]|le)\d{2})_([0-2])$/.exec(receipt)!;
     const def = rareDefinition(match[1].toUpperCase()), episode = Number(match[2]);
     if (!def || !rare || episode >= def.episodes || episode >= (rare.records[def.id]?.episode ?? 0)) fail('An encounter reward has no completed visit.');
   }
@@ -1020,7 +1020,12 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     for (let episode = 0; episode < record!.visits; episode++) if (!paid.has(`rare_pay_${id.toLowerCase()}_${episode}`)) fail('A completed encounter visit is missing its receipt.');
   }
   if (rare?.active && (!protagonists || rare.active.owner !== protagonists.active)) fail('The active encounter belongs to a different protagonist.');
-  if (!open && Object.entries(rare?.records ?? {}).some(([id, record]) => id.startsWith('K') && record?.known)) fail('County encounters require county access.');
+  // Region comes from the catalog, never from an ID prefix.
+  if (!open && Object.entries(rare?.records ?? {}).some(([id, record]) => rareDefinition(id)?.region === 'county' && record?.known)) fail('County encounters require county access.');
+  for (const [id, record] of Object.entries(rare?.records ?? {})) {
+    const paused = record?.long?.suspended;
+    if (paused && rareDefinition(id)?.owner !== paused.owner) fail('A paused chapter belongs to a different protagonist.');
+  }
   const county=readCounty(cp.county,world,open,paid);
   const targetVehicle = cp.targetVehicle === undefined ? undefined : readVehicle(cp.targetVehicle, world, 'Crown', 0);
   if (targetVehicle && (targetVehicle.id !== 'crown' || targetVehicle.kind !== 'sedan')) fail('The mission vehicle is invalid.');

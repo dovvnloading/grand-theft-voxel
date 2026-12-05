@@ -146,6 +146,12 @@ export class OpeningVoicePlayer {
     }
   }
 
+  /** Drops a decoded take that is not playing so occasional cues do not accumulate; it reloads on demand. */
+  discard(scene: string): void {
+    if (scene === this.scene) return;
+    this.buffers.delete(scene); this.requested.delete(scene);
+  }
+
   stop(): void { this.release(); this.scene = undefined; this.at = undefined; }
   /** Drops decoded takes that will not be heard again soon. The scene currently playing is kept. */
   forget(match: (scene: string) => boolean): void {

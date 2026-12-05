@@ -46,6 +46,9 @@ import { createCoverGuidance } from './cover-guidance';
 import { createNightProps, nightAppearance, storyCostume } from './night-props';
 import { storyActor } from '../core/people-like-us';
 import { PLACES, SUPPLIER_TRUCK, yardRepairRate } from '../people-like-us';
+import { LE05_CAR, le05Look } from '../core/long-events/le05-look';
+import { BED_Y, BED_Z, LE10_FLAT, le10Look } from '../core/long-events/le10-load';
+import { sculptureBlocks } from './le10-sculpture';
 import { nightActor } from '../core/night-work';
 import { crimeActor } from '../core/city-crime';
 import { rampageActor } from '../core/rampage';
@@ -126,8 +129,45 @@ interface EncounterView {
 }
 const CONE_SEGMENTS = 26;
 const COMPANION_MARKER = 0xeee6d6;
+/**
+ * LE10: Veda Hask's sculpture on the hired flatbed's bed, block for block the piece that later stands on the plinth.
+ * Fresh geometry and material per dressing, because disposeModel releases both with the vehicle mesh.
+ */
+function dressSculpture(mesh: THREE.Group, look: string): void {
+  const blocks = sculptureBlocks(look);
+  if (!blocks.length) return;
+  const piece = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: .62, metalness: .22 }), blocks.length);
+  const place = new THREE.Object3D(), color = new THREE.Color();
+  blocks.forEach(([x, y, z, sx, sy, sz, hex, angle = 0, axis = 0], i) => {
+    place.position.set(x, BED_Y + y, BED_Z + z); place.scale.set(sx, sy, sz); place.rotation.set(axis ? angle : 0, 0, axis ? 0 : angle); place.updateMatrix();
+    piece.setMatrixAt(i, place.matrix); piece.setColorAt(i, color.setHex(hex));
+  });
+  piece.castShadow = piece.receiveShadow = true; piece.name = 'le10-sculpture'; mesh.add(piece);
+}
 const damp = (a: number, b: number, rate: number, dt: number) => THREE.MathUtils.lerp(a, b, 1 - Math.exp(-rate * dt));
 const angleLerp = (a: number, b: number, t: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+/**
+ * LE05: the parts other people gave Petra's Roan, hung on its own body. `look` is door|panel|stencil|filler.
+ * Petra's grey first-car door sits on the driver's side; Mirek's brushed aluminium rear quarter (or plain primer)
+ * on the other, with his old delivery stencil when that is the chosen detail; a mended filler patch on the wing.
+ */
+function dressDonatedParts(mesh: THREE.Group, look: string): void {
+  const [door, panel, stencil, filler] = look.split('|');
+  const w = mesh.userData.width as number, l = mesh.userData.length as number, side = w * .47 + .021;
+  const add = (color: number, x: number, y: number, z: number, sx: number, sy: number, sz: number, metalness: number, roughness: number): void => {
+    const part = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), new THREE.MeshStandardMaterial({ color, metalness, roughness }));
+    part.position.set(x, y, z); part.castShadow = true; part.name = 'le05-donated-part'; mesh.add(part);
+  };
+  // Front door, driver's side: a dull grey that never matched, or a plain resprayed door once hers went home.
+  add(door === 'grey' ? 0x8a8d90 : 0x863732, -side, .63, -l * .09, .04, .42, l * .22, door === 'grey' ? .18 : .3, door === 'grey' ? .7 : .42);
+  if (door === 'grey') add(0x6f7275, -side - .021, .78, -l * .175, .012, .05, .16, .3, .5);
+  // Rear quarter, passenger side.
+  const alu = panel === 'alu';
+  add(alu ? 0xa8b2bd : 0x7f7a73, side, .63, l * .355, .04, .42, l * .18, alu ? .6 : .02, alu ? .32 : .92);
+  if (alu) for (const y of [.5, .63, .76]) add(0x939da8, side + .021, y, l * .355, .004, .012, l * .16, .55, .4);
+  if (stencil) for (let i = 0; i < 4; i++) add(0xe8e4dc, side + .024, .66, l * (.295 + i * .04), .005, .13, l * .026, 0, .85);
+  if (filler) add(0xb7aaa0, -side, .67, -l * .335, .036, .2, l * .1, 0, .95);
+}
 
 /** Match the simulation's opaque footprint rule so awareness never paints through cover. */
 function sightDistance(x: number, z: number, dx: number, dz: number, limit: number, state: GameState): number {
@@ -485,7 +525,7 @@ export class GameRenderer {
     const seller = actor.id.startsWith('classified-seller-') ? classifiedSellerLook(state, actor.id) : undefined;
     const robberyLook = noScriptActorLook(actor.id);
     const outfit = hired ? 'guard' : crimeLook?.variant ?? (industrial ? industrial.behavior === 'local' ? 'worker' : 'guard' : dockWatch || crownGuard ? 'guard' : docker ? 'worker' : patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian');
-    const costume = rare ? rareAppearance(rare.event,rare.name) : cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
+    const costume = rare ? rareAppearance(rare.event,rare.name,rare.wardrobe) : cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
     const storyLook = (actor.id.startsWith('story-') || actor.id.startsWith('hw-rider-')) && cast ? storyCostume(cast.name) : undefined;
     const body = partner ? createOutfitCharacter(partner, state.wardrobe.equipped[partner])
       : createCharacterMesh(robberyLook?.color ?? seller?.color ?? hired?.color ?? crime?.color ?? incidentLook?.color ?? storyLook?.[0] ?? cast?.color ?? (crownGuard ? 0x3a4450 : docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, robberyLook?.wardrobe ?? seller?.wardrobe ?? crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, robberyLook?.skin ?? seller?.skin ?? crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin, undefined, undefined, actor.pursuit?.agency);
@@ -1034,10 +1074,13 @@ export class GameRenderer {
       if (!visible) continue;
       const slip=state.county.work;
       const bedLoad=slip?.vehicleId===entity.id && slip.phase==='deliver' && (slip.kind==='fruit' || slip.kind==='milk')?slip.kind:countyBedLoad(entity.id);
+      // Petra's Roan wears its donated parts, and they change as the story fits or strips them.
+      // LE10's flatbed carries Veda's piece as the story has it configured, marked by the road.
+      const look = entity.id === LE05_CAR ? le05Look(state) : entity.id.startsWith(LE10_FLAT) ? le10Look(state) : '';
       const fridayDriver=entity.id===FRIDAY.lift.id&&entity.driver==='player'?'kian':undefined;
       const appearanceSeed = vehicleAppearanceSeed(entity), exactPaint = !!entity.workshop && entity.workshop.paint !== 'original';
       if (mesh && (entity.id===FRIDAY.lift.id&&mesh.userData.fridayDriver!==fridayDriver || mesh.userData.kind !== entity.kind || mesh.userData.modelId !== resolveVehicleModel(entity).id || mesh.userData.color !== entity.color || mesh.userData.bedLoad!==bedLoad
-        || mesh.userData.variation !== appearanceSeed || !!mesh.userData.exactPaint !== exactPaint)) {
+        || mesh.userData.variation !== appearanceSeed || !!mesh.userData.exactPaint !== exactPaint || (mesh.userData.look ?? '') !== look)) {
         if (this.ridingVehicle === mesh) this.clearClothingRider();
         disposeModel(mesh); this.actors.delete(entity.id); mesh = undefined;
       }
@@ -1057,6 +1100,8 @@ export class GameRenderer {
           }
           mesh.add(armband);
         }
+        if (look) { if (entity.id === LE05_CAR) dressDonatedParts(mesh, look); else dressSculpture(mesh, look); }
+        mesh.userData.look = look;
         this.lighting.apply(mesh); this.actors.set(entity.id, mesh); this.scene.add(mesh);
       }
       const previous: Pose = this.previous.get(entity.id) ?? entity;
