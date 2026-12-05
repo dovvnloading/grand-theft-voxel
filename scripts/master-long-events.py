@@ -3,9 +3,16 @@
 Usage:
   python scripts/master-long-events.py TAKES_DIRECTORY CUES_JSON [--events LE01,LE02]
 
-TAKES_DIRECTORY holds the raw downloads, named <cue>.g1.mp3 and <cue>.g2.mp3 (Eleven v4
-returns two variations per generation). CUES_JSON lists every cue with its spoken turns:
-[{"cue": "le01.v1.notice", "event": "LE01", "turns": [{"speaker": "Lenora", "text": "..."}]}].
+TAKES_DIRECTORY holds the raw downloads, named <take>.g1.mp3 and <take>.g2.mp3 (Eleven v4
+returns two variations per generation). CUES_JSON is the archive's takes.json. Each take is one
+Dialogue-mode performance of one or more consecutive cues, listing its member cues and every
+spoken turn's script and the text actually sent, audio tags included:
+{"takes": [{"take": "le03.v1.grp01", "event": "LE03", "members": [{"cue": "le03.v1.notice",
+"turns": 2}, ...], "turns": [{"cue": "le03.v1.notice", "speaker": "Delia", "script": "...",
+"sent": "[thoughtful] ..."}, ...]}]}. A plain list of cues whose turns carry "text" also works.
+Tags that take time, such as [sighs] or [short pause], count toward a turn's expected length.
+A performance of several cues is cut at the pauses between them, and each cue is mastered
+on its own.
 
 For each cue the first variation is used unless it fails the pacing and dead-air checks and
 the second passes. The take is trimmed, set to about -17 LUFS with peaks held under -1 dBTP,
@@ -31,6 +38,7 @@ RATE = 48000
 TARGET_LUFS = -17.0
 CEILING_DBTP = -2.0  # Opus decoding adds up to about half a dB; the delivered files stay under -1 dBTP.
 FRAME = RATE // 100
+TIMED_TAG = re.compile(r'pause|sigh|laugh|chuckl|breath|inhal|exhal|gasp|cough|throat|sniff|groan|scoff|hesitat|beat|silence|sob|swallow', re.I)
 OUT = ROOT / 'public' / 'audio' / 'long-events'
 MANIFEST = ROOT / 'game' / 'long-events' / 'voice-manifest.ts'
 
@@ -38,7 +46,7 @@ MANIFEST = ROOT / 'game' / 'long-events' / 'voice-manifest.ts'
 def decode(path):
     result = subprocess.run([FFMPEG, '-v', 'error', '-i', str(path), '-ac', '1', '-ar', str(RATE),
                              '-f', 'f32le', 'pipe:1'], check=True, capture_output=True)
-    return np.frombuffer(result.stdout, '<f4').astype(np.float64)
+    return np.frombuffer(result.stdout, '<f4').copy()  # float32 halves memory on this machine
 
 
 def frame_db(samples):
@@ -172,7 +180,7 @@ def split_turns(samples, turn_chars):
 
     def score(gap, k):
         centre, length = gap
-        return np.log1p(length * 10) - abs(centre - expected[k]) / max(.6, .16 * span)
+        return np.log1p(length * 10) - abs(centre - expected[k]) / max(.6, min(.16 * span, 2.5))
 
     # Ordered assignment of one pause per break, maximising pause length and closeness.
     count, size = len(expected), len(candidates)
@@ -232,44 +240,76 @@ def write_manifest(entries):
         + '\n'.join(rows) + '\n]);\n', encoding='utf-8')
 
 
+def load_takes(path):
+    """Takes from takes.json or a plain cue list, with a timing weight for every spoken turn."""
+    data = json.loads(path.read_text(encoding='utf-8'))
+    takes = data['takes'] if isinstance(data, dict) and 'takes' in data else data['cues'] if isinstance(data, dict) else data
+    for take in takes:
+        take.setdefault('take', take.get('cue'))
+        take.setdefault('members', [{'cue': take['take'], 'turns': len(take['turns'])}])
+        for turn in take['turns']:
+            sent = turn.get('sent') or turn.get('text') or turn['script']
+            tags = re.findall(r'\[([^\]]*)\]', sent)
+            # Spoken characters, plus about 0.6 s (9 characters) for each tag that takes time.
+            turn['weight'] = len(re.sub(r'\[[^\]]*\]\s*', '', sent)) + 9 * sum(bool(TIMED_TAG.search(tag)) for tag in tags)
+    return takes
+
+
+def deliver(cue, samples, weights, take_name, checks, flagged, entries, report, how=None):
+    """Master one cue, encode it, hold its decoded true peak under -1 dBTP and record its turns."""
+    target, ceiling_db = OUT / f'{cue}.ogg', CEILING_DBTP
+    for _ in range(4):
+        # Opus can overshoot on sharp consonants; measure what the game will actually decode
+        # and pull only the limiter ceiling down, so the line keeps its loudness.
+        mastered = master(samples, ceiling_db)
+        encode(mastered, target)
+        delivered = decode(target)
+        peak = 20 * np.log10(max(true_peak(delivered), 1e-9))
+        if peak <= -1.05:
+            break
+        ceiling_db -= peak + 1.3
+    turns, split = split_turns(mastered, weights) if len(weights) > 1 else ([(0.0, round(len(mastered) / RATE, 2))], {})
+    entries[cue] = turns
+    report.append(dict(cue=cue, take=take_name, checks=checks, flagged=flagged, seconds=round(len(mastered) / RATE, 2),
+                       lufs=round(loudness(delivered), 1), dbtp=round(peak, 2), turns=turns, **split, **(how or {})))
+
+
 def main():
     takes, cues_path = Path(sys.argv[1]), Path(sys.argv[2])
     events = None
     if '--events' in sys.argv:
         events = set(sys.argv[sys.argv.index('--events') + 1].split(','))
-    cues = [c for c in json.loads(cues_path.read_text(encoding='utf-8')) if not events or c['event'] in events]
+    selected = [t for t in load_takes(cues_path) if not events or t['event'] in events]
     entries = read_manifest()
     report = []
-    for cue in cues:
-        chars = [len(turn['text']) for turn in cue['turns']]
-        options = [takes / f"{cue['cue']}.g{n}.mp3" for n in (1, 2)]
+    for take in selected:
+        weights = [turn['weight'] for turn in take['turns']]
+        options = [takes / f"{take['take']}.g{n}.mp3" for n in (1, 2)]
         options = [path for path in options if path.exists()]
         if not options:
-            report.append(dict(cue=cue['cue'], status='missing'))
+            report.append(dict(take=take['take'], status='missing'))
             continue
         decoded = [(path, decode(path)) for path in options]
-        checks = [check(samples, sum(chars)) for _, samples in decoded]
+        checks = [check(samples, sum(weights)) for _, samples in decoded]
         pick = next((i for i, result in enumerate(checks) if result['ok']), None)
         flagged = pick is None
         if flagged:
             pick = int(np.argmin([abs(np.log(max(r.get('ratio', .01), .01))) for r in checks]))
         path, samples = decoded[pick]
-        target, ceiling_db = OUT / f"{cue['cue']}.ogg", CEILING_DBTP
-        for _ in range(4):
-            # Opus can overshoot on sharp consonants; measure what the game will actually decode
-            # and pull only the limiter ceiling down, so the line keeps its loudness.
-            mastered = master(samples, ceiling_db)
-            encode(mastered, target)
-            delivered = decode(target)
-            peak = 20 * np.log10(max(true_peak(delivered), 1e-9))
-            if peak <= -1.05:
-                break
-            ceiling_db -= peak + 1.3
-        turns, how = split_turns(mastered, chars) if len(chars) > 1 else ([(0.0, round(len(mastered) / RATE, 2))], {})
-        entries[cue['cue']] = turns
-        report.append(dict(cue=cue['cue'], take=path.name, checks=checks, flagged=flagged,
-                           seconds=round(len(mastered) / RATE, 2), lufs=round(loudness(delivered), 1),
-                           dbtp=round(peak, 2), turns=turns, **how))
+        del decoded
+        members = [(m['cue'], m['turns']) for m in take['members']]
+        if len(members) == 1:
+            deliver(members[0][0], samples, weights, path.name, checks, flagged, entries, report)
+            continue
+        # One performance of several cues: find every turn, then cut between cues at those pauses.
+        bounds, how = split_turns(samples, weights)
+        index = 0
+        for cue, count in members:
+            start, end = bounds[index][0], bounds[index + count - 1][1]
+            piece = samples[round(start * RATE):round(end * RATE)]
+            deliver(cue, piece, weights[index:index + count], path.name, checks, flagged, entries, report,
+                    dict(cut=(start, end), **{('cut_' + k): v for k, v in how.items()}))
+            index += count
     write_manifest(entries)
     print(json.dumps(report, indent=1))
 
