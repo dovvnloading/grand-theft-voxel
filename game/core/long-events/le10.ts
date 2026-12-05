@@ -1226,4 +1226,14 @@ function scene(v: LongViewCtx): LongScene {
   return { phase, progress: run.progress, props, actors, targets, pressure };
 }
 
-registerLong(ID, { setup, step, use, scene, policy, warning, withdraw, world, cast: () => CAST });
+/** Where a paused delivery waits once it has left the forecourt: a proving-run stop, Crown's side yard, or the flatbed. */
+function where(c: LongCtx): string | undefined {
+  const o = c.run.origin;
+  if (gap(o, YARD) < 30) return undefined;
+  if (gap(o, CROWN) < 30) return "Crown Development's side yard";
+  if (gap(o, STOP1) < 12) return 'the first kerbside stop';
+  if (gap(o, STOP2) < 12) return 'the second kerbside stop';
+  return c.run.flags['lost.flat'] ? 'the wrecked flatbed' : 'the parked flatbed';
+}
+
+registerLong(ID, { setup, step, use, scene, policy, warning, withdraw, world, where, cast: () => CAST });

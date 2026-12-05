@@ -31,6 +31,11 @@ export interface LongHandler {
   policy(c: LongCtx): LongPolicy;
   /** The specific consequence shown before the player confirms leaving. */
   warning(c: LongCtx): string;
+  /**
+   * Optional name for where the running chapter stands once it has moved on from its meeting place (a stop on a route,
+   * a regroup bay). Without it the director names the chapter's own place, or another chapter's place the scene moved to.
+   */
+  where?(c: LongCtx): string | undefined;
   /** Commits the authored withdrawal: a terminal closure, or a compromised later chapter. */
   withdraw(c: LongCtx): void;
   /** Optional extra admission requirement (for example, a needed vehicle must exist). */

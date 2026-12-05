@@ -155,6 +155,12 @@ function step(c: LongCtx, _input: unknown, dt: number): void {
   const killed = [...RIDERS, 'hollis'].find(slot => dead(c, slot));
   if (killed) { say(c, 'le14.end.journey_harmed'); conclude(c, 'journey_harmed'); return; }
   if (serviceLoss(c)) return;
+  // The scene is wherever the coach is: at a stop it is that stop's pavement, where a pause sets everyone down.
+  // Threats and chases are measured from it too.
+  {
+    const v = service(c), stop = v && Object.values(STOPS).find(p => gap(v, p.road) < 25);
+    if (v && v.health > 0) c.run.origin = stop ? { ...stop.pad } : { x: Math.round(v.x * 10) / 10, z: Math.round(v.z * 10) / 10 };
+  }
   boarding(c, dt);
   for (const slot of RIDERS) {
     const state = ride(c, slot);
@@ -501,8 +507,17 @@ function scene(v: LongViewCtx): LongScene {
   return { phase, progress: run.progress, props, actors, targets, pressure };
 }
 
+const STOP_AT: Record<string, string> = { mill: 'the Mill stop', dock: 'the Dairy dock', clinic: 'the Clinic stop' };
+/** A route paused away from the bay waits at its stop, or wherever the coach was parked. */
+function where(c: LongCtx): string | undefined {
+  const v = service(c);
+  if (!v || gap(v, STOPS.bay.road) < 30) return undefined;
+  const stop = Object.keys(STOP_AT).find(key => gap(v, STOPS[key].road) < 25);
+  return stop ? STOP_AT[stop] : c.run.text.ride === 'van' ? 'the parked van' : 'the parked coach';
+}
+
 registerLong(ID, {
-  setup, step, use, scene, policy, warning, withdraw,
+  setup, step, use, scene, policy, warning, withdraw, where,
   eligible: () => true,
   cast: () => [...RIDERS, 'hollis'],
 });

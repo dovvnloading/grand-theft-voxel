@@ -11,6 +11,8 @@ export const isLongId = (id: string): id is LongId => /^LE(0[1-9]|1[0-5])$/.test
 export interface LongChapter {
   title: string; place: string; at: Vec2; invitation: string; directions: string;
   stages: readonly string[];
+  /** Where the chapter ends when that is not where it meets. Leaving is measured from here, and a settled story is revisited here. */
+  settles?: Vec2;
 }
 export interface LongOutcome {
   title: string; summary: string; payout: number;
@@ -38,7 +40,11 @@ export interface RareMemory {
   text: Record<string, string>;
 }
 /** Long-event chapter bookkeeping: durable recap facts and the cues already performed. */
-export interface LongRunNotes { notes: string[]; played: string[] }
+export interface LongRunNotes {
+  notes: string[]; played: string[];
+  /** Where a paused chapter waits, named when it was paused: pause, resume and reminder messages send the player here. */
+  where?: string;
+}
 export interface RareRun extends RareMemory {
   id: RareId; owner: Protagonist;
   /** Zero based: each visit is an activity. The character is free between visits. */

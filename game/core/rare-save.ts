@@ -40,7 +40,9 @@ export function readRare(value: unknown, w: WorldDefinition, readVehicle: Vehicl
   };
   const notes = (raw: unknown): LongRunNotes => {
     const n = obj(raw, 'long-event notes');
-    return { notes: strings(n.notes, 'long-event recap', 8, 300), played: strings(n.played, 'long-event cue history', 72, 80) };
+    const result: LongRunNotes = { notes: strings(n.notes, 'long-event recap', 8, 300), played: strings(n.played, 'long-event cue history', 72, 80) };
+    if (n.where !== undefined) result.where = str(n.where, 'paused place', 80);
+    return result;
   };
   const ids = (raw: unknown, label: string): string[] => {
     if (!Array.isArray(raw) || raw.length > 24 || raw.some(key => typeof key !== 'string' || !idPattern.test(key)) || new Set(raw).size !== raw.length) return fail(`Invalid encounter ${label}.`);

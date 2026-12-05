@@ -26,7 +26,7 @@ const PILOTS: readonly RareDefinition[] = [
         { title: 'Enough for two', place: 'Sutter Court', at: { x: 40, z: -338 }, invitation: 'Help Celia share the generator',
           directions: 'Look at the four boards, then run two at once without tripping the rig.',
           stages: ['walk', 'switch', 'path', 'claim', 'rotation', 'evening'] },
-        { title: 'The wrong accusation', place: 'Canal Street Market', at: { x: -40, z: -178 }, invitation: 'Hear Mads out at the market',
+        { title: 'The wrong accusation', place: 'Canal Street Market', at: { x: -40, z: -178 }, settles: { x: 40, z: -338 }, invitation: 'Hear Mads out at the market',
           directions: 'Look at the spare Mads is using, decide who hears Celia, then trial the arrangements back at the court.',
           stages: ['spare', 'account', 'market', 'return', 'trial', 'operators', 'break'] },
         { title: 'Who owns the switch?', place: 'Sutter Court', at: { x: 40, z: -338 }, invitation: 'Settle the switch with the court',

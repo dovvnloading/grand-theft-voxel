@@ -1134,7 +1134,15 @@ function scene(v: LongViewCtx): LongScene {
   return { phase, progress: run.progress, props, actors, targets, pressure: hint };
 }
 
+/** A procession paused at a regroup bay or the ferry waits there; back in the yard bays it waits at the forecourt. */
+function where(c: LongCtx): string | undefined {
+  const m = c.run, reached = m.values.reached ?? -1;
+  if (!m.flags.procession || reached < 0) return undefined;
+  const bay = sequence(m, m.episode)[reached];
+  return bay && bay !== 'home' ? BAY_LABEL[bay] : undefined;
+}
+
 registerLong(ID, {
-  setup, step, use, scene, policy, warning, withdraw, world,
+  setup, step, use, scene, policy, warning, withdraw, world, where,
   cast: () => CAST,
 });

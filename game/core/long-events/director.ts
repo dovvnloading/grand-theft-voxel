@@ -3,10 +3,10 @@ import { LONG_SCRIPT } from '../../long-events/script';
 import { activeProtagonist } from '../../protagonists';
 import { isLongId, rareDistance as gap, rarePlayer, rareRecord } from '../../rare-types';
 import type {
-  LongRecord, Protagonist, RareDefinition, RareDirectorHooks, RareHooks, RareId, RareRecord, RareRun, RareView,
+  LongChapter, LongRecord, Protagonist, RareDefinition, RareDirectorHooks, RareHooks, RareId, RareRecord, RareRun, RareView,
 } from '../../rare-types';
 import type { GameInput, GameState, Vec2, WorldDefinition } from '../types';
-import { alight, harm, longCtx, note, playerCar, say, stopped, threatening } from './kit';
+import { alight, harm, longCtx, note, playerCar, say, stopped, threatening, type LongCtx } from './kit';
 import { longHandler } from './registry';
 import './events';
 
@@ -32,18 +32,32 @@ export function longEligible(s: GameState, id: RareId): boolean {
   if (paused && paused.id !== id) return false;
   return handler.eligible?.(s, record) ?? true;
 }
+/** Where a chapter ended: its meeting place, unless it declares that it settles somewhere else. */
+const endedAt = (chapter: LongChapter): Vec2 => chapter.settles ?? chapter.at;
 /** Where the next contact happens: the paused scene, the next chapter, or the settled aftermath. */
 export function longAnchor(s: GameState, id: RareId): Vec2 {
   const def = rareDefinition(id)!, record = s.rare.records[id], long = record?.long;
   if (long?.suspended) return long.suspended.origin;
-  if (record?.completed) return def.long!.chapters[Math.min(2, long?.chapters.at(-1)?.chapter ?? 2)].at;
+  if (record?.completed) return endedAt(def.long!.chapters[Math.min(2, long?.chapters.at(-1)?.chapter ?? 2)]);
   return def.long!.chapters[chapterOf(record)].at;
 }
+/**
+ * Where a running chapter stands, in words: the handler's name for a spot on its way, another chapter's meeting
+ * place the scene has moved to, or the chapter's own place.
+ */
+function waitsAt(c: LongCtx): string {
+  const named = longHandler(c.run.id)!.where?.(c);
+  if (named) return named;
+  if (gap(c.run.origin, c.chapter.at) <= 30) return c.chapter.place;
+  return c.meta.chapters.find(chapter => gap(c.run.origin, chapter.at) <= 30)?.place ?? c.chapter.place;
+}
+/** Where a paused chapter waits, as named when it was paused. */
+const pausedAt = (def: RareDefinition, paused: RareRun): string => paused.long?.where ?? def.long!.chapters[Math.min(2, paused.episode)].place;
 /** Departure is measured from where the last chapter settled, not from the next meeting place. */
 export function longDepartureAnchor(s: GameState, id: RareId): Vec2 {
   const def = rareDefinition(id)!, record = s.rare.records[id];
   const last = record?.long?.chapters.at(-1)?.chapter ?? 0;
-  return def.long!.chapters[Math.min(2, last)].at;
+  return endedAt(def.long!.chapters[Math.min(2, last)]);
 }
 export function longView(s: GameState, id: RareId, run: RareRun | null, record: RareRecord | undefined): RareView {
   const def = rareDefinition(id)!, meta = def.long!, handler = longHandler(id)!;
@@ -61,7 +75,7 @@ export function longInvitation(s: GameState, id: RareId): string {
 }
 export function longOfferCue(s: GameState, id: RareId): string {
   const def = rareDefinition(id)!, record = s.rare.records[id];
-  if (record?.long?.suspended) return `${def.title}: your paused chapter waits at ${def.long!.chapters[record.long.suspended.episode].place}.`;
+  if (record?.long?.suspended) return `${def.title}: your paused chapter waits at ${pausedAt(def, record.long.suspended)}.`;
   const chapter = def.long!.chapters[chapterOf(record)];
   return chapterOf(record) === 0 ? def.cue : `${chapter.title} · ${chapter.place}`;
 }
@@ -103,7 +117,7 @@ export function resumeLong(s: GameState, id: RareId, w: WorldDefinition, h: Rare
   const c = longCtx(s, paused, w, h);
   if (!longHandler(id)!.setup(c, false)) {
     s.rare.active = null; record.long!.suspended = paused;
-    h.emit('mission', 'rare_notice', { ref: id, text: `Something is in the way at ${c.chapter.place}. The chapter stays paused.` });
+    h.emit('mission', 'rare_notice', { ref: id, text: `Something is in the way at ${pausedAt(def, paused)}. The chapter stays paused.` });
     return false;
   }
   say(c, `${prefix(id)}.shared.resume`, { repeat: true });
@@ -146,7 +160,7 @@ export function longInterruption(s: GameState, w: WorldDefinition, h: RareHooks)
   if (!run || !isLong(run.id)) return null;
   const c = longCtx(s, run, w, h), handler = longHandler(run.id)!, policy = handler.policy(c);
   const moving = run.actors.some(id => { const actor = s.peds.find(p => p.id === id); const ride = actor?.mode === 'riding' ? s.vehicles.find(v => v.id === actor.vehicleId) : undefined; return !!ride && !stopped(ride); });
-  const pause = policy === 'suspend' && !moving && s.wanted.phase === 'clear' ? `Pause this chapter. Everyone keeps their place; return to ${c.chapter.place} to resume.` : null;
+  const pause = policy === 'suspend' && !moving && s.wanted.phase === 'clear' ? `Pause this chapter. Everyone keeps their place; return to ${waitsAt(c)} to resume.` : null;
   return { pause, warning: handler.warning(c) };
 }
 export function suspendLong(s: GameState, run: RareRun, w: WorldDefinition, h: RareHooks, reason?: string): boolean {
@@ -160,11 +174,12 @@ export function suspendLong(s: GameState, run: RareRun, w: WorldDefinition, h: R
     alight(c, actor, ride);
   }
   c.record.long ??= freshLongRecord(c.def);
+  run.long!.where = waitsAt(c);
   c.record.long.suspended = structuredClone(run);
   s.rare.active = null; s.rare.offer = null; s.rare.offers[run.owner] = null;
   for (const car of s.vehicles) car.workLights = false;
   h.capture();
-  h.emit('mission', 'rare_suspended', { ref: run.id, text: reason ?? `${c.def.title} is paused. Return to ${c.chapter.place} to resume.` });
+  h.emit('mission', 'rare_suspended', { ref: run.id, text: reason ?? `${c.def.title} is paused. Return to ${run.long!.where} to resume.` });
   return true;
 }
 export function withdrawLong(s: GameState, run: RareRun, w: WorldDefinition, h: RareHooks): void {
@@ -253,7 +268,7 @@ export function stepLongWorld(s: GameState, w: WorldDefinition, h: RareDirectorH
     if (paused && paused.id !== def.id && gap(at, anchor) < 22 && longReady(s, def.id) && !seen.has(`${key}/busy`)) {
       seen.add(`${key}/busy`);
       const other = rareDefinition(paused.id)!;
-      h.emit('mission', 'rare_notice', { ref: def.id, text: `${other.title} is still paused at ${other.long!.chapters[paused.episode].place}. Finish or leave it before taking this on.` });
+      h.emit('mission', 'rare_notice', { ref: def.id, text: `${other.title} is still paused at ${pausedAt(other, paused)}. Finish or leave it before taking this on.` });
     }
   }
   if (retired) s.rare.revision++;
