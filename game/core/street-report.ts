@@ -5,6 +5,7 @@ import { worldCollisionIndex } from '../navigation';
 import { findFootRoute } from './foot-navigation';
 import { availableOfficer, patrolCanSee } from './police-pursuit';
 import { streetLineOfSight } from './street-senses';
+import { marineCanSee } from './watercraft';
 import type { CrowdPedestrian } from './crowd';
 import type { GameEvent, GameState, Vec2, WorldDefinition } from './types';
 
@@ -39,7 +40,7 @@ export function seekWitness(s: GameState, incident: Incident, world: WorldDefini
   const sees = (p: Vec2) => gap(p,incident.at)<=radius && streetLineOfSight(s,p,scene,world)
     && streetLineOfSight(s,p,suspect,world);
   if (s.peds.some(p=>(availableOfficer(s,p) || isInspectionDeputy(p.id) && p.health>0 && p.stunTimer<=0 && p.mode!=='downed')&&sees(p)) ||
-      s.vehicles.some(car=>patrolCanSee(s,car,suspect,world)&&sees(car))) {
+      s.vehicles.some(car=>(patrolCanSee(s,car,suspect,world)||marineCanSee(s,car,world))&&sees(car))) {
     s.disturbance.call = undefined;
     report(incident,false);
     return true;

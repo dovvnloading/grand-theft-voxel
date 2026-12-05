@@ -16,7 +16,7 @@ import {createStormSites} from './storm-sites';
 import { createActRooms } from './act-v-rooms';
 import { createRecoveryLane } from './recovery-lane';
 import { RegionalStreets } from './regional-streets';
-import { isDecember } from '../regions/finale';
+import { isDecember, isFarShore } from '../regions/finale';
 import { chapterNumber, charterClosingAge, regionalMorning } from '../regions/chapter';
 import { canteenServing } from '../core/county-vehicles';
 import { stageForChapter } from '../regions/world';
@@ -197,6 +197,7 @@ export class GameRenderer {
   private helicopterEffects: HelicopterEffects;
   private watercraftEffects: WatercraftEffects;
   private marineWaterfront: THREE.Group;
+  private farShorePresentation = false;
   private readonly vehicleSuspension = new VehicleSuspension();
   private particlePool: Particle[] = [];
   private particleMesh: THREE.InstancedMesh;
@@ -831,8 +832,13 @@ export class GameRenderer {
     this.venueFrontages.update(state,this.focus,titleMode);
     this.time += dt;
     const time = this.time;
+    const december = isDecember(state.regional?.finale), farShore = isFarShore(state.regional?.finale);
+    // The epilogue island replaces part of the harbor. Hide presentation, never delete saved hulls.
+    if (farShore && !this.farShorePresentation) this.vehicleEffects.clear();
+    this.farShorePresentation = farShore;
+    this.marineWaterfront.visible = !farShore;
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
-    const ridingBike = !!vehicle && ['motorcycle', 'scooter', 'watercraft'].includes(resolveVehicleModel(vehicle).visual.body);
+    const ridingBike = !!vehicle && !(farShore && vehicle.marine) && ['motorcycle', 'scooter', 'watercraft'].includes(resolveVehicleModel(vehicle).visual.body);
     if (!ridingBike || this.ridingVehicleId && this.ridingVehicleId !== vehicle?.id) this.clearClothingRider();
     const pos = activePosition(state);
     this.actRooms.update(pos,!titleMode&&!state.yard);
@@ -855,7 +861,8 @@ export class GameRenderer {
       let mesh = this.actors.get(entity.id);
       // An airborne aircraft can project into the frame with its ground point outside it.
       const margin = 32 + (entity.flight?.altitude ?? 0) * .8;
-      const visible = entity.id === state.player.vehicleId || entity.x >= view.minX - margin && entity.x <= view.maxX + margin && entity.z >= view.minZ - margin && entity.z <= view.maxZ + margin;
+      const visible = !(farShore && entity.marine) && (entity.id === state.player.vehicleId
+        || entity.x >= view.minX - margin && entity.x <= view.maxX + margin && entity.z >= view.minZ - margin && entity.z <= view.maxZ + margin);
       if (mesh) mesh.visible = visible;
       if (!visible) continue;
       const slip=state.county.work;
@@ -1031,7 +1038,7 @@ export class GameRenderer {
     this.lightNearestStreetLamp(displayedPosition);
     this.vehicleLighting.update(state, this.actors, displayedPosition, playableWorld(state,WORLD), dt, this.quality, titleMode);
     this.helicopterEffects.update(state, this.actors, playableWorld(state,WORLD), view, dt, this.reducedMotion, this.quality, titleMode, this.camera);
-    this.watercraftEffects.update(state, this.actors, view, dt, this.reducedMotion, this.quality, titleMode);
+    this.watercraftEffects.update(state, this.actors, view, dt, this.reducedMotion, this.quality, titleMode || december);
     poseMarineWaterfront(this.marineWaterfront, time, this.reducedMotion, this.reducedFlashes);
     this.streetLife.update(state, dt, this.focus, view, alpha, climateLevel(climate, 'rain'), this.reducedMotion);
     this.animals.update(state,this.groundViewBounds(),this.focus,alpha,{quality:this.quality,bloodIntensity:this.bloodIntensity,reducedMotion:this.reducedMotion,
@@ -1052,7 +1059,8 @@ export class GameRenderer {
     this.violenceEffects.update(state, dt, view);
     this.vehicleEffects.configure({ quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.vehicleEffects.root.visible = !titleMode;
-    this.vehicleEffects.update(state, titleMode ? 0 : dt, view, { wind: windAt(climate, state.time), wetness: wetSurface, handbrake: input.handbrake });
+    const effectState = farShore ? { ...state, vehicles: state.vehicles.filter(entity => !entity.marine) } : state;
+    this.vehicleEffects.update(effectState, titleMode ? 0 : dt, view, { wind: windAt(climate, state.time), wetness: wetSurface, handbrake: input.handbrake });
     if (this.reducedMotion) this.particlePool.length = 0;
     let particleIndex = 0;
     this.particlePool = this.particlePool.filter(p => {
