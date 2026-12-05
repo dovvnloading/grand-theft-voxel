@@ -117,6 +117,8 @@ export interface AudioFrame {
   engineFamily?: EngineFamily;
   driving?: DrivingSound;
   emergency?: Partial<Record<EmergencyTone, Vec2>>;
+  /** An actual working fire crew, independent of the player's extinguisher. */
+  serviceSpray?: Vec2;
   sidewalkDensity?: number;
   vehicleFire?: Vec2 & { intensity: number };
   horn?: boolean;
@@ -507,7 +509,7 @@ export class AudioEngine {
       speed: roadVehicle ? speed : 0, throttle: roadVehicle ? throttle : 0, handbrake: roadVehicle && frame.handbrake, braking: roadVehicle ? frame.braking : 0, puddle: roadVehicle ? frame.puddle : 0, horn: roadVehicle && frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,
       storm: frame.storm, blizzard: frame.blizzard, gust: frame.gust,
       pursuit: frame.pursuit, patrol: frame.patrol, traffic: frame.traffic ?? [], station: frame.station, radioOn: !!frame.radioOn, speaking,
-      flame: this.flame, spray: this.spray, panic: frame.panic, musician: frame.musician,
+      flame: this.flame, spray: this.spray ?? frame.serviceSpray, panic: frame.panic, musician: frame.musician,
       crowd: frame.crowd, sidewalk: frame.sidewalk, dialogueBusy: frame.dialogueBusy || this.racing.busy,
       authoritativeWildlife: frame.animals !== undefined,
     }, dt);

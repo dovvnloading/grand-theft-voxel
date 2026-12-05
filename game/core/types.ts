@@ -17,7 +17,7 @@ export interface WorldDefinition {
   locations: { yard: Vec2; starter: Vec2; target: Vec2; repair: Vec2; sideJob: Vec2; sideDrop: Vec2 };
 }
 export type VehicleKind = 'compact' | 'sedan' | 'coupe' | 'van' | 'patrol';
-export type VehicleRole = 'parked' | 'traffic' | 'police' | 'marine-police' | 'mission';
+export type VehicleRole = 'parked' | 'traffic' | 'police' | 'marine-police' | 'emergency' | 'mission';
 export interface VehicleSpec {
   name: string; acceleration: number; topSpeed: number; reverseSpeed: number;
   grip: number; turnRate: number; brakeForce: number; mass: number;
@@ -103,7 +103,9 @@ export interface VehicleState extends Vec2 {
   vx: number; vz: number; speed: number; health: number;
   previous: { x: number; z: number; heading: number };
   color: number; steering: number; wheelSpin: number;
-  brakeLight: boolean; siren: boolean; driver: 'player' | 'traffic' | 'police' | 'rival' | 'racer' | 'mara' | 'kian' | null;
+  brakeLight: boolean; siren: boolean; driver: 'player' | 'traffic' | 'police' | 'emergency' | 'rival' | 'racer' | 'mara' | 'kian' | null;
+  /** Scene warning lights can remain on after the audible siren is silenced. */
+  beacons?: boolean;
   route: Vec2[]; routeIndex: number; aiTimer: number; stuckTimer: number;
   reverseTimer: number; damageCooldown: number; wreckTimer: number;
   /** Optional for older saves and authored scene fixtures. */
@@ -386,6 +388,8 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  /** Dispatched crews and calls are transient; acquired vehicles save normally. */
+  emergency?: import('../emergency-response').EmergencyResponseState;
   workshop: import('../workshop').WorkshopState;
   /** City rail service is transient; saves retain a safe station entrance. */
   rail?: import('./rail-transit').RailTransitState;

@@ -60,7 +60,7 @@ interface CharacterRig {
 }
 
 export interface VehiclePoseState {
-  steering: number; wheelSpin: number; brakeLight: boolean; siren: boolean;
+  steering: number; wheelSpin: number; brakeLight: boolean; siren: boolean; beacons?: boolean;
   health?: number; driver?: string | null;
   vx?: number; vz?: number; heading?: number;
   flight?: HelicopterState;
@@ -207,7 +207,7 @@ export function poseVehicle(model: THREE.Group, state: VehiclePoseState, time: n
   }
   for (const [lamp, phase] of [[rig.red, 0], [rig.blue, Math.PI]] as const) {
     if (lamp) {
-      lamp.emissiveIntensity = health <= 0 || !ignition ? 0 : state.siren ? (reducedFlashes || Math.sin(time * 9 + phase) > 0 ? 5 : .4) : .5;
+      lamp.emissiveIntensity = health <= 0 || !ignition ? 0 : state.siren || state.beacons ? (reducedFlashes || Math.sin(time * 9 + phase) > 0 ? 5 : .4) : .5;
       if (state.damage?.exploded) lamp.color.setHex(0x252626); else lamp.color.copy(lamp.emissive);
     }
   }
