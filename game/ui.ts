@@ -80,6 +80,7 @@ import { DEFAULT_BINDINGS, keyLabel, type Bindings, type PointerPosition } from 
 import { missionCurbRoute } from './core/mission-curb';
 import { mercerDeliveryRoute } from './core/mercer-lane';
 import { drawMap } from './ui-map';
+import { RailUI } from './ui-rail-transit';
 import { LockerView } from './ui-armory';
 import { AMMO, WEAPON_IDS } from './arsenal';
 import { siteOffer, supplyAmmo } from './supplies';
@@ -110,6 +111,7 @@ export class GameUI {
   private rare: RareUI;
   private racing: RacingUI;
   private industrial: IndustrialUI;
+  private rail: RailUI;
   private businesses: BusinessesView;
   screen: Screen = 'title';
   onAction: (action: string, value?: string) => void = () => {};
@@ -151,6 +153,7 @@ export class GameUI {
     });
     this.racing = new RacingUI(root, () => this.onAction('race-leave'));
     this.industrial = new IndustrialUI(root);
+    this.rail = new RailUI(root);
     this.refs['cabinet-filter'].addEventListener('change', () => { if (this.lastState) this.showCabinet(this.lastState); }, { signal: this.abort.signal });
     const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE / CLIMB', interact: 'ENTER / INTERACT', sprint: 'SPRINT / FLIGHT HOVER', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'SNEAK / FLIGHT DESCEND', command: 'FOLLOW / WAIT / HOLD UP COUNTER', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
     this.refs['binding-list'].innerHTML = Object.entries(actions).map(([action, name]) => `<div><span id="bind-label-${action}">${name}</span><button data-action="bind" data-value="${action}" id="bind-${action}" aria-labelledby="bind-label-${action} bind-${action}">${keyLabel(settings.bindings[action as keyof Bindings])}</button></div>`).join('');
@@ -213,6 +216,7 @@ export class GameUI {
     });
   }
   get businessSelection(): string { return this.businesses.selected; }
+  showRailDirectory(): void { this.rail.show(); }
   routeToHelipad(id?: string): boolean {
     const pad = id === undefined ? undefined : HELIPADS.find(site => site.id === id);
     if (id !== undefined && !pad) return false;
@@ -594,6 +598,7 @@ export class GameUI {
     this.rare.update(state,this.screen);
     this.racing.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     this.industrial.update(state, this.screen, this.settings.bindings, gamepad, this.refs['arsenal-menu'].hidden);
+    this.rail.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     if (this.bannerTime > 0 && this.screen === 'game') {
       this.bannerTime -= dt; if (this.bannerTime <= 0) this.refs['mission-banner'].hidden = true;
     }
@@ -1098,5 +1103,5 @@ export class GameUI {
       li.append(document.createTextNode(entry.text), status); return li;
     }));
   }
-  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.industrial.dispose(); this.businesses.dispose(); this.abort.abort(); }
+  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
 }

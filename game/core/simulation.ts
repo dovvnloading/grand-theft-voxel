@@ -1,4 +1,6 @@
 import { HELIPADS } from '../helicopter-content';
+import { createRailTransit, stepRailTransit, railRiding, railPrompt, interactRail, railObjective,
+  railCheckpointPose, resetRailRide, type RailHooks } from './rail-transit';
 import { MARINAS, supportsMarineWorld } from '../marine-world';
 import { marineDockAt, marineWaterAt } from './marine-navigation';
 import { displaceMarineSkipper, ensureWatercraft, isWatercraft, marineCanSee, nearbyBoardableWatercraft,
@@ -339,6 +341,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
   const starter = vehicle('starter', 'compact', 'parked', w.locations.starter); starter.driver = 'player';
   const target = vehicle('crown', 'sedan', 'mission', w.locations.target, Math.PI / 2, 'crown-fleet'); target.name = 'Crown fleet sedan';
   const s: GameState = {
+    rail: createRailTransit(),
     lottery: freshLottery(nightSeed),
     animals: createAnimalState(seed),
     animalInjury: freshAnimalInjury(),
@@ -450,6 +453,10 @@ export function completeWitnessStatement(s:GameState,w:WorldDefinition,cue:'depo
 }
 export function activeVehicle(s: GameState): VehicleState | undefined { return s.vehicles.find(car => car.id === s.player.vehicleId); }
 export function activePosition(s: GameState): Vec2 { return activeVehicle(s) ?? s.player; }
+
+function railHooks(s: GameState, world: WorldDefinition): RailHooks {
+  return { world, emit: (type, key, extra) => emit(s, type, key, extra), checkpoint: () => captureCheckpoint(s, world) };
+}
 
 export function prepareSimulation(world: WorldDefinition, state: GameState): void {
   prepareStreetNavigation(world);
@@ -579,7 +586,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
     campaignVehicles: s.vehicles.filter(v => campaignCar(v.id)).map(v => snapshotVehicle(v, recoveryFloor(v))),
     // Public venue visits keep s.player at the validated exterior threshold.
     // Their local room pose and temporary activity never enter the save format.
-    playerPose: posePresent ? { ...copyPoint(car ?? s.player), heading: car?.heading ?? s.player.heading, vehicleId: car && car.health <= 0 ? null : s.player.vehicleId } : undefined,
+    playerPose: railCheckpointPose(s) ?? (posePresent ? { ...copyPoint(car ?? s.player), heading: car?.heading ?? s.player.heading, vehicleId: car && car.health <= 0 ? null : s.player.vehicleId } : undefined),
     peds: actorsPresent ? actorSnapshots(s) : undefined,
     companionVehicle: companionCar ? snapshotVehicle(companionCar, recoveryFloor(companionCar)) : undefined,
     city: citySnapshot, cityVehicle, night: snapshotNight(s.night), crime: snapshotCrime(s.crime), county: countyProgress, combat: snapshotCombat(s.combat),
@@ -613,6 +620,7 @@ function repairDockCheckpoint(cp: Checkpoint): void {
 }
 /** Transaction boundaries preserve cash and evidence across retries. */
 export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires = false, loadingSave = false) {
+  resetRailRide(s);
   if (!loadingSave) forfeitHoldup(s, { emit: (key, extra) => emit(s, 'mission', key, extra) });
   if (s.racing?.active) abortStreetRace(s, w, racingHooks(s, w), 'You left the race to recover. Your stake stays with the pot.');
   if (!loadingSave) {
@@ -1975,7 +1983,7 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
       desiredSpeed = Math.min(desiredSpeed, safeSpeed);
     }
   }
-  if (!s.player.vehicleId && car.role === 'traffic' && distanceToVehicle(s.player, car) < 4) {
+  if (!s.player.vehicleId && !s.rail?.ride && car.role === 'traffic' && distanceToVehicle(s.player, car) < 4) {
     const dx=s.player.x-car.x,dz=s.player.z-car.z;
     // A person beside a stopped vehicle can stand on the pavement without holding the whole lane.
     const sweep=Math.min(1.1,Math.abs(turn)*spec.length*.28);
@@ -2483,6 +2491,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   if (s.venue) return venueInteractionPrompt(s, w);
   if (s.yard) return null;
   if (s.recoveryTimer > 0) return null;
+  const rail = !isDecember(s.regional?.finale) && railPrompt(s, playableWorld(s, w)); if (rail) return rail;
   const marine = marineInteractionPrompt(s, w); if (marine) return marine;
   const aircraft = activeVehicle(s);
   if (isHelicopter(aircraft)) return helicopterAltitude(aircraft) > .15 || !aircraft!.flight?.grounded
@@ -2576,6 +2585,7 @@ export function interact(s: GameState, w: WorldDefinition) {
   if (s.recoveryTimer > 0) return;
   // December advances foot movement only; keep its authored interaction path in control.
   if (!isDecember(s.regional?.finale)) {
+    if (interactRail(s, railHooks(s, playableWorld(s, w)))) return;
     const nearbyVessel = nearbyBoardableWatercraft(s, w);
     if (nearbyVessel) { enterVehicle(s, nearbyVessel, w); return; }
     if (isWatercraft(activeVehicle(s))) { exitVehicle(s, w); return; }
@@ -2705,6 +2715,7 @@ export function interact(s: GameState, w: WorldDefinition) {
   if (nearest) enterVehicle(s, nearest, w);
 }
 export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
+  const rail = railObjective(s); if (rail) return rail;
   const holiday = vacationObjective(s); if (holiday) return holiday;
   if (s.venueWaypoint === 'saltwind-departure' && !s.venue && !s.safehouse.inside) {
     const boarding = vacationBoardingPoint(w);
@@ -2774,6 +2785,14 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   if (!Number.isFinite(dt) || dt <= 0) return;
   syncAnimalInjury(s, activeProtagonist(s));
   const before = nutritionFrame(s);
+  const wasRailRiding = railRiding(s);
+  stepRailTransit(s, Math.min(dt, 1 / 20), railHooks(s, playableWorld(s, w)));
+  if (wasRailRiding && !railRiding(s)) {
+    // Arrival owns this frame: a held use press cannot board the same train
+    // again, and passenger controls must not become a street attack on exit.
+    s.interactHeld = input.interact;
+    input = { ...EMPTY_INPUT, interact: input.interact };
+  }
   stepGameFrame(s, input, dt, w, viewBounds);
   stepNutrition(s, s.time - before.time, before);
   stepLottery(s, Math.min(dt, Math.max(0, s.time - before.time)), { emit: (type, key, extra) => emit(s, type, key, extra) });
@@ -2781,6 +2800,34 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
 
 function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds) {
   if (!Number.isFinite(dt) || dt <= 0) return;
+  if (railRiding(s)) {
+    dt = Math.min(dt, 1 / 20); s.time += dt; s.tick++;
+    s.player.damageCooldown = Math.max(0, s.player.damageCooldown - dt);
+    clearCityCrime(s);
+    stepBusinessIncome(s, dt, businessHooks(s, w));
+    if (input.interact && !s.interactHeld) interactRail(s, railHooks(s, playableWorld(s, w)));
+    s.interactHeld = input.interact;
+    // Passenger movement and foot combat cannot act at the train's ground shadow.
+    const physical = playableWorld(s, w), index = worldCollisionIndex(physical);
+    const clear = new Set<VehicleState>();
+    const localCars: VehicleState[] = [];
+    prepareTrafficFrame(s);
+    for (const car of s.vehicles) {
+      if (isWatercraft(car) || isHelicopter(car)) continue;
+      const nearby = distance(car, s.player);
+      if (nearby < 200) localCars.push(car);
+      if (nearby < 180 && (car.driver === 'traffic' || !car.driver && Math.hypot(car.vx, car.vz) > .05)) {
+        const controls = car.driver === 'traffic' ? aiInput(s, car, dt, physical) : EMPTY_INPUT;
+        if (integrateCar(s, car, controls, dt, physical, index)) clear.add(car);
+      } else {
+        Object.assign(car.previous, { x: car.x, z: car.z, heading: car.heading });
+        if (nearby < 200) car.damageCooldown = Math.max(0, car.damageCooldown - dt);
+      }
+    }
+    resolveVehiclePairs(s, physical, index, clear, localCars);
+    stepCrowd(s, dt, physical, (type, key, extra) => emit(s, type, key, extra), viewBounds);
+    return;
+  }
   if (s.lottery.vacation.trip) {
     dt = Math.min(dt, 1 / 20); s.time += dt; s.tick++;
     clearCityCrime(s);
@@ -2894,6 +2941,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
   if (input.interact && !s.interactHeld) interact(s, w); s.interactHeld = input.interact;
   input = industrialPlayerInput(s, input);
   if (s.lottery.vacation.trip) { moveOnVacation(s, input, dt); return; }
+  if (railRiding(s)) return;
   if (s.venue) { moveInVenue(s, input, dt, venueHooks(s, w)); return; }
   // Crossing to December replaces the physical world in the middle of this input frame.
   if (isDecember(s.regional?.finale)) return;

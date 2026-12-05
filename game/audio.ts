@@ -1,6 +1,8 @@
 import { HomeSoundscape, type InteriorFrame } from './home-soundscape';
 import { HelicopterAudio, type HelicopterSound } from './helicopter-audio';
 import { MarineAudio, type MarineSound } from './marine-audio';
+import { RailAudio } from './rail-audio';
+import type { RailTransitState } from './core/rail-transit';
 import { AnimalAudio } from './animal-audio';
 import type { AnimalState } from './core/animals';
 import { VenueSoundscape, type VenueAudioFrame } from './venue-soundscape';
@@ -63,6 +65,8 @@ const WEAPON_SOUND = {
 } as const;
 
 export interface AudioFrame {
+  rail?: RailTransitState;
+  railTime?: number;
   animals?: readonly AnimalState[];
   helicopters?: readonly HelicopterSound[];
   helicopter?: boolean;
@@ -191,6 +195,7 @@ export class AudioEngine {
   private city?: CitySoundBank;
   private helicopters?: HelicopterAudio;
   private watercraft?: MarineAudio;
+  private rail?: RailAudio;
   private nextMarineHorn = 0;
   streetReaction(ped: StreetSpeaker, cue: string | NeighborLine, caption: (active:boolean)=>void): void {
     if (this.racing.busy) return;
@@ -317,7 +322,7 @@ export class AudioEngine {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if(!enabled) { this.animalSounds?.silence(); this.watercraft?.silence(); }
+    if(!enabled) { this.animalSounds?.silence(); this.watercraft?.silence(); this.rail?.silence(); }
     this.racing.update(!!this.opening?.scene || !!this.testimony?.scene, enabled);
     this.theme?.setEnabled(enabled);
     if (!enabled) { this.homeRoom?.pause(); this.venueRoom?.pause(); this.clearCombatAudio(); this.arsenal?.silence(); this.city?.silence(); this.testimony?.stop(); }
@@ -379,7 +384,7 @@ export class AudioEngine {
   setPaused(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused;
-    if(paused) { this.animalSounds?.silence(); this.watercraft?.silence(); }
+    if(paused) { this.animalSounds?.silence(); this.watercraft?.silence(); this.rail?.silence(); }
     this.racing.setPaused(paused);
     this.theme?.setPaused(paused);
     if (paused) { this.clearCombatAudio(); this.sprintingOnFoot = false; }
@@ -473,6 +478,10 @@ export class AudioEngine {
     this.watercraft?.update(frame.watercraft ?? [], listener ?? { x: 0, z: 0 },
       !this.enabled || frame.paused || !!frame.indoors || !!frame.vacation || !listener,
       speaking ? .48 : 1 - clamp((frame.radioSpeech ?? 0) * .35, 0, .35));
+    if (frame.rail && !this.rail && this.effects) this.rail = new RailAudio(context, this.effects);
+    this.rail?.update(frame.rail, listener ?? { x: 0, z: 0 }, frame.railTime ?? 0,
+      !this.enabled || frame.paused || !!frame.indoors || !!frame.vacation || !listener,
+      speaking || !!frame.dialogueBusy, frame.listenerAltitude ?? 0);
     const roadVehicle = !frame.helicopter && !frame.marine;
     if (frame.marine && frame.horn && !frame.paused && this.enabled && this.effects && now >= this.nextMarineHorn) {
       this.tone(154, now, .62, .07, 'sine', this.effects, 150);
@@ -1185,6 +1194,7 @@ export class AudioEngine {
     this.helicopters = undefined;
     this.watercraft?.dispose();
     this.watercraft = undefined;
+    this.rail?.dispose(); this.rail = undefined;
     for (const source of this.voices) this.stopVoice(source);
     for (const source of this.continuous) {
       try { source.stop(); } catch { /* Already stopped. */ }

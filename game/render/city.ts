@@ -17,6 +17,7 @@ import { dressCourt, gardenFeature } from './street-courts';
 import { bakeDistrictIrradiance, type CityLamp, type LightBlocker } from './district-irradiance';
 import { railwayAt } from '../rail-network';
 import { buildRailway } from './railway';
+import { buildRailTransit } from './rail-transit';
 import { buildOverpassFootings } from './archive-overpass';
 import { OVERPASS_PILLAR_PREFIX } from '../archive-overpass';
 import { buildWaterfrontDetails, dressFreighter } from './waterfront-details';
@@ -499,6 +500,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     if (o.kind === 'street-detail') return;
     if (o.id === 'bell-infield') return;
     if (o.id.startsWith('railway-buffer-')) return;
+    if (o.id.startsWith('rail-transit-')) return;
     if (o.id.startsWith(OVERPASS_PILLAR_PREFIX)) return;
     if (o.id === 'busker-amp' || o.id === 'busker-case') {
       const p = partsAt(b, o.x, o.z);
@@ -624,6 +626,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     if (pieces) { publicSpaceGrain.sites++; publicSpaceGrain.pieces += pieces; publicSpaceGrain.bySite[site.id] = pieces; }
   }
   buildRailway(b);
+  textures.push(buildRailTransit(b, root, WORLD.obstacles));
   buildOverpassFootings(b, pool);
 
   // Crown's service yard is a physical encounter space, including the usable
@@ -916,7 +919,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     blocks: CITY_BLOCKS.length, landmarks: CITY_LANDMARKS.length, collisionFootprints: WORLD.obstacles.length,
     geometryBatches: batch.batches.size, sharedBoxMaterials: batch.materials.size,
     boxInstances: [...batch.batches.values()].reduce((count, item) => count + item.boxes.length, 0),
-    signTextures: signMaterials.size, lightPools: pools.length,
+    signTextures: signMaterials.size + 1, railSignAtlases: 1, lightPools: pools.length,
     streetDetails: CITY_DRESSING.length, streetPrintAtlases: 1,
     streetGrain, streetFrontagePanels, publicSpaceGrain, streetMaintenance, streetContext,
     foliage: livingTrees.stats,

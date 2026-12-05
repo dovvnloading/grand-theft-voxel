@@ -2,6 +2,7 @@ import { INDUSTRIAL_OBSTACLES } from './industrial-world';
 import { BLUE_HOUR_BUSKER, CITY_BOUNDS, CITY_LANDMARKS, districtAt, type CityDistrictId, type CityLandmark } from './city-content';
 import { assignBuildingForms, assignBuildingLayouts, cutBuildingLot, isNeighborhoodBuilding, type BuildingForm, type BuildingLayout } from './urban-plan';
 import { RAILWAY_TERMINALS, railwayLotLimits } from './rail-network';
+import { transitColliders } from './rail-transit';
 import { createCityDressing } from './city-dressing';
 import { ARCHIVE_OVERPASS, OVERPASS_PILLAR_PREFIX } from './archive-overpass';
 import { BUSINESS_PROPERTIES, VESPER_HOSPITAL } from './business-properties';
@@ -510,6 +511,9 @@ export const CITY_DRESSING = createCityDressing(CITY_BLOCKS, WORLD.obstacles, WO
   .filter(piece => !inHelipadClearance(piece.x, piece.z, piece.width, piece.depth)
     && !inLotteryRetailerClearance(piece.x, piece.z, piece.width, piece.depth));
 WORLD.obstacles.push(...CITY_DRESSING);
+// BAYLINK only occupies its actual pavement supports and station access. The
+// viaduct remains overhead: traffic and walking routes stay open underneath.
+WORLD.obstacles.push(...transitColliders(WORLD.obstacles).map(body => ({ ...body, kind: 'street-detail' as const })));
 Object.freeze(CITY_DRESSING);
 const originalBuildingSites = [
   ...WORLD.obstacles.filter(obstacle => !authoredSiteFootprintIds.has(obstacle.id)),

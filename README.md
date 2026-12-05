@@ -13,7 +13,7 @@
 
 **Single-player · Voxel crime thriller · Keyboard or controller · WebGL 2**
 
-[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [Open doors](#twenty-open-doors) · [Businesses](#own-a-piece-of-the-working-city) · [Weapon stores](#brass--iron-nine-counters-across-the-map) · [Clothing](#three-addresses-thirty-six-ways-to-wear-the-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
+[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [City rail](#baylink-six-districts-one-city) · [Open doors](#twenty-open-doors) · [Businesses](#own-a-piece-of-the-working-city) · [Weapon stores](#brass--iron-nine-counters-across-the-map) · [Clothing](#three-addresses-thirty-six-ways-to-wear-the-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
 
 </div>
 
@@ -68,6 +68,18 @@ Thread an Aster hatchback through traffic, carry a load in a Union Panel, or fee
 <p align="center"><sub>Lose the line of sight. Then lose the tail.</sub></p>
 
 </div>
+
+### Baylink: six districts, one city
+
+**Vesper Bay has a working elevated railway.** Two three-car Baylink sets run the **Vesper Circle**, a 2.8 km route through **Breakwater, Low Ward, Municipal, Crown Hill, Blackglass and Switchyard**. Watch them cross the streets, slow for the curves and pull into the platforms, or leave the car behind and ride across the city. Traffic continues below the open steel viaduct.
+
+Open **Pause → Baylink · City rail** for the station directory and live arrival estimates. Choose **Route to station**, park nearby and walk to the illuminated lift entrance. When a train is boarding, press **E / controller Y / touch USE** to take a seat. Travel is free between assignments, with pursuit clear. The original city missions and regional travel gates still apply.
+
+**Ride as your current character, in your current outfit.** The middle coach opens its roof to reveal the saloon. Your service card shows the next district, speed, open-door countdown and stop request. Use **E / Y / USE** underway to request the next station; use it again to cancel. At an open platform, the same control returns you to the street. Checkpoints retain a safe station entrance, and your parked car stays where you left it.
+
+Baylink's cream-and-teal trains have articulated bogies, rolling wheels, sliding platform doors, connected gangways, occupied interiors, cab controls, roof equipment and working lamps. Motor load, wheel joints, curve squeal, brake air and departure chimes follow the actual service. Each district's station has its own colors, signs, sheltered platform, tactile edge, benches, stairs and glazed lift. The harbor alignment bends around the original mission blocks, while the old freight sidings remain in place.
+
+[Station directory, construction and service notes](docs/51-baylink-circle.md)
 
 ### After hours: find the racing crew
 

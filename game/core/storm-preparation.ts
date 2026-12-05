@@ -31,7 +31,7 @@ function leg(s:GameState){
   const n=k==='gate'?(p.lanterns?1:0):p[k];return JOBS[k][n];
 }
 export function startPreparation(s:GameState,job:Work|'defer'){
-  if(s.regional?.storm||!preparationReady(s))return false;
+  if(s.rail?.ride||s.regional?.storm||!preparationReady(s))return false;
   const r=s.regional!,p=r.stormPrep??={active:null,clinic:0,union:0,gate:false};
   if(job==='defer'){
     if(!p.active)return false;

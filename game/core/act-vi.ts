@@ -18,7 +18,7 @@ const carFor=(s:GameState)=>s.vehicles.find(v=>v.id===s.player.vehicleId);
 const vehicle=(s:GameState,id:string)=>s.vehicles.find(v=>v.id===id&&v.health>0);
 const moving=(b:StormBeat)=>STORM_BEATS[b].method==='pass'||STORM_BEATS[b].method==='clear';
 export function canStartStorm(s:GameState) {
-  return preparationReady(s)&&!s.regional?.sandboxFerry&&!s.regional?.storm&&!crimePlayerBusy(s)&&!s.regional?.memorial?.active&&!s.regional?.stormPrep?.active&&!s.regional?.cargo&&
+  return !s.rail?.ride&&preparationReady(s)&&!s.regional?.sandboxFerry&&!s.regional?.storm&&!crimePlayerBusy(s)&&!s.regional?.memorial?.active&&!s.regional?.stormPrep?.active&&!s.regional?.cargo&&
     !s.city.freeRoam&&!s.safehouse.inside&&!s.rare.active&&!s.sideJob.active&&!s.businesses.active&&!s.racing.active&&!s.county.work&&!s.county.ride&&!s.city.active&&!s.night.active&&s.wanted.phase==='clear';
 }
 export function startStorm(s:GameState,id:string):boolean {

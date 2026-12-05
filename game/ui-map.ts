@@ -34,6 +34,7 @@ import { INDUSTRIAL_SITES } from './industrial-world';
 import { HELIPADS, helipadStatus } from './helicopter-content';
 import { MARINAS, MARINE_BOUNDS, MARINE_OBSTACLES, MARINE_BUOYS } from './marine-world';
 import { isWatercraft } from './core/watercraft';
+import { drawRailMap } from './ui-rail-transit';
 
 import { HOME, hasHomeKeys } from './safehouse';
 
@@ -117,7 +118,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   const bounds = WORLD.bounds, worldWidth = bounds.maxX - bounds.minX, worldDepth = bounds.maxZ - bounds.minZ;
   const currentVehicle = state.vehicles.find(vehicle => vehicle.id === state.player.vehicleId), aircraft = currentVehicle?.flight;
   const marine = isWatercraft(currentVehicle), swimming = !!state.player.swimming && !currentVehicle;
-  const p = activePosition(state), span = aircraft ? Math.min(330, 200 + aircraft.altitude * 1.3) : marine ? 220 + Math.min(80, (currentVehicle?.speed ?? 0) * 2) : swimming ? 120 : state.player.vehicleId ? 160 : 76;
+  const p = activePosition(state), span = state.rail?.ride ? 220 : aircraft ? Math.min(330, 200 + aircraft.altitude * 1.3) : marine ? 220 + Math.min(80, (currentVehicle?.speed ?? 0) * 2) : swimming ? 120 : state.player.vehicleId ? 160 : 76;
   if(isFarShore(state.regional?.finale)){
     const scale=full?Math.min(w/(FAR_SHORE.maxX-FAR_SHORE.minX+12),h/(FAR_SHORE.maxZ-FAR_SHORE.minZ+12)):Math.min(w,h)/span;
     const midX=full?(FAR_SHORE.minX+FAR_SHORE.maxX)/2:p.x,midZ=full?(FAR_SHORE.minZ+FAR_SHORE.maxZ)/2:p.z;
@@ -331,6 +332,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     }
     ctx.restore();
   }
+  drawRailMap(ctx, state, x, z, full, symbolScale);
   for (const vehicle of state.vehicles) {
     if (isWatercraft(vehicle)) {
       if (vehicle.id === state.player.vehicleId || !full && Math.hypot(vehicle.x - p.x, vehicle.z - p.z) > span) continue;

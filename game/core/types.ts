@@ -352,6 +352,8 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  /** City rail service is transient; saves retain a safe station entrance. */
+  rail?: import('./rail-transit').RailTransitState;
   industrial: import('../industrial-types').IndustrialState;
   lottery: import('../lottery').LotteryProgress;
   animalInjury: import('./animal-injuries').AnimalInjuryState;
