@@ -2259,8 +2259,10 @@ function handleEvent(event: GameEvent): void {
         break;
       case 'm11_finished':
         ui.clearYardNotice();
-        if (event.ref === 'disabled') {
-          audio.play('fail'); ui.notify(state.retaliation?'Returning to the dock threshold.':'Restart from the yard card to take another run.', 'VEHICLE DISABLED', 5);
+        if (event.ref === 'disabled' || event.ref === 'hurt') {
+          const hurt = event.ref === 'hurt';
+          audio.play(hurt ? 'down' : 'fail');
+          ui.notify(state.retaliation?'Returning to the dock threshold.':'Restart from the yard card to take another run.', hurt ? 'TAKEN OUT' : 'VEHICLE DISABLED', 5);
         } else {
           audio.play('handoff');
           const exit = event.ref === 'wide' ? 'wide' : 'short';

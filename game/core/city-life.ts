@@ -184,11 +184,14 @@ function failContract(s: GameState, reason: string, hooks: CityHooks): void {
   s.city.lastResult = `${contract.title}: ${reason} Return to the contact to retry.`;
   hooks.capture(); hooks.emit('mission', 'city_failed', { text: s.city.lastResult });
 }
-export function stepCity(s: GameState, dt: number, w: WorldDefinition, hooks: CityHooks): void {
-  if (!Number.isFinite(dt) || dt <= 0 || s.recoveryTimer > 0) return;
+/** `grounded` is false in aircraft, boats and the water: contract clocks and failure checks still
+ * run, but districts are only discovered from the street. */
+export function stepCity(s: GameState, dt: number, w: WorldDefinition, hooks: CityHooks, grounded = true): void {
+  // A downed player cannot pass a final gate or settle a contract in the tick they fall.
+  if (!Number.isFinite(dt) || dt <= 0 || s.recoveryTimer > 0 || s.player.health <= 0) return;
   recordCityVehicleDamage(s);
   const p=position(s);
-  const district = regionAt(p) || crossingAt(p) ? undefined : districtAt(p.x,p.z);
+  const district = !grounded || regionAt(p) || crossingAt(p) ? undefined : districtAt(p.x,p.z);
   if (district && !s.city.discovered.includes(district.id)) {
     s.city.discovered.push(district.id);
     // Do not replace a story encounter's authored recovery point on district entry.
