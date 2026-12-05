@@ -136,7 +136,13 @@ function streetAttachments(p: Vec2, world: WorldDefinition, index: WorldCollisio
   const clearance = endpointClearance(p, world, index);
   if (clearance < .55) return [];
   const candidates = [...world.roads.vertical.map(x => ({ x, z: p.z })), ...world.roads.horizontal.map(z => ({ x: p.x, z }))];
-  return candidates.filter(anchor => clearIndexedRouteSegment(p, anchor, world, index, clearance)).map(anchor => ({ anchor, path: compact([copy(p), anchor]) }));
+  // A point already on a street must join that street, not take a shorter
+  // attachment across the pavement to the next parallel road. Driveways above
+  // retain their authored gates; off-road destinations still find clear access.
+  const containing = candidates.filter(anchor => distance(p, anchor) + clearance <= world.roads.width / 2);
+  return (containing.length ? containing : candidates)
+    .filter(anchor => clearIndexedRouteSegment(p, anchor, world, index, clearance))
+    .map(anchor => ({ anchor, path: compact([copy(p), anchor]) }));
 }
 interface Edge { to: number; path: Vec2[]; cost: number }
 interface StreetGraph { signature: string; nodes: Vec2[]; edges: Edge[][] }

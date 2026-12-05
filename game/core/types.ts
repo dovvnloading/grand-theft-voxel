@@ -3,6 +3,7 @@ import type { CombatState, CombatSnapshot } from './combat';
 import type { CrowdPedestrian } from './crowd';
 import type { FirearmId } from '../weapon-catalog';
 import type { ProtagonistState, RareState } from '../rare-types';
+import type { PoliceAgency } from '../police-fleet';
 
 /** Renderer-independent contracts. Distances are metres; time is seconds. */
 export interface Vec2 { x: number; z: number }
@@ -77,6 +78,22 @@ export interface MarineState {
 export interface MarineCastaway extends Vec2 {
   id: string; heading: number; kind: 'civilian' | 'police'; ttl: number; target: Vec2;
 }
+/** Response crews are an encounter roster, never a source of replacement officers. */
+export interface PoliceCrewMember {
+  seat: number;
+  station: 'driver' | 'front' | 'rear';
+  officerId: string;
+  health: number;
+  state: 'aboard' | 'deployed' | 'returning' | 'dead' | 'missing';
+}
+export interface PoliceCrewState {
+  agency: PoliceAgency;
+  members: PoliceCrewMember[];
+  mode: 'aboard' | 'deploying' | 'deployed' | 'regrouping';
+  nextDeployAt: number;
+  /** A stolen or reassigned vehicle can never reclaim its former crew. */
+  detached?: boolean;
+}
 export interface VehicleState extends Vec2 {
   /** Personal workshop setup belongs to this physical car, never its shared model. */
   workshop?: import('../workshop').VehicleBuild;
@@ -97,6 +114,8 @@ export interface VehicleState extends Vec2 {
   workLights?: boolean;
   flight?: HelicopterState;
   marine?: MarineState;
+  /** Per-seat response occupants; deliberately excluded from VehicleSnapshot. */
+  policeCrew?: PoliceCrewState;
 }
 export interface PlayerState extends Vec2 {
   heading: number; vehicleId: string | null; health: number; cash: number;

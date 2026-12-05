@@ -59,8 +59,10 @@ import { NAVIGATION_CLEARANCE, clearRouteSegment, clearIndexedRouteSegment, find
 import { seekWitness, DISPATCH_SECONDS, type Incident } from './street-report';
 import { streetLineOfSight } from './street-senses';
 import { patrolDestination, recordPatrolSighting } from './patrol-search';
-import { deployFootOfficer, firedOnPeople, isCatalogFirearm, isStreetFirearm, officerCanSee, patrolCanSee, patrolExitForPursuit, stepFootOfficer } from './police-pursuit';
+import { deployFootOfficer, ensurePoliceCrew, firedOnPeople, isCatalogFirearm, isStreetFirearm, officerCanSee, patrolCanSee, patrolExitForPursuit, stepFootOfficer, updatePoliceCrews } from './police-pursuit';
 import { responseProfile } from './police-response';
+import { policeAgencyMayRespond, policeUnitProfile, selectPoliceVehicle } from '../police-fleet';
+import { groundPoliceAssignments, observePoliceDispatch, policeAssignmentPriority, policeCarHasFieldCrew, policeDispatchPlan, rememberPoliceDispatch } from './police-dispatch';
 import { campaignDestination, campaignObjective, CAMPAIGN_VEHICLE_IDS, createCampaign, currentCampaignVehicle } from './campaign';
 import { CAMPAIGN_CONTACTS, CAMPAIGN_LOCATIONS, CAMPAIGN_MISSIONS, CAMPAIGN_RIVAL_ROUTE } from '../campaign-content';
 import { actorSnapshots, alertActorsToNoise, companionExitVehicle, createFootState, damageNpc, restoreActors, stepActors, stepFootActions } from './actors';
@@ -157,7 +159,7 @@ function restoreVehicle(car: VehicleState, snapshot: VehicleSnapshot): void {
   const model = resolveVehicleModel(snapshot);
   Object.assign(car, snapshot, { modelId: model.id, name: model.name, damage: snapshot.damage ? structuredClone(snapshot.damage) : undefined,
     workshop: snapshot.workshop ? structuredClone(snapshot.workshop) : undefined,
-    traffic: undefined, flight: undefined, marine: undefined,
+    traffic: undefined, flight: undefined, marine: undefined, policeCrew: undefined,
     previous: { x: snapshot.x, z: snapshot.z, heading: snapshot.heading } });
   if (isHelicopter(car)) {
     const flight = ensureHelicopter(car), altitude = snapshot.flight?.altitude ?? 0;
@@ -1979,6 +1981,10 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
     if (car.aiTimer <= 0) { car.route = routeTo(car, freight, w); car.routeIndex = 0; car.aiTimer = 1.25; }
   }
   if (car.role === 'police') {
+    if (car.policeCrew?.detached || !policeAgencyMayRespond(policeUnitProfile(car.modelId).agency, s.wanted.tier)) {
+      car.siren = false; car.stuckTimer = 0; car.reverseTimer = 0; c.brake = 1; return c;
+    }
+    if (car.policeCrew && car.policeCrew.mode !== 'aboard') { c.brake = 1; return c; }
     if (s.wanted.phase === 'clear' || s.wanted.phase === 'cooldown') { car.siren = false; c.brake = 0.45; return c; }
     if (patrolExitForPursuit(s, car, activePosition(s), w)) {
       car.stuckTimer = 0; car.reverseTimer = 0; c.brake = 1; return c;
@@ -2074,7 +2080,8 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
   return c;
 }
 
-const pursuitSearch = new WeakMap<GameState, { wanted: GameState['wanted']; offset: number; retryAt: number; view?: ViewBounds }>();
+const pursuitSearch = new WeakMap<GameState, { wanted: GameState['wanted']; offset: number; retryAt: number;
+  preference?: string; fallback?: boolean; view?: ViewBounds }>();
 function spawnPursuit(s: GameState, w: WorldDefinition, active: number, viewBounds?: ViewBounds) {
   const p = activePosition(s), candidates: Vec2[] = [], index = worldCollisionIndex(w);
   const response = responseProfile(s.wanted.tier);
@@ -2083,12 +2090,28 @@ function spawnPursuit(s: GameState, w: WorldDefinition, active: number, viewBoun
     : distance(p, point) > 95;
   const heightened=s.highWater?.officerDown && districtAt(s.player.x,s.player.z)?.id==='blackglass';
   const desired = Math.min(4, response.groundUnits + (heightened || s.highWater?.beat === 'clear' ? 1 : 0));
-  if (active >= desired) { s.wanted.spawned = true; return; }
-  s.wanted.spawned = false;
+  const authoredUnmarked = !s.city.freeRoam && (s.highWater?.beat === 'clear' || s.highWater?.beat === 'cordon' ||
+    s.highWater?.officerDown && districtAt(s.wanted.lastKnown.x, s.wanted.lastKnown.z)?.id === 'blackglass' ||
+    s.retaliation?.alarm && ['shops', 'clinic'].includes(s.retaliation.stage) || s.story.stage === 'm08_escape' || s.campaign.courtesy === 'escape');
+  const assignments = groundPoliceAssignments(s), plan = policeDispatchPlan(s, assignments, !!authoredUnmarked);
+  s.wanted.spawned = active >= desired;
+  if (!plan) return;
   if (s.time < (s.wanted.nextDispatchAt ?? 0) || s.wanted.phase === 'search' || s.wanted.phase === 'cooldown') return;
+  // A specialist relieves a lower-priority assignment only after that entire
+  // vehicle is out of sight. Never add a fifth vehicle or erase a visible crew.
+  const priority = plan.heavy ? 4 : plan.agency === 'military' ? 3 : plan.agency === 'swat' ? 2 : 1;
+  const relief = active >= desired ? assignments.map(unit => unit.car).filter((car): car is VehicleState =>
+    !!car && car.driver === 'police' && car.health > 0 && !policeCarHasFieldCrew(s, car) &&
+    policeAssignmentPriority(car.modelId) < priority && distance(car, p) > 160 && offCamera(car))
+    .sort((a, b) => policeAssignmentPriority(a.modelId) - policeAssignmentPriority(b.modelId) || distance(b, p) - distance(a, p))[0] : undefined;
+  if (active >= desired && !relief) return;
   let search = pursuitSearch.get(s);
   if (!search || search.wanted !== s.wanted) {
     search = { wanted: s.wanted, offset: 0, retryAt: 0 }; pursuitSearch.set(s, search);
+  }
+  const preference = `${plan.agency}:${plan.heavy}`;
+  if (search.preference !== preference) {
+    search.preference = preference; search.offset = 0; search.retryAt = 0; search.fallback = false;
   }
   const viewChanged = !!viewBounds !== !!search.view || !!viewBounds && !!search.view &&
     (Math.abs(viewBounds.minX - search.view.minX) + Math.abs(viewBounds.maxX - search.view.maxX) +
@@ -2123,25 +2146,56 @@ function spawnPursuit(s: GameState, w: WorldDefinition, active: number, viewBoun
     if (s.vehicles.some(car => distance(car, position) < 8)) continue;
     const roll = random(s);
     // Marr's chase is all unmarked sedans. Afterwards they work Municipal Core patrols too.
-    const blueRoom = !s.city.freeRoam && (s.highWater?.beat==='clear'||s.highWater?.beat==='cordon'||s.highWater?.officerDown && districtAt(position.x,position.z)?.id==='blackglass'||s.retaliation?.alarm && ['shops','clinic'].includes(s.retaliation.stage) || s.story.stage === 'm08_escape' || s.campaign.courtesy === 'escape'
-      || s.campaign.courtesy === 'done' && districtAt(position.x, position.z)?.id === 'municipal-core' && roll < .5);
-    const model = blueRoom ? vehicleDefinition(MARR_MODEL) : selectVehicleModel({ source: 'emergency', service: 'police', tier: Math.max(1, Math.min(2, s.wanted.tier)) }, roll);
-    if (!model) break;
+    const blueRoom = authoredUnmarked || !s.city.freeRoam && plan.agency === 'city' &&
+      s.campaign.courtesy === 'done' && districtAt(position.x, position.z)?.id === 'municipal-core' && roll < .5;
     const id = `patrol-${s.tick}-${added}`;
-    const car = vehicle(id, model.kind, 'police', position, Math.atan2(s.wanted.lastKnown.x - position.x, position.z - s.wanted.lastKnown.z), model.id);
+    const first = route[0] ?? s.wanted.lastKnown;
+    const heading = Math.atan2(first.x - position.x, position.z - first.z);
+    const model = blueRoom ? vehicleDefinition(MARR_MODEL) : selectPoliceVehicle(plan.request, roll, model => {
+      const profile = policeUnitProfile(model.id);
+      if (!search.fallback && (profile.agency !== plan.agency || !!profile.heavyTransport !== plan.heavy)) return false;
+      const modelPriority = policeAssignmentPriority(model.id);
+      if (modelPriority > priority || relief && modelPriority <= policeAssignmentPriority(relief.modelId)) return false;
+      const candidate = vehicle(id, model.kind, 'police', position, heading, model.id);
+      if (!clearVehiclePlacement(candidate, s, w, index)) return false;
+      if (model.spec.length < 5.8 && model.spec.width <= 2.3) return true;
+      // Larger tactical bodies need their actual width through the approach,
+      // instead of inheriting a sedan's clearance at their spawn point.
+      const clearance = Math.max(NAVIGATION_CLEARANCE, model.spec.width / 2 + .18);
+      const approach = [position, ...route.slice(0, 3)];
+      return approach.slice(1).every((point, i) => clearIndexedRouteSegment(approach[i], point, w, index, clearance));
+    });
+    if (!model) continue;
+    const car = vehicle(id, model.kind, 'police', position, heading, model.id);
     if (!clearVehiclePlacement(car, s, w, index)) continue;
-    if (s.vehicles.length >= vehiclePopulationLimit(w)) {
+    if (!relief && s.vehicles.length >= vehiclePopulationLimit(w)) {
       const disposable = s.vehicles.findIndex(car => car.id !== s.player.vehicleId && car.id !== 'starter' && car.id !== 'crown' && car.id !== s.sideJob.carId && car.id !== s.city.active?.vehicleId
         && !s.workshop.cars.some(record => record.id === car.id)
         && !s.lottery.ownedCars.includes(car.id) && car.id !== s.regional?.ride && !Object.values(s.protagonists.poses).some(p=>p.vehicleId===car.id)
-        && car.id !== s.story.ride && car.id !== s.highWater?.ride && car.id!==s.highWater?.presentCar?.id && car.id!==EXECUTIVE && car.id!=='reva-relief' && ![s.county.parked?.id,s.county.work?.vehicleId,'three-elms-truck','coop-wagon','growers-pickup','bellwether-coach'].includes(car.id) && !CAMPAIGN_VEHICLE_IDS.some(id => id === car.id) && !car.id.startsWith('m02-') && (car.role === 'traffic' || car.role === 'parked') && !isHelicopter(car) && !isWatercraft(car) && offCamera(car));
+        && car.id !== s.story.ride && car.id !== s.highWater?.ride && car.id!==s.highWater?.presentCar?.id && car.id!==EXECUTIVE && car.id!=='reva-relief' && ![s.county.parked?.id,s.county.work?.vehicleId,'three-elms-truck','coop-wagon','growers-pickup','bellwether-coach'].includes(car.id) && !CAMPAIGN_VEHICLE_IDS.some(id => id === car.id) && !car.id.startsWith('m02-') && !policeCarHasFieldCrew(s, car) && (car.role === 'traffic' || car.role === 'parked') && !isHelicopter(car) && !isWatercraft(car) && offCamera(car));
       if (disposable < 0) break;
       s.vehicles.splice(disposable, 1);
     }
+    if (relief) { s.vehicles = s.vehicles.filter(unit => unit !== relief); active--; }
+    ensurePoliceCrew(car);
     car.siren = true; car.route = route; s.vehicles.push(car); added++;
+    rememberPoliceDispatch(s, model.id);
+    const profile = policeUnitProfile(model.id);
+    if (profile.agency === 'swat' || profile.agency === 'military')
+      emit(s, 'pursuit', 'police_specialist_dispatched', { ref: car.id, text:
+        profile.heavyTransport ? 'Military police transport inbound. Eight-person crew.' :
+          `${profile.agency === 'swat' ? 'SWAT' : 'Military police'} response inbound · ${model.name}.` });
   }
-  if (added) s.wanted.nextDispatchAt = s.time + response.backupInterval;
-  else if (search.offset >= possible.length) search.retryAt = s.time + 1;
+  if (added) {
+    s.wanted.nextDispatchAt = s.time + response.backupInterval;
+    search.offset = 0; search.fallback = false;
+  } else if (search.offset >= possible.length) {
+    // First exhaust the preferred vehicle's physical approaches. A second
+    // bounded pass can fill the slot with a smaller eligible unit. A narrow
+    // street must not leave all future backup waiting for a truck that cannot fit.
+    search.fallback = priority > 1 && !search.fallback;
+    search.offset = 0; search.retryAt = s.time + (search.fallback ? .2 : 1);
+  }
   // A wide or zoomed-out camera may expose every valid lane. Retry later instead
   // of materializing a responder in view or claiming that a missing unit exists.
   s.wanted.spawned = active + added >= desired;
@@ -2169,10 +2223,12 @@ function beginPursuit(s: GameState, tier = 1, reportedAt = activePosition(s)) {
     dispatchIn: delay, dispatchTotal: delay, nextDispatchAt: s.time + delay,
     elapsed: 0, lostTimer: 0, captureTimer: 0, reportedAt: s.time, lastKnown: copyPoint(reportedAt), spawned: false };
   emit(s, 'pursuit', 'pursuit_alert');
-  for (const car of s.vehicles) if (car.driver === 'police') car.siren = true;
+  for (const car of s.vehicles) if (car.driver === 'police')
+    car.siren = !!car.flight || !!car.marine || policeAgencyMayRespond(policeUnitProfile(car.modelId).agency, tier);
 }
 function updatePursuit(s: GameState, dt: number, w: WorldDefinition, stopped: boolean, viewBounds?: ViewBounds) {
   const wanted = s.wanted;
+  observePoliceDispatch(s);
   const p = activePosition(s);
   wanted.captureTimer = 0; wanted.arrestingOfficerId = undefined;
   const officers = s.peds.filter(actor => !!actor.pursuit?.carId);
@@ -2185,20 +2241,30 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, stopped: bo
       (type, key, extra) => emit(s, type, key, extra), door => exitVehicle(s, w, true, door))) gone.add(officer);
   }
   if (gone.size) s.peds = s.peds.filter(actor => !gone.has(actor));
+  updatePoliceCrews(s, dt, w, (type, key, extra) => emit(s, type, key, extra));
   if (s.recoveryTimer > 0 || s.player.health <= 0 || wanted.phase === 'clear') return;
   if ((wanted.dispatchIn ?? 0) > 0) {
     wanted.dispatchIn = Math.max(0, wanted.dispatchIn! - dt);
     return;
   }
-  const police = s.vehicles.filter(car => car.role === 'police' && car.health > 0 && car.driver === 'police' && !isHelicopter(car) && !isWatercraft(car));
+  const activeGroundPatrol = (car: VehicleState) => car.role === 'police' && car.health > 0 &&
+    car.driver === 'police' && !isHelicopter(car) && !isWatercraft(car) &&
+    !car.policeCrew?.detached &&
+    policeAgencyMayRespond(policeUnitProfile(car.modelId).agency, wanted.tier);
+  let police = s.vehicles.filter(activeGroundPatrol);
   const aerialSight = s.vehicles.some(car => isHelicopter(car) && helicopterCanSee(s, car, w));
   const marineUnits = s.vehicles.filter(car => isWatercraft(car) && car.driver === 'police' && car.health > 0 && !car.marine?.retiring);
   const marineSight = marineUnits.some(car => marineCanSee(s, car, w));
-  const footUnits = officers.filter(actor => !gone.has(actor) && actor.health > 0);
+  const footUnits = s.peds.filter(actor => !!actor.pursuit?.carId && actor.health > 0 && actor.mode !== 'downed' &&
+    actor.pursuit.action !== 'return' && policeAgencyMayRespond(actor.pursuit.agency ?? 'city', wanted.tier));
   const marineBudget = wanted.tier <= 2 ? marineUnits.filter(car => distance(car, wanted.lastKnown) < 180).length : 0;
-  const units = police.length + footUnits.length + marineBudget;
+  let units = groundPoliceAssignments(s).length + marineBudget;
   // A dispatched officer and their empty car count as one unit, including on a return to the car.
-  if ((wanted.phase === 'alert' || wanted.phase === 'pursuit') && !isWatercraft(playerCar) && !s.player.swimming) spawnPursuit(s, w, units, viewBounds);
+  if ((wanted.phase === 'alert' || wanted.phase === 'pursuit') && !isWatercraft(playerCar) && !s.player.swimming) {
+    spawnPursuit(s, w, units, viewBounds);
+    police = s.vehicles.filter(activeGroundPatrol);
+    units = groundPoliceAssignments(s).length + marineBudget;
+  }
   const marineResponse = marineSight || (isWatercraft(playerCar) || !!s.player.swimming) && marineUnits.length > 0;
   const witnesses = police.filter(car => patrolCanSee(s, car, p, w));
   const footWitnesses = !isAirborne(playerCar) ? footUnits.filter(officer => officerCanSee(s, officer, p, w)) : [];
@@ -3287,5 +3353,8 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
   rememberProtagonist(s);
   if (s.mission.completed && !s.sideJob.active && !s.sideJob.carId && s.tick % 60 === 0 && ensureSideVehicle(s, w)) captureCheckpoint(s, w);
   if (s.player.health <= 0 && s.recoveryTimer === 0) { s.recoveryTimer = 1.4; s.recoveryReason = 'hurt'; emit(s, 'recovery', 'hurt', { text: 'Back to the checkpoint. Essential evidence is safe.' }); }
-  if (s.wanted.phase === 'clear') s.vehicles = s.vehicles.filter(car => car.flight || car.marine || car.role !== 'police' || car.id === s.regional?.ride || car.id===s.player.vehicleId || distance(car, activePosition(s)) < 100 || (viewBounds && !outsideView(car, viewBounds)));
+  s.vehicles = s.vehicles.filter(car => car.flight || car.marine || car.role !== 'police' ||
+    s.wanted.phase !== 'clear' && policeAgencyMayRespond(policeUnitProfile(car.modelId).agency, s.wanted.tier) ||
+    car.id === s.regional?.ride || car.id === s.player.vehicleId || policeCarHasFieldCrew(s, car) ||
+    distance(car, activePosition(s)) < 100 || (viewBounds && !outsideView(car, viewBounds)));
 }
