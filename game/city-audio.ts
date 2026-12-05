@@ -46,7 +46,9 @@ export interface DrivingSound {
 export type EmergencyTone = 'ambulance' | 'fire';
 export interface CityAudioFrame {
   authoritativeWildlife?: boolean;
-  listener: Vec2; inVehicle: boolean; vehicleKind?: VehicleKind; vehicleBody?: RideBody; vehicleHealth: number;
+  listener: Vec2; inVehicle: boolean;
+  /** Listener height above the street (aircraft, elevated rail); zero on the ground. */
+  listenerAltitude?: number; vehicleKind?: VehicleKind; vehicleBody?: RideBody; vehicleHealth: number;
   speed: number; throttle: number; handbrake: boolean; horn?: boolean;
   braking?: number; puddle?: number;
   engineRevs?: number; engineRunning?: boolean; tireSlip?: number; engineFamily?: EngineFamily;
@@ -291,7 +293,12 @@ function crossesSegment(p: Vec2, q: Vec2, a: Vec2, b: Vec2): boolean {
 const BUSKER_CHORDS = [[50, 57, 60, 65], [43, 55, 59, 64], [48, 55, 59, 64], [45, 55, 60, 64],
   [50, 57, 60, 65], [43, 53, 59, 62], [48, 55, 59, 62], [48, 55, 59, 64]] as const;
 
-interface LoopVoice { gain: GainNode; pan?: StereoPannerNode; source?: AudioBufferSourceNode; idle: number; id?: CitySfxId }
+/** silentAt: audio-clock time the voice fell silent; undefined while audible. */
+interface LoopVoice { gain: GainNode; pan?: StereoPannerNode; source?: AudioBufferSourceNode; silentAt?: number; id?: CitySfxId }
+/** A silent loop keeps its source this many audio-clock seconds, independent of
+ * frame rate. The clock stops while the context is suspended (a paused game),
+ * so pausing never retires a voice and resuming continues the same countdown. */
+const LOOP_IDLE_SECONDS = 8;
 
 export class CitySoundBank {
   private readonly base = (import.meta.env?.BASE_URL ?? './') + 'audio/sfx/';
@@ -467,20 +474,26 @@ export class CitySoundBank {
     this.frame = frame;
     const now = this.context.currentTime, p = frame.listener;
     const inside = frame.inVehicle;
+    // High-altitude policy: up to 6 m the street mix is unchanged. Above that,
+    // sidewalk detail stops and street beds thin out until 46 m, where only distant
+    // traffic and loud warning cues (sirens, horns) carry. Street sources use true
+    // 3D distance from the listener, as rotors and wildlife already do.
+    const lift = Math.max(0, frame.listenerAltitude ?? 0), street = clamp(1 - (lift - 6) / 40, 0, 1), grounded = lift <= 6;
+    const reach = (at: Vec2) => Math.hypot(at.x - p.x, at.z - p.z, lift);
     this.streetVoices.update(frame);
     const snow = frame.snowCover ?? 0;
     const district = districtAt(p.x, p.z)?.id;
     const people = frame.sidewalkDensity ?? 0;
     const busy = (district === 'low-ward' || district === 'blackglass') ? clamp((people - 3) / 6, 0, 1) : 0;
-    const voices = (frame.speaking || frame.dialogueBusy ? .3 : 1) * clamp(people / 5, 0, 1);
+    const voices = (frame.speaking || frame.dialogueBusy ? .3 : 1) * clamp(people / 5, 0, 1) * street;
     this.loop('street-people-small', 'street-walla-small', this.exterior, .24 * voices * (1 - busy), 1, 0, .5);
     this.loop('street-people-busy', 'street-walla-busy', this.exterior, .26 * voices * busy, 1, 0, .5);
     const trafficFloor = district === 'municipal-core' || district === 'blackglass' ? .1 : .04;
     const trafficActivity = clamp(frame.traffic.length / 8, 0, 1);
     const streetMix = district ? clamp(trafficActivity + trafficFloor * 2.6, 0, 1) : 0;
-    this.loop('traffic-distance', 'traffic-bed-arterial', this.exterior, streetMix * .30, 1, 0, .6);
-    this.loop('traffic-side-street', 'traffic-bed-side-street', this.exterior, district ? (1 - streetMix) * .24 : 0, 1, 0, .6);
-    if (voices > .24 && now >= this.nextCrowdDetail && !frame.dialogueBusy && !frame.speaking) {
+    this.loop('traffic-distance', 'traffic-bed-arterial', this.exterior, streetMix * .30 * (.35 + .65 * street), 1, 0, .6);
+    this.loop('traffic-side-street', 'traffic-bed-side-street', this.exterior, district ? (1 - streetMix) * .24 * street : 0, 1, 0, .6);
+    if (grounded && voices > .24 && now >= this.nextCrowdDetail && !frame.dialogueBusy && !frame.speaking) {
       const source = frame.crowd?.find(person => (person.mode === 'walk' || person.mode === 'idle') && near(person, p, 15));
       if (source) {
         const sound = source.moving ? 'street-crowd-detail-walk-by' : 'street-crowd-detail-laugh';
@@ -493,7 +506,7 @@ export class CitySoundBank {
     this.target(this.exteriorFilter.frequency, inside ? 1300 - snow * 210 : 18000 - snow * 9900, .24);
     this.target(this.exterior.gain, (inside ? .6 : 1) * (frame.speaking ? .55 : 1), .2);
 
-    this.updateBed(p, dt);
+    this.updateBed(p, dt, lift);
     this.updateEmitters(frame, now);
     this.playBusker(this.musicMuted || frame.dialogueBusy || frame.speaking ? undefined : frame.musician, p, now);
 
@@ -617,7 +630,7 @@ export class CitySoundBank {
     // A crowd breaking into a run gets one burst of voices, not one per frightened person.
     const panic = frame.panic, count = panic?.count ?? 0;
     if (panic && count >= 2 && (this.panicCount < 2 || count >= this.panicCount + 3) && now >= this.nextPanic && this.want('crowd-panic')) {
-      this.shot('crowd-panic', this.exterior, clamp(.3 + count * .04, .3, .6) * falloff(Math.hypot(panic.x - p.x, panic.z - p.z), 45), { pan: panFor(panic, p), rate: .96 + this.random() * .08 });
+      this.shot('crowd-panic', this.exterior, clamp(.3 + count * .04, .3, .6) * falloff(reach(panic), 45), { pan: panFor(panic, p), rate: .96 + this.random() * .08 });
       this.nextPanic = now + 7;
     }
     this.panicCount = count;
@@ -759,7 +772,7 @@ export class CitySoundBank {
     this.buffers.clear();
   }
 
-  private updateBed(p: Vec2, dt: number): void {
+  private updateBed(p: Vec2, dt: number, lift = 0): void {
     const here = districtAt(p.x, p.z)?.id;
     if (here && here !== this.bed) {
       // A short dwell keeps an intersection from flipping beds every frame.
@@ -770,7 +783,7 @@ export class CitySoundBank {
     const region=regionAt(p);
     const rural=region?.id==='upper'?1:lowerCounty(p)?clamp((p.x-COUNTY_EDGE)/(EAST_BANK-COUNTY_EDGE),0,1):0;
     const sources=[['regional-mill',431,-956,86],['regional-pump',1025,-1364,52],['regional-ice',1822,348,62],['regional-rail',868,-2002,92]] as const;
-    for(const [id,x,z,reach] of sources){const at={x,z};this.loop('emitter:'+id,id,this.exterior,.58*falloff(Math.hypot(p.x-x,p.z-z),reach),1,panFor(at,p),.48);}
+    for(const [id,x,z,reach] of sources){const at={x,z};this.loop('emitter:'+id,id,this.exterior,.58*falloff(Math.hypot(p.x-x,p.z-z,lift),reach),1,panFor(at,p),.48);}
     this.loop('county-fields','amb-bellwether',this.exterior,rural*.54,1,0,.65);
     const memorial = this.bed === 'low-ward' ? .6 + .4 * clamp(Math.hypot(p.x + 200, p.z + 255) / 45, 0, 1) : 1;
     for (const [district, bed] of Object.entries(BEDS) as [CityDistrictId, { id: CitySfxId; level: number }][]) {
@@ -779,12 +792,12 @@ export class CitySoundBank {
   }
 
   private updateEmitters(frame: CityAudioFrame, now: number): void {
-    const p = frame.listener;
+    const p = frame.listener, lift = Math.max(0, frame.listenerAltitude ?? 0);
     let best: { index: number; emitter: Emitter; level: number } | undefined;
     CITY_EMITTERS.forEach((emitter, index) => {
       // Nearby gulls now own their calls and disappear when the birds leave.
       if(frame.authoritativeWildlife&&emitter.id==='loc-quay-gulls')return;
-      const distance = Math.hypot(emitter.at.x - p.x, emitter.at.z - p.z);
+      const distance = Math.hypot(emitter.at.x - p.x, emitter.at.z - p.z, lift);
       const weather = emitter.when === 'rain' ? clamp(frame.rain * 1.4, 0, 1)
         : emitter.when === 'wind' ? clamp(frame.wind * 1.3, 0, 1)
         : emitter.when === 'people' ? clamp((frame.sidewalkDensity ?? 0) / 2.5, 0, 1) : 1;
@@ -929,7 +942,7 @@ export class CitySoundBank {
       const panner = this.keep(this.context.createStereoPanner());
       gain.connect(panner);
       panner.connect(destination);
-      voice = { gain, pan: panner, idle: 0 };
+      voice = { gain, pan: panner };
       this.loops.set(key, voice);
       if(import.meta.env?.DEV && (key.startsWith('emitter:regional-')||key.startsWith('traffic-idle:')))void import('../scripts/regional-review/mix').then(m=>m.observeRegionalMix(this.context,key,gain));
     }
@@ -948,11 +961,15 @@ export class CitySoundBank {
     this.target(voice.gain.gain, audible ? level : 0, smoothing);
     if (voice.source) this.target(voice.source.playbackRate, rate, .12);
     if (voice.pan) this.target(voice.pan.pan, pan, .2);
-    voice.idle = audible ? 0 : voice.idle + 1;
-    // About eight seconds of silence at frame rate; beds also free their buffer.
-    if (voice.source && voice.idle > 480) {
+    const now = this.context.currentTime;
+    voice.silentAt = audible ? undefined : voice.silentAt ?? now;
+    if (voice.source && voice.silentAt !== undefined && now - voice.silentAt > LOOP_IDLE_SECONDS) {
+      const released = voice.id ?? id;
       this.release(voice);
-      if (key.startsWith('bed:') || key.startsWith('emitter:')) for (const file of CITY_SFX[id].files) this.buffers.delete(file);
+      // Beds and emitters also free their decoded buffer, unless another live loop still plays it.
+      if ((key.startsWith('bed:') || key.startsWith('emitter:'))
+        && ![...this.loops.values()].some(other => other !== voice && other.source && other.id === released))
+        for (const file of CITY_SFX[released].files) this.buffers.delete(file);
     }
   }
 
