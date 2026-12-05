@@ -78,6 +78,8 @@ export interface MarineCastaway extends Vec2 {
   id: string; heading: number; kind: 'civilian' | 'police'; ttl: number; target: Vec2;
 }
 export interface VehicleState extends Vec2 {
+  /** Personal workshop setup belongs to this physical car, never its shared model. */
+  workshop?: import('../workshop').VehicleBuild;
   id: string; kind: VehicleKind; modelId: string; role: VehicleRole; name: string;
   /** 0 faces north (-Z), positive angles turn clockwise. */
   heading: number;
@@ -276,6 +278,7 @@ export interface Objective {
   county?: 'pass' | 'coach' | 'waybill' | 'survey' | 'work';
 }
 export interface VehicleSnapshot extends Vec2 {
+  workshop?: import('../workshop').VehicleBuild;
   id: string; kind: VehicleKind;
   /** Absent in older version 1 checkpoints; resolved to the legacy kind's model. */
   modelId?: string;
@@ -285,6 +288,8 @@ export interface VehicleSnapshot extends Vec2 {
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  /** Additive personal ownership; older saves begin with two empty collection bays. */
+  workshop?: import('../workshop').WorkshopState;
   /** Industrial work resumes at the current stage's safe setup. */
   industrial?: import('../industrial-types').IndustrialProgress;
   /** Additive receipts, allowance, prize ownership and an optional island visit. */
@@ -352,6 +357,7 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  workshop: import('../workshop').WorkshopState;
   /** City rail service is transient; saves retain a safe station entrance. */
   rail?: import('./rail-transit').RailTransitState;
   industrial: import('../industrial-types').IndustrialState;

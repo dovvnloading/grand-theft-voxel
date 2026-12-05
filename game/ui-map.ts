@@ -37,6 +37,7 @@ import { isWatercraft } from './core/watercraft';
 import { drawRailMap } from './ui-rail-transit';
 
 import { HOME, hasHomeKeys } from './safehouse';
+import { WORKSHOP_LOCATION } from './workshop';
 
 // Cache small tinted stamps once. Both map scales use the same source silhouettes.
 let sheet: HTMLImageElement | undefined;
@@ -333,7 +334,13 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     ctx.restore();
   }
   drawRailMap(ctx, state, x, z, full, symbolScale);
+  const personalIds = new Set(state.workshop?.cars.filter(car => car.status === 'out').map(car => car.id) ?? []);
   for (const vehicle of state.vehicles) {
+    if (personalIds.has(vehicle.id) && vehicle.id !== state.player.vehicleId) {
+      if (full || Math.hypot(vehicle.x - p.x, vehicle.z - p.z) <= span)
+        mapSign('car', x(vehicle.x), z(vehicle.z), full ? 16 : 20, vehicle.health > 0 ? '#d9b577' : '#c58678');
+      continue;
+    }
     if (isWatercraft(vehicle)) {
       if (vehicle.id === state.player.vehicleId || !full && Math.hypot(vehicle.x - p.x, vehicle.z - p.z) > span) continue;
       const police = vehicle.driver === 'police' && state.wanted.phase !== 'clear' && !vehicle.marine?.retiring;
@@ -480,6 +487,18 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     if (!full && Math.hypot(service.position.x - p.x, service.position.z - p.z) > span) continue;
     const sx = x(service.position.x), sz = z(service.position.z);
     mapSign(service.kind === 'repair' ? 'repair' : 'clinic', sx, sz, 16, '#dbdbde');
+  }
+  if (full || Math.hypot(WORKSHOP_LOCATION.bay.x - p.x, WORKSHOP_LOCATION.bay.z - p.z) <= span) {
+    const selected = storeId === 'personal-workshop';
+    const sx = x(WORKSHOP_LOCATION.bay.x), sz = z(WORKSHOP_LOCATION.bay.z);
+    mapSign('repair', sx, sz, selected ? 24 : 18, selected ? '#ff98af' : '#d9b577');
+    if (full && selected) {
+      ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.font = `bold ${Math.round(10 * symbolScale)}px monospace`;
+      const label = 'BELL AUTO', width = ctx.measureText(label).width;
+      ctx.fillStyle = '#202829'; ctx.fillRect(sx + 14 * symbolScale, sz - 9 * symbolScale, width + 12, 18 * symbolScale);
+      ctx.fillStyle = '#f0d39b'; ctx.fillText(label, sx + 14 * symbolScale + 6, sz); ctx.restore();
+    }
   }
   for (const find of CITY_FINDS) {
     const found = state.city?.found.includes(find.id);

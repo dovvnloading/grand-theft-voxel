@@ -46,6 +46,9 @@ import { ensureRailTransit, railBoardingReason } from './core/rail-transit';
 import { interact } from './core/simulation';
 import { TRANSIT_STATIONS, TRANSIT_RAIL_HEIGHT } from './rail-transit';
 import './clothing.css';
+import './workshop.css';
+import { workshopCommand } from './core/simulation';
+import { workshopAccess, workshopTravelReady } from './core/workshop';
 import './venues.css';
 import './restaurants.css';
 import './holdups.css';
@@ -176,6 +179,7 @@ let storedNutrition = '';
 let storedLottery = '';
 let storedInventoryRevision = 0, storedStreetRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0, storedRareRevision = 0, storedAnimalRevision = 0;
 let storedBusinessRevision = 0, storedBusinessTime = 0, storedWardrobeRevision = 0;
+let storedWorkshopRevision = 0;
 let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
 let homeQuietTime = 0;
@@ -293,9 +297,9 @@ function startAudio(): void {
 function questSuccessSound(delay = 0): void {
   if (!audio.theme?.success(delay)) audio.play(settings.music > 0 ? 'interact' : 'complete', delay);
 }
-const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'store-close', 'clothing-close', 'restaurant-close', 'lottery-close', 'store-clear-route', 'helipad-clear-route', 'quit']);
+const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'store-close', 'clothing-close', 'workshop-close', 'restaurant-close', 'lottery-close', 'store-clear-route', 'workshop-clear-route', 'helipad-clear-route', 'quit']);
 // In-game buttons with their own sound, or none.
-const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'cabinet-store', 'cabinet-take', 'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health', 'clothing-buy', 'clothing-equip', 'restaurant-buy', 'lottery-buy', 'lottery-reveal', 'lottery-claim']);
+const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'cabinet-store', 'cabinet-take', 'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health', 'clothing-buy', 'clothing-equip', 'workshop-commit', 'restaurant-buy', 'lottery-buy', 'lottery-reveal', 'lottery-claim']);
 
 function holdupReceipt(): string { return JSON.stringify(state.checkpoint.holdups ?? null); }
 
@@ -308,6 +312,7 @@ function resumeInventory(loaded = false): void {
   if (loaded) storedAnimalRevision = state.animals.revision;
   storedRareRevision = state.rare.revision;
   storedBusinessRevision = state.businesses.revision;
+  storedWorkshopRevision = state.workshop.revision;
   storedBusinessTime = state.time;
   storedSupplyTime = state.time;
   availableWeapons = WEAPON_IDS.filter(id => weaponReleased(state, id));
@@ -322,16 +327,20 @@ function inventoryNeedsSave(): boolean {
   if (checkpointSavePending) return true;
   if (state.yard) return false;
   return JSON.stringify(state.lottery) !== storedLottery || JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
+    state.workshop.revision !== storedWorkshopRevision || workshopTravelNeedsSave() ||
     holdupReceipt() !== storedHoldupReceipt || (!!activeVehicle(state)?.flight || isWatercraft(activeVehicle(state))) && !checkpointTravelReason(state) ||
     state.industrial.active !== null || state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
     state.rare.active !== null || state.rare.revision !== storedRareRevision || state.wardrobe.revision !== storedWardrobeRevision || state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
     state.time - storedSupplyTime > 1 && Object.keys(state.arsenal.restockAt).length > 0;
 }
+function workshopTravelNeedsSave(): boolean {
+  return state.workshop.cars.some(car => car.status === 'out') && workshopTravelReady(state);
+}
 function saveCheckpoint(): boolean {
   if (state.yard && !state.retaliation) return false;
   inventorySaveAt = performance.now();
   try {
-    if (state.lottery.vacation.trip || state.industrial.active || state.racing.active || state.businesses.active || state.rare.active || !checkpointTravelReason(state)) captureCheckpoint(state, WORLD);
+    if (state.lottery.vacation.trip || state.industrial.active || state.racing.active || state.businesses.active || state.rare.active || workshopTravelNeedsSave() || !checkpointTravelReason(state)) captureCheckpoint(state, WORLD);
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
     checkpointSavePending = false;
     if (state.retaliation && traceCheckpoints) performance.measure('m11.checkpoint.' + state.retaliation.stage, { start: inventorySaveAt });
@@ -345,10 +354,12 @@ function saveCheckpoint(): boolean {
     storedRareRevision = state.rare.revision;
     storedBusinessRevision = state.businesses.revision;
     storedWardrobeRevision = state.wardrobe.revision;
+    storedWorkshopRevision = state.workshop.revision;
     storedBusinessTime = state.time;
     storedSupplyTime = state.time;
     ui.setSaveStatus('CHECKPOINT SAVED'); ui.setHasSave();
     ui.clothing.confirmSaved();
+    ui.workshop.confirmSaved();
     return true;
   } catch {
     checkpointSavePending = true;
@@ -527,6 +538,7 @@ function openClothingStore(id: string): void {
 }
 
 function clearActivityRoutes(): void {
+  ui.workshopWaypoint = false;
   if (state.rail) state.rail.waypoint = null;
   if (!state.industrial.tracked || !trackIndustrial(state, null)) return;
   if (state.checkpoint.industrial) state.checkpoint.industrial.tracked = null;
@@ -570,6 +582,48 @@ ui.onAction = (action, value) => {
   if (!QUIET_ACTIONS.has(action)) menuSound(BACK_ACTIONS.has(action) ? 'ui-back' : 'ui-select');
 };
 function handleAction(action: string, value?: string): void {
+  if (action === 'workshop') {
+    if (!started || state.yard) return;
+    screen('workshop'); ui.workshop.open(state); return;
+  }
+  if (action === 'workshop-clear-route') { ui.workshopWaypoint = false; screen('game'); return; }
+  if (action === 'workshop-route') {
+    if (!started || state.yard || state.lottery.vacation.trip) return;
+    const reason = storeRouteReason(state);
+    if (reason) { ui.notify(reason.replace(/a store|the store/g, 'Bell Auto'), 'BELL AUTO', 6); return; }
+    clearActivityRoutes(); ui.routeToHelipad();
+    ui.storeWaypoint = undefined; ui.locker.waypoint = undefined;
+    state.venueWaypoint = null; state.trackHome = false; state.city.trackedContractId = null;
+    if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
+    ui.workshopWaypoint = true;
+    screen('game');
+    ui.notify('Park on Bell Auto’s south apron, step out, and use the service counter. Your collection is in Pause → Personal garage.', 'BELL AUTO', 7);
+    return;
+  }
+  if (ui.screen === 'workshop' && action.startsWith('workshop-')) {
+    if (action === 'workshop-close') { screen(ui.back()); return; }
+    if (action === 'workshop-select' && value) { ui.workshop.select(value, state); return; }
+    if (action === 'workshop-category' && (value === 'garage' || value === 'stock')) { ui.workshop.category(value, state); return; }
+    if (action === 'workshop-section' && (value === 'overview' || value === 'paint' || value === 'tuning')) { ui.workshop.section(value, state); return; }
+    if (action === 'workshop-paint' && value) { ui.workshop.choosePaint(value, state); return; }
+    if (action === 'workshop-part' && value) { ui.workshop.choosePart(value, state); return; }
+    if (action === 'workshop-reset') { ui.workshop.resetPreview(state); return; }
+    if (action === 'workshop-release') { ui.workshop.beginRelease(state); return; }
+    if (action === 'workshop-release-cancel') { ui.workshop.cancelRelease(state); return; }
+    if (action === 'workshop-view' && (value === 'front' || value === 'rear' || value === 'side')) { ui.workshop.view(value); return; }
+    if (action === 'workshop-turn-left' || action === 'workshop-turn-right') { ui.workshop.rotate(action === 'workshop-turn-left' ? -.4 : .4); return; }
+    if (action === 'workshop-commit' && value) {
+      const command = ui.workshop.action(value); if (!command) return;
+      const result = workshopCommand(state, WORLD, command);
+      const persisted = result.ok && saveCheckpoint();
+      ui.workshop.receipt(result.message, result.ok, persisted); ui.workshop.render(state);
+      if (result.ok) {
+        startAudio(); audio.store(result.cost > 0 ? 'purchase' : 'equip');
+        renderer.snapToPlayer(state);
+      }
+    }
+    return;
+  }
   if (action.startsWith('rail-')) {
     if (!started || state.yard || state.lottery.vacation.trip) return;
     if (action === 'rail-directory') { screen('map'); ui.showRailDirectory(); return; }
@@ -1118,6 +1172,12 @@ function handleEvent(event: GameEvent): void {
     return;
   }
   if (event.key === 'weapon_store_open') { if (event.ref) openWeaponStore(event.ref); return; }
+  if (event.key === 'workshop_open') {
+    if (!workshopAccess(state, WORLD).ok) return;
+    ui.workshopWaypoint = false;
+    screen('workshop'); ui.workshop.open(state); startAudio(); audio.store('door'); return;
+  }
+  if (event.key === 'workshop_blocked') { ui.notify(event.text ?? 'The workshop is unavailable right now.', 'BELL AUTO', 5); return; }
   if (event.key === 'weapon_store_blocked') { ui.notify(event.text ?? 'The counter is unavailable right now.', 'BRASS & IRON', 5); return; }
   if (event.key === 'clothing_store_open') { if (event.ref) openClothingStore(event.ref); return; }
   if (event.key === 'clothing_store_blocked') { ui.notify(event.text ?? 'The fitting room is unavailable right now.', clothingStore(event.ref)?.name.toUpperCase() ?? 'CLOTHING', 5); return; }
@@ -1574,7 +1634,8 @@ function handleEvent(event: GameEvent): void {
       const at = car ? { x: car.x, z: car.z } : undefined;
       if (lastRide) audio.play('bike-mount'); else audio.vehicleDoor(false, undefined, false, model?.visual.body, at);
       if (model && car && car.health > 0 && !car.flight && !isWatercraft(car)) audio.vehicleShutdown(engineFamilyFor(model), at);
-      if ((car?.flight || isWatercraft(car)) && !checkpointTravelReason(state)) saveCheckpoint();
+      if (car?.workshop && workshopTravelReady(state)
+        || (car?.flight || isWatercraft(car)) && !checkpointTravelReason(state)) saveCheckpoint();
     } else if (event.key === 'police_dismount') {
       const car = state.vehicles.find(item => item.id === event.ref);
       audio.vehicleDoor(false, undefined, false, car ? resolveVehicleModel(car).visual.body : undefined,
@@ -1602,7 +1663,8 @@ function handleEvent(event: GameEvent): void {
   const stageMap: Record<string, Exclude<keyof typeof MISSION_BEATS, 'offer'>> = { p00_accepted: 'delivery', delivery_completed: 'ticket', p00_ticket_taken: 'collect', target_entered: 'escape', p00_bag_delivered: 'debrief', p00_completed: 'complete' };
   if (event.key === 'pursuit_cleared') {
     audio.theme?.queue('escape', .18);
-    if ((activeVehicle(state)?.flight || isWatercraft(activeVehicle(state))) && !checkpointTravelReason(state)) saveCheckpoint();
+    if (workshopTravelNeedsSave()
+      || (activeVehicle(state)?.flight || isWatercraft(activeVehicle(state))) && !checkpointTravelReason(state)) saveCheckpoint();
     if (state.mission.stage === 'return') stageMap.pursuit_cleared = 'return';
   }
   if (stageMap[event.key]) {
@@ -1937,6 +1999,8 @@ function frame(now: number): void {
       (state.animals.revision !== storedAnimalRevision && now - inventorySaveAt >= 5000) ||
       (state.street.revision !== storedStreetRevision && now - inventorySaveAt >= 30000) ||
       (state.businesses.revision !== storedBusinessRevision && now - inventorySaveAt >= 5000) ||
+      (state.workshop.revision !== storedWorkshopRevision && now - inventorySaveAt >= 5000) ||
+      (now - inventorySaveAt >= 30000 && workshopTravelNeedsSave()) ||
       (state.businesses.active !== null && state.time - storedBusinessTime >= 5 && now - inventorySaveAt >= 5000) ||
       (businessIncomeRunning() && state.time - storedBusinessTime >= 30 && now - inventorySaveAt >= 30000) ||
       ((activeVehicle(state)?.flight || isWatercraft(activeVehicle(state))) && !checkpointTravelReason(state) && now - inventorySaveAt >= 30000) ||
@@ -2058,9 +2122,9 @@ function frame(now: number): void {
       sidewalk: undefined, crowd: [], panic: undefined, musician: undefined } : {}),
   });
   renderer.holdYardVisitor = ui.yardVisitorSpeaking;
-  // The fitting mirror renders separately; retain the paused city behind it.
+  // The fitting mirror and vehicle studio render separately; retain the paused city behind them.
   // Include the backing size because a canvas resize clears its previous image.
-  const freezeClothingBackdrop = started && ui.screen === 'clothing';
+  const freezeClothingBackdrop = started && (ui.screen === 'clothing' || ui.screen === 'workshop');
   const backdropKey = freezeClothingBackdrop
     ? `${ui.viewport.clientWidth}/${ui.viewport.clientHeight}/${renderer.canvas.width}/${renderer.canvas.height}/${window.devicePixelRatio || 1}`
     : '';

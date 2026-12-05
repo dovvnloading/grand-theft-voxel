@@ -9,7 +9,7 @@ import { recordVehicleDamage } from './vehicle-damage';
 import { clearFootSegment } from './foot-navigation';
 import { pointVehicleContact, vehicleBounds, vehicleContact, vehicleObstacleContact, vehicleExitPositions } from './vehicle-footprint';
 import { worldCollisionIndex } from '../navigation';
-import { resolveVehicleModel } from '../vehicle-catalog';
+import { effectiveDamageResistance, resolveVehicleModel } from '../vehicle-catalog';
 import { WEAPONS } from '../weapon-catalog';
 import type { GameInput, GameState, NpcState, NpcSnapshot, Vec2, VehicleState, WorldDefinition } from './types';
 
@@ -347,7 +347,7 @@ function resolveDuelVolley(s:GameState,r:RareRun,w:WorldDefinition,h:RareHooks) 
     }
     else if(hit.kind==='animal') emitAnimalDamage(s,hit.id,WEAPONS.sidearm.damage,'firearm',h.emit,shooter.id,{x:dx,z:dz});
     else if(hit.kind==='vehicle'){
-      const damage=Math.min(hit.target.health,WEAPONS.sidearm.damage*.45/resolveVehicleModel(hit.target).damageResistance);
+      const damage=Math.min(hit.target.health,WEAPONS.sidearm.damage*.45/effectiveDamageResistance(hit.target));
       hit.target.health=Math.max(0,hit.target.health-damage);recordVehicleDamage(hit.target,damage,dx,dz,'firearm');
       h.emit('combat','damage_impact',{...point(hit),value:damage,impact:{source:'firearm',targetKind:'vehicle',targetId:hit.target.id,instigatorId:shooter.id,directionX:dx,directionZ:dz,damage,fatal:hit.target.health<=0,strength:.3}});
     }

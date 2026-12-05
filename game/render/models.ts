@@ -1102,8 +1102,9 @@ function box(parent: THREE.Object3D, material: THREE.Material, x: number, y: num
 }
 
 /** Original, texture-free fleet; physical dimensions come directly from the catalogue.
- * A `variation` seed gives an ambient civilian car its own finish, trim and accessories. */
-export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId?: string,bedLoad?:CountyBedLoad, operator?: 'mara' | 'kian', variation?: number): THREE.Group {
+ * A `variation` seed gives a civilian car its own finish, trim and accessories.
+ * An explicit respray uses the exact palette color while retaining those seeded details. */
+export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId?: string,bedLoad?:CountyBedLoad, operator?: 'mara' | 'kian', variation?: number, exactPaint = false): THREE.Group {
   const definition = resolveVehicleModel({ kind, modelId });
   if (definition.visual.body === 'helicopter') return createHelicopterMesh(definition, color);
   if (definition.visual.body === 'watercraft') return createWatercraftMesh(definition, color);
@@ -1119,7 +1120,11 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   const finish = street ? pick(STREET_FINISHES) : STREET_FINISHES[0];
   const paint = new THREE.MeshStandardMaterial({ color: color ?? spec.color, metalness: .32, roughness: .4 });
   // Two cars from one palette entry still differ slightly, as real paint and fading do.
-  if (street) paint.color.offsetHSL(0, (roll() - .5) * .06 - (finish.weathered ? .08 : 0), (roll() - .5) * .07);
+  if (street) {
+    // Consume both draws even after respraying, so every later trim/accessory choice stays identical.
+    const saturation = (roll() - .5) * .06 - (finish.weathered ? .08 : 0), lightness = (roll() - .5) * .07;
+    if (!exactPaint) paint.color.offsetHSL(0, saturation, lightness);
+  }
   const darker = paint.clone(); darker.color.multiplyScalar(.68); darker.roughness = .55;
   const accent = new THREE.MeshStandardMaterial({ color: visual.accent, metalness: .2, roughness: .6 });
   const rimStyle = street ? pick(['steel', 'steel', 'chrome', 'black', 'body'] as const) : 'steel';
@@ -1753,7 +1758,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     const right = part(blue, barWidth * .32, barBaseY + .14, roofZ, barWidth * .34, .18, .25, 'siren-blue');
     g.userData.sirenRed = left; g.userData.sirenBlue = right;
   }
-  Object.assign(g.userData, { kind, modelId: definition.id, color: color ?? spec.color, length: l, width: w, height: h, visualBody: style, lightbar: visual.lightbar, headlightY: lampY, headlightFront: lampFront, headlightSide: twoWheels ? 0 : lampSide });
+  Object.assign(g.userData, { kind, modelId: definition.id, color: color ?? spec.color, variation, exactPaint, length: l, width: w, height: h, visualBody: style, lightbar: visual.lightbar, headlightY: lampY, headlightFront: lampFront, headlightSide: twoWheels ? 0 : lampSide });
   for (let i = 0; i < wheelPivots.length; i++) {
     const pivot = wheelPivots[i], r = wheelRadii[i];
     if (pivot.name === 'wheel-track') continue;
