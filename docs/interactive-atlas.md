@@ -134,15 +134,15 @@ Local validation below was performed after integrating `main` through `d81259d`.
 
 | Validation | Observed result |
 | --- | --- |
-| Existing TypeScript check | Passed locally as part of `npm run build`; hosted PR gate pending |
+| Existing TypeScript check | Passed locally as part of `npm run build` and in the hosted TypeScript job for PR #170. |
 | Existing production build and source packaging | Passed; Vite built 506 modules and packaged `dist/low-water-source.tar.gz`. Existing large-chunk advisory remains. |
 | Selected existing simulation/navigation suites | 80 tests: 77 passed, 3 failed. Exactly the same three failures reproduce on untouched baseline `fb2404b`; details below. |
-| Desktop atlas interaction and visual review | Pending visible browser review |
-| Narrow layout, touch and keyboard review | Pending visible browser review; distinguish emulated and physical-device observations |
+| Desktop atlas interaction and visual review | Reviewed on the public visitor atlas at 1363 × 936: destination search, World and Route framing, drag, wheel and keyboard map navigation, invalid-pin feedback and an 824 m cross-city rail-station route preview. The review identified relative CSS-mask URLs and low selected-symbol contrast; both were corrected in the release follow-up. |
+| Narrow layout, touch and keyboard review | Keyboard map controls reviewed in the live browser. Responsive layout and touch gesture handling were source reviewed; a narrow viewport and physical touch device were not available for a live review. |
 | Controller interaction | Source reviewed. A physical controller playtest was not available. |
-| Notebook reload, storage failure and campaign transitions | Pending release review |
+| Notebook reload, storage failure and campaign transitions | Favorite saving and reload, named-pin saving and reload, renaming and removal were exercised through the live controls. Review entries were removed afterward. Storage failure and campaign transitions were source reviewed, not reproduced in a live game. |
 | Route travel, discovery gates, interruptions and transport changes | Source reviewed, including native-route precedence, yard suppression, known-supply retention, mode changes and transfer distances. 3D travel could not be reviewed because the visible browser exposes disabled WebGL graphics. The same limitation was observed on the pre-change public game. |
-| Latest-main integration, GitHub Pages workflow and public URL | Pending release verification |
+| Latest-main integration, GitHub Pages workflow and public URL | PR #170 merged as `320136b`; Pages run `47519559567` succeeded. The deployed `?atlas=1` URL was opened and reviewed. The release follow-up uses the same TypeScript and Pages gates. |
 
 No new tests, assertions, audit suites or CI triggers are introduced by this feature. Release validation uses the repository's existing checks and manual review paths. Record browser or graphics limitations explicitly; a passing build alone does not establish rendering, device performance, controller behavior or end-to-end gameplay acceptance.
 
