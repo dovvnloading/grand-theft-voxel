@@ -112,8 +112,8 @@ import { roadConditionsAt, roadExposureAt } from './core/weather-driving';
 
 export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; bloodIntensity: 'full' | 'reduced' | 'off'; quality: 'high' | 'low'; season: SeasonSetting; weather: WeatherSetting; subtitleScale: number; sensitivity: number; bindings: Bindings }
 export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, bloodIntensity: 'full', quality: 'high', season: 'auto', weather: 'auto', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
-export type Screen = 'title' | 'game' | 'pause' | 'pager' | 'partner' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues' | 'restaurant' | 'lottery' | 'workshop' | 'pool' | 'classifieds';
-const childScreens = ['pager', 'partner', 'settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop', 'pool', 'classifieds'];
+export type Screen = 'title' | 'game' | 'pause' | 'pager' | 'partner' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues' | 'restaurant' | 'lottery' | 'workshop' | 'pool' | 'classifieds' | 'save-archive';
+const childScreens = ['pager', 'partner', 'settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop', 'pool', 'classifieds', 'save-archive'];
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export class GameUI {
@@ -343,7 +343,7 @@ export class GameUI {
     this.refs.hud.inert = modal;
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
-    for (const name of ['pager', 'partner', 'pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop', 'pool', 'classifieds']) this.refs[name + '-screen'].hidden = screen !== name;
+    for (const name of ['pager', 'partner', 'pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop', 'pool', 'classifieds', 'save-archive']) this.refs[name + '-screen'].hidden = screen !== name;
     const journal = screen === 'campaign';
     this.refs['pause-screen'].hidden = screen !== 'pause' && !journal;
     this.refs['pause-screen'].classList.toggle('show-journal', journal);

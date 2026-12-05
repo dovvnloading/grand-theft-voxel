@@ -20,6 +20,7 @@ export const markup = `
  <div class="title-content"><div class="eyebrow">OCTOBER 1998</div><h1 aria-label="Rising Tides: Syndicate"><img src="${interfaceArt('display/rising-tides.webp')}" alt="Rising Tides: Syndicate" fetchpriority="high"></h1><p class="title-deck">One wrong car.<br>A whole city in your rearview.</p>
   <button id="continue-btn" class="primary-button" data-action="continue" hidden><span>CONTINUE<small>RETURN TO THE LAST CHECKPOINT</small></span>${sign('right')}</button>
   <button id="start-btn" class="primary-button" data-action="start"><span>NEW GAME</span>${sign('right')}</button>
+  <div class="title-actions"><button data-action="save-archive">${sign('journal')} Campaign Archive</button></div>
   <div class="title-actions"><button data-action="guide">${sign('controller')} Controls</button><button data-action="settings">${sign('settings')} Settings</button></div>
   <div class="title-actions"><button id="boardwalk-btn" data-action="boardwalk">${sign('pier')}<span>Visit Palace Boardwalk</span></button></div>
   <p id="save-notice" class="fine-print save-notice" role="status" hidden></p>
@@ -54,5 +55,5 @@ export const markup = `
  </section></div>
 </section>
 <div id="modal-backdrop" class="modal-backdrop" hidden>${dialogs}</div>
-<div id="error-screen" class="error-screen" role="alertdialog" aria-modal="true" aria-labelledby="error-title" aria-describedby="error-message" hidden><span class="modal-eyebrow">RISING TIDES: SYNDICATE / ENGINE NOTICE</span><h2 id="error-title">The city couldn’t start.</h2><p id="error-message"></p><button class="primary-button" data-action="reload">TRY AGAIN ${sign('reset')}</button><p><a href="?atlas=1">Explore the visitor atlas</a> · A map you can browse without 3D graphics.</p></div>
+<div id="error-screen" class="error-screen" role="alertdialog" aria-modal="true" aria-labelledby="error-title" aria-describedby="error-message" hidden><span class="modal-eyebrow">RISING TIDES: SYNDICATE / ENGINE NOTICE</span><h2 id="error-title">The city couldn’t start.</h2><p id="error-message"></p><button class="primary-button" data-action="reload">TRY AGAIN ${sign('reset')}</button><p><a href="?saves=1">Open Campaign Archive</a> · Retrieve, back up or transfer your saves without 3D graphics.</p><p><a href="?atlas=1">Explore the visitor atlas</a> · A map you can browse without 3D graphics.</p></div>
 `;

@@ -43,6 +43,16 @@ Take the wheel. Follow the next call. Work a fare between jobs, cut through a di
 | :--- | :--- | :--- |
 | Distinct cars, wet-road handling, handbrake turns and damage that matters. | Sneaking, melee, firearms, pedestrian collisions and an extraction where your passenger has to reach the car. | Four purchasable businesses, repeatable contracts, local discoveries, repairs and six districts to learn. |
 
+### Keep your place. Choose another road.
+
+**Campaign Archive gives your campaign eight named places to return to.** Open it from the title screen or **Pause → Campaign Archive · Save & load**. Review the saved protagonist, chapter, objective, location, cash and played time, then keep a checkpoint under a name of your own. Automatic saves advance Continue while your kept records stay put.
+
+**Try another choice with a way back.** Loading an archive preserves the run you leave in Recovery; starting a new main campaign keeps its own safety copy. Inspect earlier automatic checkpoints, rename your records, or export a campaign file to another browser. Imports show their contents and destination before anything is replaced, and loading remains a separate decision.
+
+**Your endings travel together.** The original South Ferry decision, earned ending records and separate postgame free-roam copy accompany the campaign when present. Archives resume the game's recorded checkpoints, with the same mission recovery rules as Continue.
+
+[Open Campaign Archive without WebGL](https://dovvnloading.github.io/grand-theft-voxel/?saves=1) · [Save, load, transfer and recovery guide](docs/campaign-archive.md)
+
 ### Your city. Your next stop.
 
 **The street atlas is a place to plan your next move.** Press **M**, **Tab** during gameplay, or controller **View / Select** to open a map you can drag, zoom and search. Find a repair shop, a late meal, a train platform, a business office or your own parked car. Filter by what you need, select a map symbol, and inspect the destination's current status and actual route before you leave. Distant markers gather into numbered groups; selecting one opens up the neighborhood.

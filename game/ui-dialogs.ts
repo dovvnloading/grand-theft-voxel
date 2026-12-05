@@ -15,6 +15,7 @@ import { weaponStoreDirectory } from './ui-store-atlas';
 import { clothingDialog } from './ui-clothing';
 import { workshopDialog } from './ui-workshop';
 import { classifiedsDialog } from './ui-classifieds';
+import { saveArchivePanel } from './ui-save-archive';
 import { clothingStoreDirectory } from './ui-clothing-atlas';
 import { clothingSign } from './clothing-sign';
 import { venuesDialog } from './ui-venues';
@@ -34,6 +35,7 @@ ${weaponStoreDialog}
 ${clothingDialog}
 ${workshopDialog}
 ${classifiedsDialog}
+${saveArchivePanel}
 ${venuesDialog}
 ${restaurantDialog}
 ${lotteryDialog}

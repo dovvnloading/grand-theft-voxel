@@ -85,6 +85,12 @@ import './combat-feedback.css';
 import './cover.css';
 import './counter-print.css';
 import './atlas.css';
+import './save-archive.css';
+import { ArchiveController } from './archive-controller';
+import { withArchiveLock } from './archive-lock';
+import { activateArchive, type ArchiveBundle } from './save-archive';
+import { restoreSave, serializeSave } from './core/save';
+import { ARCHIVE_SELECTION_KEY, applyLegacyShiftMigration, getArchiveSelectionToken, getCurrentArchivePrefix, selectCurrentShift } from './storage';
 import { WEAPON_STORES, weaponStore } from './weapon-stores';
 import { storeAccessReason, storeRouteReason, type StoreAction } from './core/weapon-stores';
 import { countyOpen } from './bellwether';
@@ -284,6 +290,74 @@ let clothingBackdropKey = '';
 let heldWeapon = '', streetReloading = false;
 let lastRide: RideBody | undefined;
 let lastMenuSound = 0, lastPointerDown = 0;
+let sessionSelectionToken: string | null = null;
+let externalSaveConflict = false;
+let sessionOnlySave = false;
+let campaignSwitchPending = false;
+try { sessionSelectionToken = getArchiveSelectionToken(localStorage); } catch { /* Session play is still available. */ }
+
+const separateChapter = () => boardwalkVisit || mercerChapter || rateChapter || highReview || regionalReview || yardLab;
+const archive = new ArchiveController(root, {
+  storage: () => localStorage,
+  world: WORLD,
+  context: () => started ? 'pause' : 'title',
+  sourcePrefix: () => started && !separateChapter() ? activeSavePrefix : getCurrentArchivePrefix(localStorage, WORLD),
+  saveReason: () => {
+    if (separateChapter()) return 'This standalone visit keeps a separate save. Return to the story to archive its current checkpoint.';
+    if (sessionOnlySave) return 'Browser storage is unavailable for this session.';
+    if (started && externalSaveConflict) return 'Another tab changed Continue. Return to the main menu and continue that campaign before saving here.';
+    if (started && state.trafficLaw?.stop) return 'Resolve the traffic stop before saving a checkpoint.';
+    if (started && (state.recoveryTimer > 0 || state.player.health <= 0)) return 'Wait for recovery to finish before saving a checkpoint.';
+    return null;
+  },
+  prepareCheckpoint: () => {
+    if (started && inventoryNeedsSave() && !saveCheckpoint()) throw new Error('The current checkpoint could not be saved. Keep this session open and retry, or export an existing record.');
+  },
+  prepareSwitch: () => {
+    if (started && externalSaveConflict) throw new Error('Another tab changed Continue. Return to the main menu before loading a campaign here.');
+    if (started && (state.trafficLaw?.stop || state.recoveryTimer > 0 || state.player.health <= 0))
+      throw new Error('Finish the traffic stop or recovery before loading another campaign.');
+    if (started && inventoryNeedsSave() && !saveCheckpoint()) throw new Error('Your current checkpoint could not be preserved. Resolve the save notice before loading another campaign.');
+  },
+  load: (bundle, expectedSelection) => {
+    // Construct the replacement before committing the selection. A restore
+    // failure must leave Continue and the running world exactly where they were.
+    const next = separateChapter() ? null : applyLegacyShiftMigration(restoreSave(bundle.activeMode === 'free-roam' ? bundle.freeRoam! : bundle.campaign, WORLD));
+    const activated = activateArchive(localStorage, WORLD, bundle, expectedSelection);
+    if (!next) {
+      const target = new URL(location.href); target.search = ''; target.hash = '';
+      location.assign(target.href); return;
+    }
+    beginPrepared(true, false, { state: next, prefix: activated.prefix, selectionToken: activated.selectionToken });
+  },
+  close: () => screen(ui.back()),
+});
+
+window.addEventListener('storage', event => {
+  if (event.key !== ARCHIVE_SELECTION_KEY && event.key !== null) return;
+  if (!started || separateChapter()) return;
+  try { if (getArchiveSelectionToken(localStorage) === sessionSelectionToken) return; } catch { return; }
+  externalSaveConflict = true;
+  if (ui.screen === 'game') screen('pause');
+  ui.setSaveStatus('CONTINUE CHANGED IN ANOTHER TAB');
+  ui.saveNotice('Another tab changed Continue. This tab has stopped saving. Continue from the main menu to use the selected campaign.');
+  if (ui.screen === 'save-archive') archive.refresh();
+}, { signal: lifecycle.signal });
+
+/** Storage events arrive asynchronously. Check again before finale helpers can
+ * write outside the ordinary saveCheckpoint path. */
+function campaignSelectionCurrent(): boolean {
+  if (!started || separateChapter() || sessionOnlySave) return true;
+  if (!externalSaveConflict) {
+    try { if (getArchiveSelectionToken(localStorage) === sessionSelectionToken) return true; }
+    catch { return true; } // Unavailable storage follows the existing save-error paths.
+  }
+  externalSaveConflict = true;
+  ui.setSaveStatus('CONTINUE CHANGED IN ANOTHER TAB');
+  ui.saveNotice('Another tab changed Continue. Return to the main menu to use the selected campaign.');
+  if (ui.screen === 'game') screen('pause');
+  return false;
+}
 
 function performanceMetadata() {
   return {
@@ -448,6 +522,12 @@ function saveCheckpoint(): boolean {
   if (state.trafficLaw?.stop) return false;
   inventorySaveAt = performance.now();
   try {
+    if (sessionOnlySave) throw new Error('Session-only play.');
+    if (!separateChapter() && (externalSaveConflict || getArchiveSelectionToken(localStorage) !== sessionSelectionToken)) {
+      externalSaveConflict = true;
+      ui.setSaveStatus('CONTINUE CHANGED IN ANOTHER TAB');
+      return false;
+    }
     if (state.lottery.vacation.trip || state.industrial.active || state.racing.active || state.businesses.active || state.rare.active || workshopTravelNeedsSave() || !checkpointTravelReason(state)) captureCheckpoint(state, WORLD);
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
     checkpointSavePending = false;
@@ -532,6 +612,8 @@ function showEndingMarks(){
   }catch{root.querySelector('#ending-record')!.textContent='The saved ending record is unavailable.';}
 }
 function screen(next: Screen): void {
+  if (next === 'game' && externalSaveConflict) next = 'pause';
+  if (ui.screen === 'save-archive' && next !== 'save-archive') archive.close();
   if (started && state.rail?.ride && ['armory', 'cabinet', 'weapon-store', 'clothing'].includes(next)) {
     ui.notify('Leave the train at a station before opening equipment or visiting a counter.', 'BAYLINK', 5); return;
   }
@@ -543,7 +625,7 @@ function screen(next: Screen): void {
   if(next==='campaign'&&state.regional?.finale?.credits)showEndingMarks();
   if (started && state.yard && (next === 'map' || next === 'campaign' || next === 'armory' || next === 'businesses' || next === 'weapon-store' || next === 'clothing')) return;
   pendingYardCall = pendingCrewHorn = false;
-  if (started && ui.screen === 'game' && next !== 'game' && inventoryNeedsSave()) saveCheckpoint();
+  if (started && ui.screen === 'game' && next !== 'game' && next !== 'save-archive' && inventoryNeedsSave()) saveCheckpoint();
   if (arsenal.opened) arsenal.close();
   if (ui.screen === 'game' && next !== 'game') performanceCapture.interrupt();
   gameplayFrameAt = null;
@@ -560,17 +642,82 @@ function screen(next: Screen): void {
 }
 
 function begin(continuing: boolean, yard = false): void {
+  if (campaignSwitchPending) return;
+  if (separateChapter()) { beginPrepared(continuing, yard); return; }
+  let viewedSelection: string | null;
+  try { viewedSelection = getArchiveSelectionToken(localStorage); }
+  catch { beginPrepared(continuing, yard); return; }
+  campaignSwitchPending = true;
+  const buttons = [root.querySelector<HTMLButtonElement>('#start-btn')!, root.querySelector<HTMLButtonElement>('#continue-btn')!];
+  buttons.forEach(button => button.disabled = true);
+  void withArchiveLock(() => {
+    if (ui.screen !== 'title') return;
+    if (getArchiveSelectionToken(localStorage) !== viewedSelection)
+      throw new Error('Continue changed in another tab. Select Continue or New Game again after reviewing the archive.');
+    beginPrepared(continuing, yard);
+  }).catch(error => ui.saveNotice(error instanceof Error ? error.message : 'The campaign could not be selected.'))
+    .finally(() => { campaignSwitchPending = false; buttons.forEach(button => button.disabled = false); });
+}
+
+/** Called inside the campaign storage lock, or for isolated chapter visits. */
+function beginPrepared(continuing: boolean, yard = false, prepared?: { state: GameState; prefix: string; selectionToken: string }): void {
+  let next: GameState;
+  let prefix = boardwalkVisit || mercerChapter || rateChapter || highReview || regionalReview ? chapterPrefix : SAVE_PREFIX;
+  let recovered = false;
+  let selectedToken = sessionSelectionToken;
+  if (prepared) {
+    next = prepared.state; prefix = prepared.prefix;
+    selectedToken = prepared.selectionToken;
+  } else if (continuing) {
+    try {
+      selectedToken = getArchiveSelectionToken(localStorage);
+      const loaded = readCheckpoint();
+      if (getArchiveSelectionToken(localStorage) !== selectedToken) throw new Error('Continue changed while it was being read. Try again.');
+      if (!loaded.state) throw new Error('The saved checkpoint could not be read. Open Campaign Archive to recover or import a record.');
+      next = loaded.state; prefix = loaded.prefix; recovered = loaded.recovered;
+      if (!separateChapter()) selectedToken = selectCurrentShift(localStorage, campaignPrefix(prefix), selectedToken);
+    } catch (error) {
+      ui.saveNotice(error instanceof Error ? error.message : 'Continue is unavailable. Open Campaign Archive to recover your save.');
+      return;
+    }
+  } else {
+    next = yard ? createYardRehearsal(WORLD) : boardwalkVisit ? createBoardwalkVisit(WORLD) : rateChapter ? createRetaliationChapter(WORLD)
+      : mercerChapter ? createMercerChapter(WORLD) : createGame(WORLD, 1998, crypto.getRandomValues(new Uint32Array(1))[0], 'starter');
+    if (!separateChapter()) {
+      let readableStorage = true;
+      try { getArchiveSelectionToken(localStorage); } catch { readableStorage = false; }
+      if (!readableStorage) {
+        sessionOnlySave = true;
+        ui.saveNotice('Browser storage is unavailable. This new game is session only; keep the tab open.');
+      } else {
+        try {
+          const expectedSelection = archive.preserveCurrent('before-new');
+          const bundle: ArchiveBundle = {
+            format: 'rising-tides-campaign', version: 1, name: 'New game', savedAt: Date.now(),
+            campaign: serializeSave(next), ferry: null, freeRoam: null, activeMode: 'campaign', endings: [],
+          };
+          const activated = activateArchive(localStorage, WORLD, bundle, expectedSelection);
+          prefix = activated.prefix;
+          selectedToken = activated.selectionToken;
+          sessionOnlySave = false;
+        } catch (error) {
+          ui.saveNotice((error instanceof Error ? error.message : 'The new campaign could not be prepared.') + ' Your earlier campaign data is retained. Open Campaign Archive to review or export your records.');
+          return;
+        }
+      }
+    }
+  }
   preparationAfterTape = false;
+  heldDeparture = undefined; currentStatement = undefined; pendingCredits = false;
   stopCapture('Shift changed');
   audio.clearRacing();
-  activeSavePrefix = boardwalkVisit || mercerChapter || rateChapter || highReview || regionalReview ? chapterPrefix : SAVE_PREFIX;
-  if (continuing) {
-    const loaded = readCheckpoint();
-    if (!loaded.state) { ui.notify('The saved checkpoint could not be read. Start a new shift to play.', 'SAVE NOTICE', 8); return; }
-    state = loaded.state; activeSavePrefix = loaded.prefix;
-    checkpointSavePending = false;
-    if (loaded.recovered) ui.notify('Recovered your previous checkpoint. The unreadable save is preserved.', 'SAVE RECOVERED', 7);
-  } else state = yard ? createYardRehearsal(WORLD) : boardwalkVisit ? createBoardwalkVisit(WORLD) : rateChapter ? createRetaliationChapter(WORLD) : mercerChapter ? createMercerChapter(WORLD) : createGame(WORLD, 1998, crypto.getRandomValues(new Uint32Array(1))[0], 'starter');
+  audio.opening?.stop(); clearFerrySelection();
+  state = next; activeSavePrefix = prefix; sessionSelectionToken = selectedToken;
+  externalSaveConflict = false; checkpointSavePending = false;
+  if (continuing) sessionOnlySave = false;
+  ui.atlas.clearRoute(); ui.routeToHelipad(); ui.locker.waypoint = undefined; ui.storeWaypoint = undefined;
+  ui.workshopWaypoint = false; ui.classifiedsWaypoint = false;
+  if (recovered) ui.notify('Recovered your previous checkpoint. The unreadable save is preserved.', 'SAVE RECOVERED', 7);
   updateCampaignTitle(state);
   root.classList.toggle('yard-rehearsal', !!state.yard);
   input.yardControls = !!state.yard||drivingFridayLift(state);
@@ -758,6 +905,12 @@ function classifiedsSelection(action: string, value?: string): void {
   else if (command.kind === 'offer' || command.kind === 'advertise' || command.kind === 'accept') audio.play('forms');
 }
 function handleAction(action: string, value?: string): void {
+  campaignSelectionCurrent();
+  if (started && externalSaveConflict && !['quit', 'save-archive', 'close', 'pause', 'guide', 'settings', 'performance', 'capture-export', 'capture-stop', 'reload'].includes(action)) {
+    ui.setSaveStatus('CONTINUE CHANGED IN ANOTHER TAB');
+    ui.saveNotice('Another tab changed Continue. Return to the main menu to choose the current campaign. This tab cannot overwrite it.');
+    return;
+  }
   if (action.startsWith('pool-')) { poolAction(action, value); return; }
   if (action === 'pager' || action.startsWith('pager-')) { pagerAction(action, value); return; }
   if (action === 'partner') { screen('partner'); ui.partner.render(state); return; }
@@ -1089,7 +1242,8 @@ function handleAction(action: string, value?: string): void {
     if (!yardLab && hasStoredCheckpoint() && performance.now() > confirmNewUntil) {
       confirmNewUntil = performance.now() + 5000;
       const button = document.querySelector<HTMLElement>('#start-btn')!;
-      button.innerHTML = `<span>START A NEW GAME? CLICK AGAIN</span>${sign('reset')}`;
+      button.innerHTML = `<span>${separateChapter() ? 'START A NEW GAME? CLICK AGAIN' : 'KEEP COPY &amp; START NEW GAME'}</span>${sign('reset')}`;
+      if (!separateChapter()) ui.saveNotice('Starting a new game keeps the current checkpoint under Campaign Archive → Recovery → Before new game.');
       setTimeout(() => { if (ui.screen === 'title') ui.setHasSave(); }, 5000);
       return;
     }
@@ -1146,6 +1300,14 @@ function handleAction(action: string, value?: string): void {
     }catch{ui.notify('The campaign save could not be read. Your free roam is still available.','SAVE UNAVAILABLE',6);}return;
   }
   if (action === 'continue') begin(true);
+  if (action === 'save-archive') {
+    // A preview is the checkpoint the player will actually keep. Freeze first,
+    // then capture through the same rules as ordinary game saving.
+    screen('save-archive');
+    if (started && !separateChapter() && !externalSaveConflict && !state.trafficLaw?.stop && state.recoveryTimer <= 0 && state.player.health > 0)
+      saveCheckpoint();
+    archive.open(); return;
+  }
   if (action === 'clear-supply') { ui.locker.waypoint = undefined; screen('game'); }
   if (action === 'city-cancel' && cancelCityContract(state, cityMenuHooks())) screen('game');
   if (action === 'resume') screen('game');
@@ -1168,7 +1330,7 @@ function handleAction(action: string, value?: string): void {
   if (action === 'quit') {
     // Keep the live session and its retry loop when storage is unavailable.
     // Otherwise Continue would silently replace it with the older disk save.
-    if (started && inventoryNeedsSave() && !saveCheckpoint()) return;
+    if (started && !externalSaveConflict && inventoryNeedsSave() && !saveCheckpoint()) return;
     stopCapture('Returned to main menu'); started = false; input.yardControls = false;
     root.classList.remove('yard-rehearsal');
     audio.clearRacing(); audio.theme?.clear(); ui.clearDialogue(!!state.yard); screen('title');
@@ -1215,6 +1377,7 @@ function handleAction(action: string, value?: string): void {
 }
 ui.onSettings = applySettings;
 input.onPause = () => {
+  if (ui.screen === 'save-archive' && archive.cancel()) { menuSound('ui-back'); return; }
   if (arsenal.opened) { setArsenal(false); menuSound('ui-back'); return; }
   if (ui.screen === 'title') return;
   if (ui.screen === 'game') { screen('pause'); menuSound('ui-select'); }
@@ -1233,7 +1396,7 @@ root.addEventListener('focusin', () => {
   if ((ui.screen !== 'game' || arsenal.opened) && now - lastPointerDown > 400 && now - lastMenuSound > 250) menuSound('ui-move');
 }, { signal: lifecycle.signal });
 function changeProtagonist(): void {
-  if (!started || arsenal.opened) return;
+  if (!started || arsenal.opened || externalSaveConflict) return;
   if (!switchProtagonist(state, WORLD)) return;
   ui.routeToHelipad();
   input.clear(); ui.clearDialogue(); completionPending = null; syncHeldWeapon();
@@ -1275,7 +1438,7 @@ input.onBack = () => {
 input.attachTouch(ui.touchRoot);
 
 function hasStoredCheckpoint(): boolean {
-  try { return [0, 1, 2].some(slot => localStorage.getItem((boardwalkVisit || mercerChapter || rateChapter || highReview || regionalReview ? chapterPrefix : SAVE_PREFIX) + slot) !== null); }
+  try { return [0, 1, 2].some(slot => localStorage.getItem((separateChapter() ? chapterPrefix : getCurrentArchivePrefix(localStorage, WORLD)) + slot) !== null); }
   catch { return false; }
 }
 
@@ -1367,9 +1530,10 @@ function pagerEvent(event: GameEvent): void {
       // The lead reads it and thinks one line to themselves.
       const thought = pagerThought(message);
       if (thought) {
+        const thoughtState = state;
         const line = { speaker: `${message.lead.toUpperCase()} · THINKING`, text: thought.text }, length = pagerThoughtLength(thought.id);
         // A beat after the tone, while they read it; the take decodes in that time.
-        if (length) { audio.opening?.prepare(thought.id, pagerThoughtRecording(thought.id)); window.setTimeout(() => { if (started) ui.queueRecordedDialogue(thought.id, pagerThoughtRecording(thought.id), [{ ...line, start: 0, end: length }]); }, 1100); }
+        if (length) { audio.opening?.prepare(thought.id, pagerThoughtRecording(thought.id)); window.setTimeout(() => { if (started && state === thoughtState) ui.queueRecordedDialogue(thought.id, pagerThoughtRecording(thought.id), [{ ...line, start: 0, end: length }]); }, 1100); }
         else ui.queueDialogue([line]);
       }
     }
@@ -1411,10 +1575,11 @@ function pagerAction(action: string, value?: string): void {
 /** The call plays out on the street: keypad and ring first, then the conversation. */
 function playCall(result: PagerCallResult): void {
   screen('game');
+  const callState = state;
   const message = result.message!, lines = result.lines;
   const talk = lines.reduce((sum, line) => sum + Math.max(3, Math.min(6.5, 1.8 + line.text.length * .052)), 0);
   const answerIn = audio.telephone(message.phone.replace(/\D/g, '').slice(-7), result.rings, result.answer, talk);
-  window.setTimeout(() => { if (started && lines.length) ui.queueDialogue(lines, true); }, Math.max(0, answerIn) * 1000);
+  window.setTimeout(() => { if (started && state === callState && lines.length) ui.queueDialogue(lines, true); }, Math.max(0, answerIn) * 1000);
   ui.pager.phoneTarget = null;
   saveCheckpoint();
 }
@@ -1442,6 +1607,7 @@ function classifiedsEvent(event: GameEvent): void {
   }
 }
 function handleEvent(event: GameEvent): void {
+  if (!campaignSelectionCurrent()) return;
   if (event.key.startsWith('partner_') && !event.shot && !event.impact && !event.effect) {
     if (event.text) ui.notify(event.text, 'RIDE TOGETHER', event.key === 'partner_downed' ? 7 : 4);
     if (event.key === 'partner_downed') audio.play('alert');
@@ -2689,4 +2855,4 @@ if (import.meta.env.DEV) {
     theme: () => audio.theme?.diagnostics(),
   } });
 }
-if (import.meta.hot) import.meta.hot.dispose(() => { disposed = true; lifecycle.abort(); captureObserver?.disconnect(); cancelAnimationFrame(frameHandle); input.dispose(); arsenal.dispose(); carRadio.dispose(); audio.dispose(); ui.dispose(); renderer?.dispose(); });
+if (import.meta.hot) import.meta.hot.dispose(() => { disposed = true; lifecycle.abort(); archive.dispose(); captureObserver?.disconnect(); cancelAnimationFrame(frameHandle); input.dispose(); arsenal.dispose(); carRadio.dispose(); audio.dispose(); ui.dispose(); renderer?.dispose(); });
