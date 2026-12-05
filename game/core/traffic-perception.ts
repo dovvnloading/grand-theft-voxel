@@ -111,7 +111,7 @@ export function trafficManeuverPreempted(s: GameState, car: VehicleState): boole
     && own.minX <= r.maxX && own.maxX >= r.minX && own.minZ <= r.maxZ && own.maxZ >= r.minZ
     && own.rects.some(rect => r.rects.some(other => !!rectangleContact(rect, other))));
 }
-const CELL_SIZE = 16, MAX_LOOKAHEAD = 64, PEOPLE_RADIUS = 190;
+const CELL_SIZE = 16, MAX_LOOKAHEAD = 64;
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const cross = (ax: number, az: number, bx: number, bz: number) => ax * bz - az * bx;
@@ -153,8 +153,9 @@ export function prepareTrafficFrame(s: GameState, cars: readonly VehicleState[] 
     const snapshot = sampleCar(car);
     frame.cars.set(car.id, snapshot); insert(frame.vehicleCells, snapshot);
   }
+  // Every simulated person and ground animal is indexed, wherever the player is: a driver's
+  // safety must not change at a player-distance boundary (#135). Queries stay bounded by cell.
   const addPerson = (person: Vec2 & { id: string; previous: Vec2; moving: boolean }) => {
-    if (Math.abs(person.x - s.player.x) > PEOPLE_RADIUS || Math.abs(person.z - s.player.z) > PEOPLE_RADIUS) return;
     const vx = person.moving ? (person.x - person.previous.x) / dt : 0;
     const vz = person.moving ? (person.z - person.previous.z) / dt : 0;
     // Teleports and knockback are not a prediction of somebody's walking route.
