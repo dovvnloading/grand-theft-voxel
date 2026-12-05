@@ -2,7 +2,7 @@
 
 [Collection and shared rules](../README.md)
 
-**Proposed, not implemented.** Mara · Breakwater · three chapters of **10 + 12 + 13 = 35 active minutes**. Each return becomes eligible after 4 minutes of ordinary eligible play plus departure and return. Timing, prices and budgets are provisional.
+**Implemented.** Shipped with recorded dialogue in [#180](https://github.com/dovvnloading/grand-theft-voxel/pull/180) on 5 December 2026; this is the design specification, and the code is the reference where they differ. Mara · Breakwater · three chapters of **10 + 12 + 13 = 35 active minutes**. Each return becomes eligible after 4 minutes of ordinary eligible play plus departure and return. Timing, prices and budgets are provisional.
 
 ## Promise and cast
 

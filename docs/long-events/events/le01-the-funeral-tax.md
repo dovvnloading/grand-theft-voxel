@@ -2,7 +2,7 @@
 
 [Collection and shared rules](../README.md)
 
-**Proposed, not implemented.** Mara · Breakwater · three chapters of **11 + 12 + 13 = 36 active minutes**. Each return is ready after 5 eligible free-roam minutes plus departure and return; no standing wait. Durations and budgets are unmeasured starting targets.
+**Implemented.** Shipped with recorded dialogue in [#180](https://github.com/dovvnloading/grand-theft-voxel/pull/180) on 5 December 2026; this is the design specification, and the code is the reference where they differ. Mara · Breakwater · three chapters of **11 + 12 + 13 = 36 active minutes**. Each return is ready after 5 eligible free-roam minutes plus departure and return; no standing wait. Durations and budgets are unmeasured starting targets.
 
 ## Promise and place
 

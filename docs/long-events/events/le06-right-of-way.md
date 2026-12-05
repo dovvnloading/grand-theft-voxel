@@ -2,7 +2,7 @@
 
 [Collection and shared rules](../README.md)
 
-**Proposed, not implemented.** Mara · Switchyard · three chapters of **11 + 12 + 12 = 35 active minutes**. Schedule each return after 5 eligible minutes and a meaningful departure. All pacing, cash and population numbers are unmeasured proposals.
+**Implemented.** Shipped with recorded dialogue in [#180](https://github.com/dovvnloading/grand-theft-voxel/pull/180) on 5 December 2026; this is the design specification, and the code is the reference where they differ. Mara · Switchyard · three chapters of **11 + 12 + 12 = 35 active minutes**. Schedule each return after 5 eligible minutes and a meaningful departure. All pacing, cash and population numbers are unmeasured proposals.
 
 ## Promise and place
 

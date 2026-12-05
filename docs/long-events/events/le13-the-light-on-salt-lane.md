@@ -1,6 +1,6 @@
 # LE13 — The Light on Salt Lane
 
-**Proposed · Kian · Bellwether County / Salt Landing · Three chapters · 32–42 active minutes.** [Plan index](../README.md) · [Implementation](../implementation-plan.md) · [VO preparation](../vo-and-dialogue.md). Targets are unmeasured.
+**Implemented · Kian · Bellwether County / Salt Landing · Three chapters · 32–42 active minutes.** Shipped with recorded dialogue in [#180](https://github.com/dovvnloading/grand-theft-voxel/pull/180) on 5 December 2026; this is the design specification, and the code is the reference where they differ. [Plan index](../README.md) · [Implementation](../implementation-plan.md) · [VO preparation](../vo-and-dialogue.md). Targets are unmeasured.
 
 ## Dramatic promise
 

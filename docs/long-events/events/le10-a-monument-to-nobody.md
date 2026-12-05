@@ -2,7 +2,7 @@
 
 [Collection and shared rules](../README.md)
 
-**Proposed, not implemented.** Mara · Crown Hill · three chapters of **12 + 12 + 13 = 37 active minutes**. Each later visit follows 6 eligible free-roam minutes plus departure and return. Durations, budgets and prices remain unmeasured proposals.
+**Implemented.** Shipped with recorded dialogue in [#180](https://github.com/dovvnloading/grand-theft-voxel/pull/180) on 5 December 2026; this is the design specification, and the code is the reference where they differ. Mara · Crown Hill · three chapters of **12 + 12 + 13 = 37 active minutes**. Each later visit follows 6 eligible free-roam minutes plus departure and return. Durations, budgets and prices remain unmeasured proposals.
 
 ## Promise and cast
 

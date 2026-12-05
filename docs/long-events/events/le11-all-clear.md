@@ -2,7 +2,7 @@
 
 [Collection and shared rules](../README.md)
 
-**Proposed, not implemented.** Mara · Blackglass · three chapters of **11 + 13 + 13 = 37 active minutes**. Each follow-up becomes ready after 4 eligible minutes plus departure and return. Pacing and population targets are unmeasured.
+**Implemented.** Shipped with recorded dialogue in [#180](https://github.com/dovvnloading/grand-theft-voxel/pull/180) on 5 December 2026; this is the design specification, and the code is the reference where they differ. Mara · Blackglass · three chapters of **11 + 13 + 13 = 37 active minutes**. Each follow-up becomes ready after 4 eligible minutes plus departure and return. Pacing and population targets are unmeasured.
 
 ## Promise and cast
 

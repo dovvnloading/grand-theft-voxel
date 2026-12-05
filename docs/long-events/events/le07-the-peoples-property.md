@@ -2,7 +2,7 @@
 
 [Collection and shared rules](../README.md)
 
-**Proposed, not implemented.** Mara · Municipal Core · three chapters of **11 + 12 + 12 = 35 active minutes**. Returns require 6 eligible free-roam minutes and leaving the scene. Timings and quantities below are design targets, not measured results.
+**Implemented.** Shipped with recorded dialogue in [#180](https://github.com/dovvnloading/grand-theft-voxel/pull/180) on 5 December 2026; this is the design specification, and the code is the reference where they differ. Mara · Municipal Core · three chapters of **11 + 12 + 12 = 35 active minutes**. Returns require 6 eligible free-roam minutes and leaving the scene. Timings and quantities below are design targets, not measured results.
 
 ## Promise and cast
 

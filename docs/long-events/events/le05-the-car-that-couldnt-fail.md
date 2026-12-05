@@ -1,6 +1,6 @@
 # LE05 — The Car That Couldn't Fail
 
-**Proposed · Mara · Switchyard · Three chapters · 31–42 active minutes.** [Plan index](../README.md) · [Implementation](../implementation-plan.md) · [VO preparation](../vo-and-dialogue.md). Timing, economy and budgets are proposals.
+**Implemented · Mara · Switchyard · Three chapters · 31–42 active minutes.** Shipped with recorded dialogue in [#180](https://github.com/dovvnloading/grand-theft-voxel/pull/180) on 5 December 2026; this is the design specification, and the code is the reference where they differ. [Plan index](../README.md) · [Implementation](../implementation-plan.md) · [VO preparation](../vo-and-dialogue.md). Timing, economy and budgets are proposals.
 
 ## The story the player remembers
 

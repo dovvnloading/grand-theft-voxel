@@ -2,7 +2,7 @@
 
 [Collection and shared rules](../README.md)
 
-**Proposed, not implemented.** Mara · Crown Hill · three chapters of **11 + 12 + 13 = 36 active minutes**. Each promised return requires 5 eligible minutes plus departure and return. These are unmeasured pacing and budget proposals.
+**Implemented.** Shipped with recorded dialogue in [#180](https://github.com/dovvnloading/grand-theft-voxel/pull/180) on 5 December 2026; this is the design specification, and the code is the reference where they differ. Mara · Crown Hill · three chapters of **11 + 12 + 13 = 36 active minutes**. Each promised return requires 5 eligible minutes plus departure and return. These are unmeasured pacing and budget proposals.
 
 ## Promise and cast
 

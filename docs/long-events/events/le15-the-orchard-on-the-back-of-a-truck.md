@@ -1,6 +1,6 @@
 # LE15 — The Orchard on the Back of a Truck
 
-**Proposed · Kian · Bellwether County / Wren Orchard · Three chapters · 32–42 active minutes.** [Plan index](../README.md) · [Implementation](../implementation-plan.md) · [VO preparation](../vo-and-dialogue.md). All figures are proposed targets.
+**Implemented · Kian · Bellwether County / Wren Orchard · Three chapters · 32–42 active minutes.** Shipped with recorded dialogue in [#180](https://github.com/dovvnloading/grand-theft-voxel/pull/180) on 5 December 2026; this is the design specification, and the code is the reference where they differ. [Plan index](../README.md) · [Implementation](../implementation-plan.md) · [VO preparation](../vo-and-dialogue.md). All figures are proposed targets.
 
 ## Dramatic promise
 

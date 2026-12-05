@@ -1,6 +1,6 @@
 # LE04 — The Light We Owe
 
-**Proposed · Mara · Low Ward · Three chapters · 30–39 active minutes.** [Plan index](../README.md) · [Implementation](../implementation-plan.md) · [VO preparation](../vo-and-dialogue.md). Numbers below are unmeasured design targets.
+**Implemented · Mara · Low Ward · Three chapters · 30–39 active minutes.** Shipped with recorded dialogue in [#180](https://github.com/dovvnloading/grand-theft-voxel/pull/180) on 5 December 2026; this is the design specification, and the code is the reference where they differ. [Plan index](../README.md) · [Implementation](../implementation-plan.md) · [VO preparation](../vo-and-dialogue.md). Numbers below are unmeasured design targets.
 
 ## The story the player remembers
 

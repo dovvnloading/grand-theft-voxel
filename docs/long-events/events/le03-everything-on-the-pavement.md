@@ -1,6 +1,6 @@
 # LE03 — Everything on the Pavement
 
-**Proposed · Mara · Low Ward · Three chapters · 32–41 active minutes.** All durations, payments and population budgets are starting targets, not measured gameplay. [Plan index](../README.md) · [Implementation](../implementation-plan.md) · [VO preparation](../vo-and-dialogue.md).
+**Implemented · Mara · Low Ward · Three chapters · 32–41 active minutes.** Shipped with recorded dialogue in [#180](https://github.com/dovvnloading/grand-theft-voxel/pull/180) on 5 December 2026; this is the design specification, and the code is the reference where they differ. All durations, payments and population budgets are starting targets, not measured gameplay. [Plan index](../README.md) · [Implementation](../implementation-plan.md) · [VO preparation](../vo-and-dialogue.md).
 
 ## The story the player remembers
 

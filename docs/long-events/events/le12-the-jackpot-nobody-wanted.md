@@ -2,7 +2,7 @@
 
 [Collection and shared rules](../README.md)
 
-**Proposed, not implemented.** Mara · Blackglass · three chapters of **11 + 12 + 13 = 36 active minutes**. Each promised return requires 5 eligible free-roam minutes plus departure and return. Durations, money and capacities are unmeasured targets.
+**Implemented.** Shipped with recorded dialogue in [#180](https://github.com/dovvnloading/grand-theft-voxel/pull/180) on 5 December 2026; this is the design specification, and the code is the reference where they differ. Mara · Blackglass · three chapters of **11 + 12 + 13 = 36 active minutes**. Each promised return requires 5 eligible free-roam minutes plus departure and return. Durations, money and capacities are unmeasured targets.
 
 ## Promise and cast
 
