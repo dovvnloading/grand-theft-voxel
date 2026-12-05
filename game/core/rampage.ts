@@ -9,10 +9,11 @@ import { fight, setFightingStyle } from './night-combat';
 import { applyPlayerDamage, hasCombatStatus, rayActor, traceShot } from './combat';
 import { clearCombatTactics, stepCombatTactics } from './combat-tactics';
 import { incomingFireHeights, playerCombatTarget } from './cover';
-import { streetLineOfSight } from './street-senses';
 import { clearFootSegment } from './foot-navigation';
-import { pointVehicleContact } from './vehicle-footprint';
-import type { GameEvent, GameState, NpcState, Objective, Vec2, WorldDefinition } from './types';
+import { hearOpponent, searchWaypoint, seeOpponent, seesOpponent } from './enemy-attention';
+import { hearsAt } from './street-senses';
+import { distanceToVehicle, pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
+import type { GameEvent, GameState, NpcState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
 
 const ACTOR_PREFIX = 'incident-rampage-';
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -48,6 +49,7 @@ export function rampageAvailable(s: GameState): boolean {
     && !s.city.active && !s.safehouse.inside && !s.venue && !s.yard && !s.player.swimming
     && !s.holdups.active && !s.holdups.pending && !crimePlayerBusy(s)
     && !(s.palace && s.palace.phase !== 'finished') && !s.crownAccess?.ticket
+    && !(s.highWater && s.highWater.beat !== 'done')
     && !s.regional?.stormPrep?.active && !s.regional?.storm && !s.regional?.finale
     && cityCanStart(s);
 }
@@ -107,7 +109,7 @@ export function interactRampage(s: GameState, w: WorldDefinition, h: RampageHook
   r.starts++; (r.records[def.id] ??= emptyRecord()).starts++;
   if (!r.known.includes(def.id)) r.known.push(def.id);
   r.entry = { rampageId: def.id, locationId: offer.locationId, serial };
-  r.active = { ...r.entry, phase: 'countdown', countdown: 3, elapsed: 0, kills: 0, streak: 0, bestStreak: 0,
+  r.active = { ...r.entry, phase: 'countdown', countdown: 3, elapsed: 0, startedAt: 0, kills: 0, streak: 0, bestStreak: 0,
     combo: 0, comboTime: 0, lastKillAt: -1e9, wrecks: 0, survived: 0, wave: 0, waveKills: 0, waveDelay: 0, outsideTime: 0,
     score: 0, actorIds: [], vehicleIds: [], credited: [], spawnSerial: 0, spawnTimer: 0, spawnBlocked: 0,
     playerCars: [], vehicleCauses: {}, lastShotWeapon: null, lastShotTick: -1, fatal: false, loan: loanWeapon(s, def) };
@@ -155,10 +157,11 @@ export function rampageImpact(s: GameState, event: GameEvent): void {
   if (!run) return;
   if (event.impact?.targetKind === 'player' && event.impact.fatal) run.fatal = true;
   if (run.phase !== 'active' || run.fatal) return;
+  const def = rampageDefinition(run.rampageId)!;
+  if (s.time - run.startedAt > def.timeLimit) return;
   if (event.shot?.instigatorId === 'player') { run.lastShotWeapon = event.shot.weapon; run.lastShotTick = s.tick; }
   const hit = event.impact;
   if (!hit || hit.damage <= 0) return;
-  const def = rampageDefinition(run.rampageId)!;
   const source = hit.instigatorId;
   const direct = source === 'player' || !!source && (source === s.player.vehicleId || hit.source === 'vehicle' && run.playerCars.includes(source));
   const chain = (hit.source === 'explosion' || hit.source === 'fire') && !!source && run.vehicleCauses[source]?.player === true && s.time - run.vehicleCauses[source].at <= 35;
@@ -188,7 +191,11 @@ export function rampageImpact(s: GameState, event: GameEvent): void {
 }
 
 interface FighterPresentation { color: number; maxHealth: number; weapon?: 'service-pistol' }
-const cast = new WeakMap<NpcState, FighterPresentation>();
+interface FighterBrain extends FighterPresentation {
+  heavy: boolean;
+  attack: { kind: 'shot' | 'vehicle'; targetId: string; heading: number } | null;
+}
+const cast = new WeakMap<NpcState, FighterBrain>();
 export function rampageActor(s: GameState, id: string): FighterPresentation | undefined {
   if (!s.rampage?.active?.actorIds.includes(id)) return;
   const actor = s.peds.find(item => item.id === id); return actor && cast.get(actor);
@@ -206,10 +213,12 @@ function spawnActor(s: GameState, run: RampageRun, def: RampageDefinition, w: Wo
     const id = `${ACTOR_PREFIX}${run.serial}-${++run.spawnSerial}`, gun = run.spawnSerial % 3 === 0;
     const actor = createActor(id, 'incident-hostile', p, Math.atan2(at.x - p.x, p.z - at.z));
     actor.health = def.mode === 'waves' ? 55 + run.wave * 8 : def.mode === 'shotgun' ? 58 : 62;
-    actor.mode = 'chase'; actor.attackCooldown = 1.5; actor.lastKnown = point(at);
-    actor.awareness = 1; actor.searchTimer = 10;
-    setFightingStyle(actor, run.spawnSerial % 4 === 0 ? 'bruiser' : 'quick');
-    cast.set(actor, { color: def.accent, maxHealth: actor.health, ...(gun ? { weapon: 'service-pistol' as const } : {}) });
+    actor.mode = 'chase'; actor.attackCooldown = 1.5; actor.awareness = 1;
+    // Crews know the contract street; only sight or noise reveals a hidden player.
+    hearOpponent(actor, center, s.time, 'call');
+    const heavy = !gun && run.spawnSerial % 4 === 0;
+    if (!gun) setFightingStyle(actor, heavy ? 'bruiser' : 'quick');
+    cast.set(actor, { color: def.accent, maxHealth: actor.health, heavy, attack: null, ...(gun ? { weapon: 'service-pistol' as const } : {}) });
     s.peds.push(actor); run.actorIds.push(id);
     // Old corpses leave only after the next wave arrives; the living cap stays small.
     const bodies = s.peds.filter(item => run.actorIds.includes(item.id) && item.health <= 0);
@@ -238,57 +247,115 @@ function spawnFleet(s: GameState, run: RampageRun, def: RampageDefinition, h: Ra
   }
   return true;
 }
-function stepGunman(s: GameState, actor: NpcState, dt: number, w: WorldDefinition, h: RampageHooks): void {
-  if (actor.health <= 0 || actor.stunTimer > 0 || hasCombatStatus(s, actor.id, 'stun')) {
-    clearCombatTactics(actor); return;
+function cancelAttack(actor: NpcState, brain: FighterBrain): void {
+  brain.attack = null;
+  if (actor.mode === 'windup') { actor.mode = 'chase'; actor.actionTimer = 0; }
+}
+function canAct(s: GameState, actor: NpcState, brain: FighterBrain): boolean {
+  if (actor.health <= 0 || ['downed', 'safe', 'riding', 'retreat'].includes(actor.mode)
+    || actor.stunTimer > 0 || hasCombatStatus(s, actor.id, 'stun')) {
+    cancelAttack(actor, brain); return false;
   }
-  const at = s.player.vehicleId ? position(s) : playerCombatTarget(s), gap = distance(actor, at);
-  const visible = gap <= 32 && streetLineOfSight(s, actor, at, w);
-  if (visible) { actor.lastKnown = point(at); actor.searchTimer = 3; }
-  if (actor.mode === 'windup') {
+  // Damage reactions replace the windup. Staggering cannot discharge an old committed shot.
+  if (brain.attack && actor.mode !== 'windup') brain.attack = null;
+  return true;
+}
+function searchForPlayer(s: GameState, actor: NpcState, dt: number, w: WorldDefinition): void {
+  if (s.player.sprinting && hearsAt(actor, position(s), 8, w)) hearOpponent(actor, position(s), s.time, 'sound');
+  actor.mode = 'suspicious';
+  if (actor.searchTimer > 0) {
+    const goal = searchWaypoint(actor, s, w, dt);
+    if (goal) walkTo(actor, goal, 3, dt, s, w, .5);
+  } else { actor.attention = undefined; actor.heading += dt * .6; }
+}
+function fireCommittedShot(s: GameState, actor: NpcState, attack: NonNullable<FighterBrain['attack']>, w: WorldDefinition, h: RampageHooks): void {
+  const dx = Math.sin(attack.heading), dz = -Math.cos(attack.heading);
+  const heights = s.player.vehicleId ? { range: 27, height: 1.25, endHeight: 1.25 } : incomingFireHeights(s, actor, 27);
+  const trace = traceShot(s, actor, dx, dz, heights.range, w, actor.id, heights.height, heights.endHeight);
+  const contact = !s.player.vehicleId && rayActor(actor, dx, dz, playerCombatTarget(s), trace.distance);
+  const hit = contact && contact.distance < trace.distance - 1e-6 ? contact : null;
+  // Crossing people cancel the shot rather than feeding the player's streak.
+  if (!hit && ['npc', 'civilian', 'animal'].includes(trace.kind)) return;
+  const range = hit ? hit.distance : trace.distance;
+  const target = { x: actor.x + dx * range, z: actor.z + dz * range };
+  const muzzle = Math.min(.65, range);
+  h.emit('combat', 'rampage_enemy_shot', { ...target, ref: actor.id,
+    shot: { weapon: 'service-pistol', instigatorId: actor.id, originX: actor.x, originZ: actor.z,
+      fromX: actor.x + dx * muzzle, fromZ: actor.z + dz * muzzle,
+      fromY: heights.height + (heights.endHeight - heights.height) * muzzle / heights.range,
+      toY: heights.height + (heights.endHeight - heights.height) * range / heights.range,
+      toX: target.x, toZ: target.z, hitKind: hit ? 'flesh' : trace.kind === 'world' ? 'concrete' : trace.kind === 'vehicle' ? 'metal' : 'none' } });
+  if (hit && s.foot.dodgeTimer <= 0 && s.player.damageCooldown <= 0) {
+    const damage = applyPlayerDamage(s, 9); s.player.damageCooldown = .45;
+    h.emit('combat', 'damage_impact', { ...point(s.player), value: damage,
+      impact: { source: 'firearm', targetKind: 'player', targetId: 'player', instigatorId: actor.id,
+        directionX: dx, directionZ: dz, damage, fatal: s.player.health <= 0, strength: .35 } });
+  } else if (!hit && trace.kind === 'vehicle' && trace.target.health > 0
+    && (trace.target.id === attack.targetId || trace.target.id === s.player.vehicleId)) {
+    h.damageVehicle(trace.target, 6, 'firearm', actor.id, { x: dx, z: dz });
+  }
+}
+function stepGunman(s: GameState, actor: NpcState, brain: FighterBrain, dt: number, w: WorldDefinition, h: RampageHooks): void {
+  if (!canAct(s, actor, brain)) { clearCombatTactics(actor); return; }
+  if (brain.attack) {
     if (actor.actionTimer > 0) return;
-    actor.mode = 'chase'; actor.attackCooldown = 2.6;
-    const dx = Math.sin(actor.heading), dz = -Math.cos(actor.heading);
-    const heights = s.player.vehicleId ? { height: 1.25, endHeight: 1.25 } : incomingFireHeights(s, actor, 27);
-    const trace = traceShot(s, actor, dx, dz, 27, w, actor.id, heights.height, heights.endHeight);
-    const contact = !s.player.vehicleId && rayActor(actor, dx, dz, playerCombatTarget(s), trace.distance);
-    const hit = contact && contact.distance < trace.distance - 1e-6 ? contact : null;
-    if (!hit && ['npc', 'civilian', 'animal'].includes(trace.kind)) return;
-    const range = hit ? hit.distance : trace.distance;
-    const target = { x: actor.x + dx * range, z: actor.z + dz * range };
-    const muzzle = Math.min(.65, range);
-    h.emit('combat', 'rampage_enemy_shot', { ...target, ref: actor.id,
-      shot: { weapon: 'service-pistol', instigatorId: actor.id, originX: actor.x, originZ: actor.z,
-        fromX: actor.x + dx * muzzle, fromZ: actor.z + dz * muzzle,
-        fromY: heights.height + (heights.endHeight - heights.height) * muzzle / 27,
-        toY: heights.height + (heights.endHeight - heights.height) * range / 27,
-        toX: target.x, toZ: target.z, hitKind: hit ? 'flesh' : trace.kind === 'world' ? 'concrete' : trace.kind === 'vehicle' ? 'metal' : 'none' } });
-    if (hit && s.foot.dodgeTimer <= 0 && s.player.damageCooldown <= 0) {
-      const damage = applyPlayerDamage(s, 9); s.player.damageCooldown = .45;
-      h.emit('combat', 'damage_impact', { ...point(s.player), value: damage,
-        impact: { source: 'firearm', targetKind: 'player', targetId: 'player', instigatorId: actor.id,
-          directionX: dx, directionZ: dz, damage, fatal: s.player.health <= 0, strength: .35 } });
+    const attack = brain.attack;
+    cancelAttack(actor, brain); actor.attackCooldown = 2.6;
+    fireCommittedShot(s, actor, attack, w, h); return;
+  }
+  // Keep the original target object so low-cover sight can identify the player.
+  const at = s.player.vehicleId ? position(s) : playerCombatTarget(s), gap = distance(actor, at);
+  const visible = seesOpponent(actor, at, s, w, 34, actor.mode === 'suspicious' ? 1.8 : 2.35);
+  if (visible) seeOpponent(actor, at, 'player', s, w, true);
+  // Only an observed target can create or refresh a tactical plan. A committed
+  // attack above owns its windup and firing position until resolved or cancelled.
+  if (stepCombatTactics(s, actor, 'player', visible ? at : null, dt, w)) return;
+  if (!visible) { searchForPlayer(s, actor, dt, w); return; }
+  if (gap <= 24 && actor.attackCooldown <= 0) {
+    actor.heading = Math.atan2(at.x - actor.x, actor.z - at.z); actor.mode = 'windup'; actor.actionTimer = .9;
+    brain.attack = { kind: 'shot', targetId: s.player.vehicleId ?? 'player', heading: actor.heading };
+    actor.moving = false; return;
+  }
+  actor.mode = 'chase';
+  if (gap > 18) walkTo(actor, at, 3.4, dt, s, w, 16);
+  else if (gap < 6) {
+    // Keep space for the pistol without borrowing the melee system's incompatible windup.
+    const dx = (actor.x - at.x) / Math.max(.01, gap), dz = (actor.z - at.z) / Math.max(.01, gap);
+    const back = { x: actor.x + dx * 2.4, z: actor.z + dz * 2.4 };
+    if (clearFootSegment(actor, back, w) && !s.vehicles.some(car => pointVehicleContact(back, .7, car))) walkTo(actor, back, 2.8, dt, s, w, .2);
+  }
+  actor.heading = Math.atan2(at.x - actor.x, actor.z - at.z);
+}
+function stepVehicleFighter(s: GameState, actor: NpcState, brain: FighterBrain, car: VehicleState, dt: number, w: WorldDefinition, h: RampageHooks): void {
+  if (!canAct(s, actor, brain)) return;
+  if (brain.attack) {
+    if (brain.attack.targetId !== car.id) { cancelAttack(actor, brain); return; }
+    if (actor.actionTimer > 0) return;
+    const attack = brain.attack, dx = Math.sin(attack.heading), dz = -Math.cos(attack.heading);
+    cancelAttack(actor, brain); actor.attackCooldown = brain.heavy ? 1.65 : 1.25;
+    if (car.health <= 0 || distanceToVehicle(actor, car) > 1.7) return;
+    const trace = traceShot(s, actor, dx, dz, distance(actor, car) + 1, w, actor.id, .9);
+    if (trace.kind === 'vehicle' && trace.target === car) {
+      h.damageVehicle(car, brain.heavy ? 7 : 4, 'melee', actor.id, { x: dx, z: dz });
+      h.emit('combat', 'rampage_vehicle_strike', { x: trace.x, z: trace.z, ref: actor.id,
+        effect: { kind: 'melee', weapon: 'bat', radius: 1, duration: .2, instigatorId: actor.id, directionX: dx, directionZ: dz } });
     }
     return;
   }
-  if (stepCombatTactics(s, actor, 'player', visible ? at : null, dt, w)) return;
-  if (!visible) {
-    actor.mode = 'suspicious';
-    if (actor.searchTimer > 0) walkTo(actor, actor.lastKnown, 3.4, dt, s, w, .65);
-    return;
-  }
-  if (gap <= 24 && gap >= 5 && actor.attackCooldown <= 0) {
-    actor.heading = Math.atan2(at.x - actor.x, actor.z - at.z); actor.mode = 'windup'; actor.actionTimer = .9;
-    actor.lastKnown = point(at); actor.moving = false;
-    return;
+  if (!seesOpponent(actor, car, s, w, 34, actor.mode === 'suspicious' ? 1.8 : 2.35)) { searchForPlayer(s, actor, dt, w); return; }
+  seeOpponent(actor, car, 'player', s, w, true);
+  if (distanceToVehicle(actor, car) <= 1.5 && actor.attackCooldown <= 0) {
+    actor.heading = Math.atan2(car.x - actor.x, actor.z - car.z); actor.mode = 'windup'; actor.actionTimer = brain.heavy ? .9 : .65;
+    brain.attack = { kind: 'vehicle', targetId: car.id, heading: actor.heading }; actor.moving = false; return;
   }
   actor.mode = 'chase';
-  if (gap > 14 || !clearFootSegment(actor, at, w, .05)) walkTo(actor, at, 3.4, dt, s, w, 10);
-  else if (gap < 5) fight(s, actor, [], dt, w, h.emit);
-  actor.heading = Math.atan2(at.x - actor.x, actor.z - at.z);
+  const door = vehicleExitPositions(car, 1, 1).filter(at => clearFootSegment(at, at, w)
+    && !s.vehicles.some(other => other !== car && pointVehicleContact(at, .7, other)))
+    .sort((a, b) => distance(actor, a) - distance(actor, b))[0];
+  if (door) walkTo(actor, door, brain.heavy ? 3.25 : 4.5, dt, s, w, .25);
 }
 function aliveCast(s: GameState, run: RampageRun): NpcState[] {
-  return s.peds.filter(actor => run.actorIds.includes(actor.id) && actor.health > 0);
+  return s.peds.filter(actor => run.actorIds.includes(actor.id) && actor.health > 0 && !['safe', 'riding', 'retreat', 'downed'].includes(actor.mode));
 }
 function replenishment(s: GameState, run: RampageRun, def: RampageDefinition, dt: number, w: WorldDefinition, h: RampageHooks): void {
   const living = aliveCast(s, run);
@@ -375,14 +442,17 @@ export function stepRampage(s: GameState, dt: number, w: WorldDefinition, h: Ram
     if (def.wrecks && !spawnFleet(s, run, def, h)) {
       settle(s, h, 'failed', 'The fleet could not reach the block. Your equipment has been returned. Try another contract.'); return;
     }
-    run.phase = 'active'; run.wave = def.mode === 'waves' ? 1 : 0;
+    run.phase = 'active'; run.startedAt = s.time; run.wave = def.mode === 'waves' ? 1 : 0;
     h.startHeat(def.heat);
     h.emit('mission', 'rampage_live', { ref: def.id, text: 'Contract live. Stay alive. Earn the wipe.' });
   }
-  run.elapsed += dt; run.comboTime = Math.max(0, run.lastKillAt + RAMPAGE_COMBO_WINDOW - s.time);
+  const previousElapsed = run.elapsed;
+  run.elapsed = Math.max(0, s.time - run.startedAt);
+  const activeDt = Math.min(dt, Math.max(0, run.elapsed - previousElapsed));
+  run.comboTime = Math.max(0, run.lastKillAt + RAMPAGE_COMBO_WINDOW - s.time);
   if (run.comboTime === 0) run.combo = 0;
   if (run.elapsed > def.timeLimit) { settle(s, h, 'failed', 'Time expired. No payout. The heat stays.'); return; }
-  if (!outside && def.mode === 'survival' && s.wanted.tier >= def.heat && s.wanted.phase !== 'clear') run.survived += dt;
+  if (!outside && def.mode === 'survival' && s.wanted.tier >= def.heat && s.wanted.phase !== 'clear') run.survived = Math.min(def.surviveSeconds, run.survived + activeDt);
   for (const [id, cause] of Object.entries(run.vehicleCauses)) if (s.time - cause.at > 35) delete run.vehicleCauses[id];
   // A thermal wreck retains the last attributable damage, including linked car blasts.
   for (const id of run.vehicleIds) {
@@ -397,9 +467,15 @@ export function stepRampage(s: GameState, dt: number, w: WorldDefinition, h: Ram
     if (run.vehicleIds.length > before) h.emit('mission', 'rampage_fleet_replaced', { ref: def.id, text: 'An outsider destroyed a marked car. The fixer supplied a replacement; only your damage counts.' });
   }
   replenishment(s, run, def, dt, w, h);
+  const occupiedCar = s.vehicles.find(car => car.id === s.player.vehicleId && car.health > 0);
   for (const actor of aliveCast(s, run)) {
-    if (cast.get(actor)?.weapon) stepGunman(s, actor, dt, w, h);
-    else fight(s, actor, [], dt, w, h.emit);
+    const brain = cast.get(actor); if (!brain) continue;
+    if (brain.weapon) stepGunman(s, actor, brain, dt, w, h);
+    else if (occupiedCar) stepVehicleFighter(s, actor, brain, occupiedCar, dt, w, h);
+    else {
+      if (brain.attack) cancelAttack(actor, brain);
+      if (canAct(s, actor, brain)) fight(s, actor, [], dt, w, h.emit);
+    }
   }
   if (run.fatal || s.player.health <= 0 || s.recoveryTimer > 0) { settle(s, h, 'failed', 'You went down before the payout. No contract, no second life.'); return; }
   const complete = def.mode === 'streak' ? run.combo >= def.streak
@@ -429,7 +505,8 @@ export function rampageView(s: GameState): RampageView | null {
   const def = id && rampageDefinition(id), location = locationId && rampageLocation(locationId);
   if (!def || !location || offer && distance(position(s), location.position) > 110) return null;
   const rows = metrics(def, run);
-  const progress = result?.outcome === 'complete' ? 1 : Math.min(...rows.map(row => Math.min(1, row.current / Math.max(1, row.target))));
+  const waveProgress = def.mode === 'waves' && run ? (def.waves.slice(0, Math.max(0, run.wave - 1)).reduce((sum, count) => sum + count, 0) + run.waveKills) / def.waves.reduce((sum, count) => sum + count, 0) : null;
+  const progress = result?.outcome === 'complete' ? 1 : waveProgress !== null ? Math.min(1, waveProgress) : Math.min(...rows.map(row => Math.min(1, row.current / Math.max(1, row.target))));
   const warning = run?.outsideTime ? `Return to the contract zone · ${Math.ceil(RAMPAGE_RETURN_SECONDS - run.outsideTime)}s`
     : run && def.mode === 'survival' && run.phase === 'active' && s.wanted.tier < def.heat ? `${def.heat}-star heat required. Pressure time is paused.`
       : run && def.mode === 'shotgun' && s.combat.equipped !== def.weapon ? 'Only the issued Dock Scattergun counts. Stay on foot.'

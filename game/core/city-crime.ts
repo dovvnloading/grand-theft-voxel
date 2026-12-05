@@ -339,8 +339,8 @@ function playerHit(s: GameState, actor: NpcState, amount: number, source: 'melee
 function shoot(s: GameState, actor: NpcState, target: Vec2, w: WorldDefinition, h: CrimeHooks, targetsPlayer: boolean) {
   const distance = gap(actor, target), dx = (target.x - actor.x) / Math.max(.01, distance), dz = (target.z - actor.z) / Math.max(.01, distance);
   const range = Math.min(25, distance + 1);
-  const heights = targetsPlayer ? incomingFireHeights(s, actor, range) : { height: 1.25, endHeight: 1.25 };
-  const trace = traceShot(s, actor, dx, dz, range, w, actor.id, heights.height, heights.endHeight);
+  const heights = targetsPlayer ? incomingFireHeights(s, actor, range) : { range, height: 1.25, endHeight: 1.25 };
+  const trace = traceShot(s, actor, dx, dz, heights.range, w, actor.id, heights.height, heights.endHeight);
   const playerContact = !s.player.vehicleId && rayActor(actor, dx, dz, playerCombatTarget(s), trace.distance);
   const hitPlayer = !!playerContact && playerContact.distance < trace.distance - 1e-6;
   const hitDistance = hitPlayer && playerContact ? playerContact.distance : trace.distance;
@@ -348,7 +348,7 @@ function shoot(s: GameState, actor: NpcState, target: Vec2, w: WorldDefinition, 
   h.emit('combat', 'crime_shot', { x: actor.x, z: actor.z, ref: actor.id, shot: {
     weapon: 'sidearm', instigatorId: actor.id, originX: actor.x, originZ: actor.z,
     fromX: actor.x, fromZ: actor.z, toX: end.x, toZ: end.z,
-    fromY: heights.height, toY: heights.height + (heights.endHeight - heights.height) * hitDistance / range,
+    fromY: heights.height, toY: heights.height + (heights.endHeight - heights.height) * hitDistance / heights.range,
     hitKind: hitPlayer || trace.kind === 'npc' || trace.kind === 'civilian' || trace.kind === 'animal' ? 'flesh' : trace.kind === 'vehicle' ? 'metal' : trace.kind === 'world' ? 'concrete' : 'none',
   } });
   if (hitPlayer) playerHit(s, actor, 9, 'firearm', h);

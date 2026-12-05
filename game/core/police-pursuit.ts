@@ -305,7 +305,7 @@ export function subduePlayer(s: GameState, officer: NpcState, tackled: boolean, 
 function fireAtPlayer(s: GameState, officer: NpcState, w: WorldDefinition, emit: ActorEmit): void {
   const dx = Math.sin(officer.heading), dz = -Math.cos(officer.heading);
   const heights = incomingFireHeights(s, officer, FIRE_RANGE);
-  const trace = traceShot(s, officer, dx, dz, FIRE_RANGE, w, officer.id, heights.height, heights.endHeight);
+  const trace = traceShot(s, officer, dx, dz, heights.range, w, officer.id, heights.height, heights.endHeight);
   const hit = rayActor(officer, dx, dz, playerCombatTarget(s), Math.max(0, trace.distance - .001));
   // Crossing bystanders, animals or another officer cancel the shot.
   if (!hit && (trace.kind === 'civilian' || trace.kind === 'npc' || trace.kind === 'animal')) return;
@@ -315,8 +315,8 @@ function fireAtPlayer(s: GameState, officer: NpcState, w: WorldDefinition, emit:
   officer.pursuit!.recoil = .16;
   emit('combat', 'police_shot', { x, z, ref: officer.id,
     shot: { weapon: 'service-pistol', fromX: officer.x + dx * muzzle, fromZ: officer.z + dz * muzzle, toX: x, toZ: z,
-      fromY: heights.height + (heights.endHeight - heights.height) * muzzle / FIRE_RANGE,
-      toY: heights.height + (heights.endHeight - heights.height) * length / FIRE_RANGE,
+      fromY: heights.height + (heights.endHeight - heights.height) * muzzle / heights.range,
+      toY: heights.height + (heights.endHeight - heights.height) * length / heights.range,
       hitKind: hit ? 'flesh' : trace.kind === 'world' ? 'concrete' : trace.kind === 'vehicle' ? 'metal' : 'none' } });
   if (!hit) return;
   const damage = applyPlayerDamage(s, 15);

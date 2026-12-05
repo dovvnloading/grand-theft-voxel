@@ -141,8 +141,10 @@ export function playerTargetHeight(s: GameState): number {
 }
 /** Extrapolate height to trace range, not target distance. */
 export function incomingFireHeights(s: GameState, origin: Vec2, range: number, startHeight = 1.25) {
-  return { height: startHeight, endHeight: !s.player.vehicleId && s.foot.cover?.low
-    ? startHeight + (playerTargetHeight(s) - startHeight) * range / Math.max(.5, gap(origin, s.player)) : startHeight };
+  const slope = !s.player.vehicleId && s.foot.cover?.low
+    ? (playerTargetHeight(s) - startHeight) / Math.max(.5, gap(origin, s.player)) : 0;
+  const groundedRange = slope < 0 ? Math.min(range, Math.max(0, (startHeight - .025) / -slope)) : range;
+  return { range: groundedRange, height: startHeight, endHeight: startHeight + slope * groundedRange };
 }
 function lowCoverAimLine(s: GameState, origin: Vec2, dx: number, dz: number, range: number, height: number, pointerDistance?: number) {
   let targetDistance = Number.isFinite(pointerDistance) && pointerDistance! > 2 ? pointerDistance! : Math.min(22, range);

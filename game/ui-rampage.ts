@@ -14,6 +14,12 @@ function clock(seconds: number): string {
   const value = Math.ceil(Math.max(0, Number.isFinite(seconds) ? seconds : 0));
   return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
 }
+function preciseTime(seconds: number): string {
+  const value = Math.round(Math.max(0, Number.isFinite(seconds) ? seconds : 0) * 100);
+  const remainder = ((value % 6000) / 100).toFixed(2).padStart(5, '0').replace(/\.00$/, '');
+  return `${Math.floor(value / 6000)}:${remainder}`;
+}
+const chainMultiplier = (combo: number) => Math.min(4, 1 + Math.floor(Math.max(0, combo - 1) / 3));
 const emblem = '<svg class="rampage-emblem" viewBox="0 0 24 28" aria-hidden="true"><path d="M6 2h12l4 5v11l-4 3v5H6v-5l-4-3V7Z M7 21h10 M9 21v5m6-5v5 M7 10l3 3-3 1m10-4-3 3 3 1m-6 4 1-2 1 2"/></svg>';
 const loanName = (definition: RampageDefinition) => WEAPON_CATALOG.find(weapon => weapon.id === definition.weapon)?.name ?? 'Contract weapon';
 function rule(definition: RampageDefinition): string {
@@ -41,6 +47,7 @@ export class RampageUI {
   private readonly urgent = document.createElement('span');
   private readonly pause = document.createElement('section');
   private readonly records = document.createElement('section');
+  private readonly consoleObserver: ResizeObserver | null;
   private readonly refs: Record<string, HTMLElement> = {};
   private metricNodes: { row: HTMLLIElement; label: HTMLSpanElement; value: HTMLElement }[] = [];
   private lastDefinition = '';
@@ -57,7 +64,7 @@ export class RampageUI {
     this.card.innerHTML = `<div class="rampage-masthead"><span class="rampage-brand">${emblem} RAMPAGE</span><span id="rampage-status" class="rampage-status"></span></div>
       <h2 id="rampage-title"></h2><p id="rampage-location" class="rampage-location"></p>
       <div id="rampage-offer"><p id="rampage-description" class="rampage-description"></p>
-        <ul class="rampage-terms"><li id="rampage-rule"></li><li>Stay alive. Stay in the marked area.</li></ul>
+        <ul class="rampage-terms"><li id="rampage-rule"></li><li>Stay alive in the marked area. Arrest ends the run.</li></ul>
         <dl class="rampage-stakes"><div><dt>TIME LIMIT</dt><dd id="rampage-limit"></dd></div><div><dt>BASE REWARD</dt><dd id="rampage-purse"></dd></div></dl>
         <p class="rampage-instruction"><kbd id="rampage-key"></kbd><span id="rampage-join"></span></p>
         <small id="rampage-loan" class="rampage-condition"></small><small id="rampage-bonus" class="rampage-condition"></small></div>
@@ -77,6 +84,12 @@ export class RampageUI {
     this.announcement.setAttribute('role', 'status'); this.announcement.setAttribute('aria-live', 'polite'); this.announcement.setAttribute('aria-atomic', 'true');
     this.urgent.setAttribute('role', 'alert'); this.urgent.setAttribute('aria-live', 'assertive'); this.urgent.setAttribute('aria-atomic', 'true');
     this.hud.append(this.card, this.countdown, this.announcement, this.urgent);
+    const fieldConsole = root.querySelector<HTMLElement>('.field-console');
+    this.consoleObserver = fieldConsole ? new ResizeObserver(([entry]) => {
+      const height = entry.borderBoxSize[0]?.blockSize ?? entry.contentRect.height;
+      this.card.style.setProperty('--rampage-console-height', `${Math.ceil(height)}px`);
+    }) : null;
+    if (fieldConsole) this.consoleObserver?.observe(fieldConsole);
     this.pause.className = 'rampage-pause'; this.pause.hidden = true; this.pause.setAttribute('aria-label', 'Current Rampage');
     this.pause.innerHTML = '<strong id="rampage-pause-title"></strong><p id="rampage-pause-detail"></p><button id="rampage-leave" type="button" aria-controls="rampage-leave-confirm" aria-expanded="false">Abandon Rampage</button><div id="rampage-leave-confirm" hidden><p>No reward. No wanted clearance. The contract equipment goes back.</p><div class="rampage-confirm-buttons"><button id="rampage-leave-yes" type="button">Abandon contract</button><button id="rampage-leave-no" type="button">Keep fighting</button></div></div>';
     root.querySelector('.shift-links')?.after(this.pause);
@@ -102,15 +115,18 @@ export class RampageUI {
     this.hud.classList.toggle('has-rampage-view', visible);
     this.hud.classList.toggle('rampage-in-progress', visible && !!run);
     this.updateRecords(state, screen);
-    if (!visible || !view) { this.lastAnnouncement = this.lastUrgent = ''; text(this.announcement, ''); text(this.urgent, ''); return; }
+    if (!visible || !view) { this.hud.classList.remove('rampage-can-accept'); this.lastAnnouncement = this.lastUrgent = ''; text(this.announcement, ''); text(this.urgent, ''); return; }
     const { definition, result } = view;
     this.card.style.setProperty('--rampage-accent', hex(definition.accent));
-    this.card.dataset.phase = result ? 'result' : run?.phase ?? 'offer';
+    const phase = result ? 'result' : run?.phase ?? 'offer';
+    if (this.card.dataset.phase !== phase) this.card.scrollTop = 0;
+    this.card.dataset.phase = phase;
+    this.card.tabIndex = run ? -1 : 0;
     this.card.dataset.outcome = result ? result.outcome === 'complete' ? 'complete' : 'failed' : '';
     this.card.dataset.urgent = String(!!run && definition.timeLimit - run.elapsed <= 15);
     text(this.refs['rampage-title'], definition.title);
     text(this.refs['rampage-location'], `${definition.district.toUpperCase()} / ${view.location.label}`);
-    text(this.refs['rampage-status'], result ? result.outcome === 'complete' ? 'SETTLED / PAID' : 'CONTRACT VOID' : run ? run.phase === 'countdown' ? 'LOCKED IN' : 'LIVE CONTRACT' : `OFFER / ${clock((view.offer?.expires ?? state.rampage.eligibleTime) - state.rampage.eligibleTime)}`);
+    text(this.refs['rampage-status'], result ? result.outcome === 'complete' ? 'SETTLED / PAID' : 'CONTRACT VOID' : run ? run.phase === 'countdown' ? 'LOCKED IN' : `${number(run.score)} CHAOS` : `OFFER / ${clock((view.offer?.expires ?? state.rampage.eligibleTime) - state.rampage.eligibleTime)}`);
     this.refs['rampage-offer'].hidden = !!run || !!result; this.refs['rampage-live'].hidden = !run; this.refs['rampage-result'].hidden = !result;
     let prompt = '';
     if (!run && !result) {
@@ -118,8 +134,8 @@ export class RampageUI {
         this.lastDefinition = definition.id;
         text(this.refs['rampage-description'], definition.description); text(this.refs['rampage-rule'], rule(definition));
         text(this.refs['rampage-limit'], clock(definition.timeLimit)); text(this.refs['rampage-purse'], money(definition.payout));
-        text(this.refs['rampage-loan'], `${loanName(definition)} + ammunition loaned for this contract. Death, arrest or leaving ends the run.`);
-        text(this.refs['rampage-bonus'], `Speed + survival bonus: +${money(definition.bonus)}. Finish by ${clock(definition.timeLimit * .75)} with at least 50% health.`);
+        text(this.refs['rampage-loan'], `Loan: ${loanName(definition)} + ammo. Returned after the run.`);
+        text(this.refs['rampage-bonus'], `Bonus +${money(definition.bonus)}: finish within ${preciseTime(definition.timeLimit * .75)} with 50%+ health.`);
       }
       const key = interactionKey === 'Y' ? 'Y' : this.touch.matches ? 'USE' : interactionKey;
       prompt = rampagePrompt(state, WORLD) ?? '';
@@ -127,6 +143,7 @@ export class RampageUI {
       text(this.refs['rampage-join'], prompt || (state.player.vehicleId ? `Approach on foot · ${Math.round(distance)} m` : `Approach the skull marker · ${Math.round(distance)} m`));
       text(this.refs['rampage-footer'], 'COMPLETE THE CONTRACT · CASH + WANTED LEVEL CLEARED');
     } else if (run) this.updateRun(state, view);
+    this.hud.classList.toggle('rampage-can-accept', !!prompt);
     if (result) this.updateResult(result);
     this.announce(state, view, prompt);
   }
@@ -152,16 +169,16 @@ export class RampageUI {
     const progress = Math.max(0, Math.min(100, Math.round(view.progress * 100)));
     this.refs['rampage-progress'].setAttribute('aria-valuenow', String(progress));
     this.refs['rampage-progress-fill'].style.width = progress + '%';
-    const chained = definition.mode === 'streak';
-    text(this.refs['rampage-streak-label'], chained ? `KILL CHAIN / ${RAMPAGE_COMBO_WINDOW} SEC WINDOW` : 'PERSONAL BEST / DEATHLESS');
-    text(this.refs['rampage-streak'], chained ? `${run.combo} IN A ROW` : `${Math.max(state.rampage.bestStreak, run.bestStreak)} KILLS`);
-    this.refs['rampage-combo'].hidden = !chained; this.refs['rampage-combo-note'].hidden = !chained;
-    this.refs['rampage-combo'].setAttribute('aria-valuenow', String(Math.max(0, Math.round(run.comboTime * 10) / 10)));
+    const multiplier = chainMultiplier(run.combo), chainTime = Math.max(0, Math.round(run.comboTime * 10) / 10);
+    text(this.refs['rampage-streak-label'], `${RAMPAGE_COMBO_WINDOW}s KILL CHAIN`);
+    text(this.refs['rampage-streak'], `${run.combo} KILLS · ×${multiplier} CHAOS`);
+    this.refs['rampage-combo'].setAttribute('aria-valuenow', String(chainTime));
+    this.refs['rampage-combo'].setAttribute('aria-valuetext', run.combo ? `${chainTime} seconds to continue a chain of ${run.combo} kills. Chaos multiplier ${multiplier}.` : 'No chain active. The next hostile kill starts the timer.');
     this.refs['rampage-combo-fill'].style.width = `${Math.max(0, Math.min(100, run.comboTime / RAMPAGE_COMBO_WINDOW * 100))}%`;
-    text(this.refs['rampage-combo-note'], run.combo ? `${Math.ceil(run.comboTime)}s to the next kill. A gap breaks the chain.` : 'Make the first kill to start the chain.');
+    text(this.refs['rampage-combo-note'], `${run.combo ? Math.ceil(run.comboTime) + 's to next kill' : 'Chain kills to multiply chaos'} · Deathless best ${Math.max(state.rampage.bestStreak, run.bestStreak)}.`);
     const warning = view.warning ?? (!countdown && definition.timeLimit - run.elapsed <= 15 ? 'Clock is running out. Finish the contract.' : '');
     this.refs['rampage-warning'].hidden = !warning; text(this.refs['rampage-warning'], warning);
-    text(this.refs['rampage-footer'], `${number(run.score)} CHAOS · ${money(definition.payout)} + BONUS · HEAT WIPE`);
+    text(this.refs['rampage-footer'], `${money(definition.payout)} BASE + EARNED BONUS · WANTED CLEARED ON COMPLETION`);
     this.countdown.hidden = !countdown;
     if (countdown) text(this.refs['rampage-countdown-number'], String(Math.max(1, Math.ceil(run.countdown))));
   }
@@ -171,7 +188,7 @@ export class RampageUI {
     text(this.refs['rampage-result-reason'], result.reason);
     text(this.refs['rampage-result-streak'], `${result.bestStreak} kills`);
     text(this.refs['rampage-result-score'], number(result.score));
-    text(this.refs['rampage-result-time'], clock(result.time));
+    text(this.refs['rampage-result-time'], preciseTime(result.time));
     text(this.refs['rampage-result-bonus'], result.bonus ? '+' + money(result.bonus) : '—');
     text(this.refs['rampage-result-cash'], money(result.payout));
     text(this.refs['rampage-footer'], resultTitle(result).toUpperCase());
@@ -179,12 +196,18 @@ export class RampageUI {
 
   private announce(state: GameState, view: RampageView, prompt: string): void {
     const { definition, run, result } = view;
-    const key = result ? `result/${result.serial}/${result.outcome}` : run ? `${run.serial}/${run.phase}/${Math.floor(run.kills / 3)}` : `offer/${view.offer?.id}/${!!prompt}`;
+    const milestones = run ? view.metrics.map(metric => {
+      const step = metric.label.startsWith('SECONDS AT') ? 10 : definition.mode === 'waves' || definition.mode === 'streak' ? 1 : 3;
+      return metric.current >= metric.target ? metric.target : Math.floor(metric.current / step) * step;
+    }).join('/') : '';
+    const chain = run ? run.combo ? `chain/${chainMultiplier(run.combo)}` : run.kills ? 'chain-expired' : 'chain-ready' : '';
+    const warning = run?.outsideTime ? 'outside' : view.warning ?? '';
+    const key = result ? `result/${result.serial}/${result.outcome}` : run ? `${run.serial}/${run.phase}/${milestones}/${chain}/${warning}` : `offer/${view.offer?.id}/${!!prompt}`;
     if (key !== this.lastAnnouncement && (state.time < this.lastAnnouncementAt || state.time - this.lastAnnouncementAt > 2.5 || !!result || run?.phase === 'countdown')) {
       this.lastAnnouncement = key; this.lastAnnouncementAt = state.time;
       text(this.announcement, result ? `${definition.title}. ${resultTitle(result)} ${result.reason} ${money(result.payout)} paid.`
         : run ? run.phase === 'countdown' ? `Rampage accepted. ${definition.title}. ${rule(definition)} Starts in ${Math.ceil(run.countdown)} seconds.`
-          : `${definition.title}. ${run.kills} deathless kills. ${view.metrics.map(metric => `${metric.label}, ${Math.floor(metric.current)} of ${metric.target}`).join('. ')}.`
+          : `${definition.title}. ${run.kills} deathless kills. ${view.metrics.map(metric => `${metric.label}, ${Math.floor(metric.current)} of ${metric.target}`).join('. ')}. ${run.combo ? `Kill chain ${run.combo}. Chaos multiplier ${chainMultiplier(run.combo)}.` : run.kills ? 'Kill chain expired. Chaos multiplier reset.' : ''} ${view.warning ?? ''}`
           : `Rampage. ${definition.title}. ${rule(definition)} ${money(definition.payout)} base reward. ${prompt || 'Approach the skull on foot to accept.'}`);
     }
     const remaining = run ? Math.ceil(definition.timeLimit - run.elapsed) : 0;
@@ -219,14 +242,15 @@ export class RampageUI {
     this.refs['rampage-record-list'].replaceChildren(...RAMPAGES.filter(item => rampage.known.includes(item.id)).map(item => {
       const record = rampage.records[item.id], row = document.createElement('li'), title = document.createElement('strong'), stats = document.createElement('span'), description = document.createElement('p');
       title.textContent = item.title;
-      stats.textContent = record ? `${record.wins}/${record.starts} completed · Best streak ${record.bestStreak}${record.bestTime > 0 ? ' · Fastest ' + clock(record.bestTime) : ''}` : `${item.district} · CONTRACT DISCOVERED`;
+      stats.textContent = record ? `${record.wins}/${record.starts} completed · Best streak ${record.bestStreak} · Best chaos ${number(record.bestScore)}${record.bestTime > 0 ? ' · Fastest ' + preciseTime(record.bestTime) : ''}` : `${item.district} · CONTRACT DISCOVERED`;
       description.textContent = `${rule(item)} Base ${money(item.payout)}. ${item.briefing}`;
       row.append(title, stats, description); return row;
     }));
   }
 
   dispose(): void {
+    this.consoleObserver?.disconnect();
     this.abort.abort(); this.card.remove(); this.countdown.remove(); this.announcement.remove(); this.urgent.remove(); this.pause.remove(); this.records.remove();
-    this.hud.classList.remove('has-rampage-view', 'rampage-in-progress');
+    this.hud.classList.remove('has-rampage-view', 'rampage-in-progress', 'rampage-can-accept');
   }
 }
