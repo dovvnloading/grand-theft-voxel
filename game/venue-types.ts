@@ -1,5 +1,6 @@
 import type { CityDistrictId } from './city-content';
 import type { Vec2 } from './core/types';
+import type { PoolMatch } from './pool-types';
 
 /** Shared room plan: collision, dressing, interactions and the directory use one source. */
 export type VenueStyle = 'diner' | 'pub' | 'cocktail' | 'club' | 'disco' | 'arcade' | 'records'
@@ -21,7 +22,7 @@ export interface VenueProp extends Vec2 {
   /** Rugs, signage and other wall/ceiling details do not obstruct movement. */
   solid?: boolean;
 }
-export type VenueActivity = 'inspect' | 'food' | 'coffee' | 'dance' | 'listen' | 'arcade' | 'care';
+export type VenueActivity = 'inspect' | 'food' | 'coffee' | 'dance' | 'listen' | 'arcade' | 'care' | 'pool';
 export interface VenueInteraction extends Vec2 {
   id: string;
   label: string;
@@ -70,4 +71,6 @@ export interface VenueVisit extends Vec2 {
   cooldownUntil: number;
   /** A local, free timing round. Its clock advances only with the simulation. */
   arcade?: { interactionId: string; startedAt: number };
+  /** A rack at the Union Taproom table. Room movement and interactions wait while it is open. */
+  pool?: PoolMatch;
 }

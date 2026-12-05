@@ -1,5 +1,6 @@
 import type { GameState, VehicleSnapshot, WorldDefinition } from './core/types';
 import { quoteWorkshop, workshopAccess, workshopCar, workshopRegistrationVehicle } from './core/workshop';
+import { pagerHeldPrice } from './core/pager-sources';
 import { resolveVehicleModel, vehicleDefinition, vehicleSpec } from './vehicle-catalog';
 import { buildWithPart, freshVehicleBuild, WORKSHOP_GROUPS, WORKSHOP_LIMITS, WORKSHOP_ORIGINAL_PAINT_PRICE, WORKSHOP_PAINTS, WORKSHOP_PARTS,
   WORKSHOP_STOCK, workshopMultipliers, type PersonalCar, type WorkshopAction, type WorkshopQuote } from './workshop';
@@ -253,7 +254,7 @@ export class WorkshopView {
     this.refs['workshop-condition-fill'].style.width = `${Math.max(0, Math.min(100, entry.car.health))}%`;
     text(this.refs['workshop-mileage'], `${((entry.car.damage?.odometer ?? 0) / 1000).toFixed(1)} KM`);
     text(this.refs['workshop-seats'], String(model.seats));
-    text(this.refs['workshop-provenance'], entry.sale ? 'READY TO MAKE YOURS' : entry.owned?.acquired === 'purchased' ? 'BOUGHT AT BELL AUTO' : entry.owned ? 'PERSONALLY REGISTERED' : 'UNREGISTERED');
+    text(this.refs['workshop-provenance'], entry.sale ? 'READY TO MAKE YOURS' : entry.owned?.acquired === 'purchased' ? 'BOUGHT AT BELL AUTO' : entry.owned?.acquired === 'classified' ? 'BOUGHT THROUGH THE REGISTER' : entry.owned ? 'PERSONALLY REGISTERED' : 'UNREGISTERED');
     text(this.refs['workshop-description'], entry.sale?.pitch ?? (entry.current
       ? 'Like the car you came in? Register an eligible road car, keep its identity and build it into a keeper. Mission vehicles and occupied passenger rides stay with their work.'
       : entry.owned?.status === 'stored' ? 'Safe in your reserved bay, with every fitted part and hard-earned kilometer intact. Prepare it here, then collect it from the marked apron.'
@@ -270,7 +271,7 @@ export class WorkshopView {
       const owned = part.value === 'stock' || original.owned.includes(part.id);
       button.setAttribute('aria-pressed', String(build[part.group] === part.value));
       text(button.querySelector('.workshop-part-state')!, fitted ? 'FITTED NOW' : owned ? 'OWNED · FREE TO REFIT' : 'AVAILABLE');
-      text(button.querySelector('b')!, owned ? 'FREE' : money(part.price));
+      text(button.querySelector('b')!, owned ? 'FREE' : money(pagerHeldPrice(this.state!, entry.car.id, part.id) ?? part.price));
     }
     this.renderComparison(entry.car, preview);
     const storeQuote = entry.owned && quoteWorkshop(state, this.world, { kind: 'store', id: entry.owned.id });

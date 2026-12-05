@@ -1,3 +1,4 @@
+import { PagerPanel } from './ui-pager';
 import { pocketAlignment } from './core/fork-pockets';
 import { drivingFridayLift, FRIDAY } from './friday-list';
 import { isDecember, isFarShore } from './regions/finale';
@@ -23,9 +24,12 @@ import { BusinessesView } from './ui-businesses';
 import { WeaponStoreView } from './ui-weapon-store';
 import { ClothingView } from './ui-clothing';
 import { WorkshopView } from './ui-workshop';
+import { ClassifiedsView } from './ui-classifieds';
+import { classifiedRoute } from './core/classifieds';
 import { WORKSHOP_LOCATION } from './workshop';
 import { VenueUI } from './ui-venues';
 import { RestaurantUI } from './ui-restaurants';
+import { PoolUI } from './ui-pool';
 import { LotteryUI } from './ui-lottery';
 import { updateHoldupUI } from './ui-holdups';
 import { venueById } from './venues';
@@ -51,6 +55,7 @@ import { RacingUI } from './ui-racing';
 import { RampageUI } from './ui-rampage';
 import { ContainmentUI } from './ui-containment';
 import { PoliceIdentificationUI } from './ui-police-identification';
+import { PoliceHuntUI } from './ui-police-hunt';
 import { EmergencyResponseUI } from './ui-emergency-response';
 import { TrafficLawUI } from './ui-traffic-law';
 import { IndustrialUI } from './ui-industrial';
@@ -106,8 +111,8 @@ import { roadConditionsAt, roadExposureAt } from './core/weather-driving';
 
 export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; bloodIntensity: 'full' | 'reduced' | 'off'; quality: 'high' | 'low'; season: SeasonSetting; weather: WeatherSetting; subtitleScale: number; sensitivity: number; bindings: Bindings }
 export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, bloodIntensity: 'full', quality: 'high', season: 'auto', weather: 'auto', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
-export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues' | 'restaurant' | 'lottery' | 'workshop';
-const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop'];
+export type Screen = 'title' | 'game' | 'pause' | 'pager' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues' | 'restaurant' | 'lottery' | 'workshop' | 'pool' | 'classifieds';
+const childScreens = ['pager', 'settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop', 'pool', 'classifieds'];
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export class GameUI {
@@ -117,8 +122,12 @@ export class GameUI {
   readonly clothing: ClothingView;
   readonly workshop: WorkshopView;
   workshopWaypoint = false;
+  readonly classifieds: ClassifiedsView;
+  /** The circled ad's kerb, chosen from the paper over the current objective. */
+  classifiedsWaypoint = false;
   readonly venues: VenueUI;
   readonly restaurants: RestaurantUI;
+  readonly pool: PoolUI;
   readonly lottery: LotteryUI;
   storeWaypoint?: WeaponStore | ClothingStore;
   private helipadWaypoint?: Helipad;
@@ -127,6 +136,7 @@ export class GameUI {
   private rampage: RampageUI;
   private containment: ContainmentUI;
   private policeIdentification: PoliceIdentificationUI;
+  private policeHunt: PoliceHuntUI;
   private emergency: EmergencyResponseUI;
   private trafficLaw: TrafficLawUI;
   private industrial: IndustrialUI;
@@ -136,10 +146,14 @@ export class GameUI {
   onAction: (action: string, value?: string) => void = () => {};
   onSettings: (settings: Settings) => void = () => {};
   private refs: Record<string, HTMLElement> = {};
+  /** Mara’s and Kian’s pagers: device, dial screen and HUD glance. */
+  readonly pager = new PagerPanel();
   private dialogue: Caption[] = [];
   private currentLine: Caption | null = null;
   private dialogueTime = 0;
   private toastTime = 0;
+  private huntNoticeAt = -Infinity;
+  private huntNotice = '';
   private bannerTime = 0;
   private stage = '';
   private mapFrame = 0;
@@ -163,8 +177,10 @@ export class GameUI {
     this.weaponStore = new WeaponStoreView(this.refs);
     this.clothing = new ClothingView(this.refs);
     this.workshop = new WorkshopView(this.refs, WORLD);
+    this.classifieds = new ClassifiedsView(this.refs);
     this.venues = new VenueUI(this.refs);
     this.restaurants = new RestaurantUI(this.refs);
+    this.pool = new PoolUI(root); this.refs['pool-screen'] = this.pool.panel;
     this.lottery = new LotteryUI(this.refs);
     this.businesses = new BusinessesView(this.refs);
     this.rare = new RareUI(root, {
@@ -175,6 +191,7 @@ export class GameUI {
     this.rampage = new RampageUI(root, () => this.onAction('rampage-leave'));
     this.containment = new ContainmentUI(root);
     this.policeIdentification = new PoliceIdentificationUI(root);
+    this.policeHunt = new PoliceHuntUI(root);
     this.emergency = new EmergencyResponseUI(root);
     this.trafficLaw = new TrafficLawUI(root);
     this.industrial = new IndustrialUI(root);
@@ -192,7 +209,7 @@ export class GameUI {
       notify: message => this.notify(message, 'STREET ATLAS', 5),
     });
     this.refs['cabinet-filter'].addEventListener('change', () => { if (this.lastState) this.showCabinet(this.lastState); }, { signal: this.abort.signal });
-    const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE / CLIMB', interact: 'ENTER / INTERACT', sprint: 'SPRINT / FLIGHT HOVER', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'COVER / SNEAK / FLIGHT DESCEND', command: 'FOLLOW / WAIT / HOLD UP COUNTER', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
+    const actions = { pager: 'PAGER', accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE / CLIMB', interact: 'ENTER / INTERACT', sprint: 'SPRINT / FLIGHT HOVER', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'COVER / SNEAK / FLIGHT DESCEND', command: 'FOLLOW / WAIT / HOLD UP COUNTER', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
     this.refs['binding-list'].innerHTML = Object.entries(actions).map(([action, name]) => `<div><span id="bind-label-${action}">${name}</span><button data-action="bind" data-value="${action}" id="bind-${action}" aria-labelledby="bind-label-${action} bind-${action}">${keyLabel(settings.bindings[action as keyof Bindings])}</button></div>`).join('');
     root.querySelectorAll<HTMLElement>('[id^="bind-"]').forEach(el => this.refs[el.id] = el);
     root.addEventListener('click', e => {
@@ -286,6 +303,7 @@ export class GameUI {
   setScreen(screen: Screen): void {
     if (this.screen === 'clothing' && screen !== 'clothing') this.clothing.close();
     if (this.screen === 'workshop' && screen !== 'workshop') this.workshop.close();
+    if (this.screen === 'classifieds' && screen !== 'classifieds') this.classifieds.close();
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && this.root.contains(focused)) this.focusMemory.set(this.screen, focused);
     if (this.screen !== screen) {
@@ -311,7 +329,7 @@ export class GameUI {
     this.refs.hud.inert = modal;
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
-    for (const name of ['pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop']) this.refs[name + '-screen'].hidden = screen !== name;
+    for (const name of ['pager', 'pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop', 'pool', 'classifieds']) this.refs[name + '-screen'].hidden = screen !== name;
     const journal = screen === 'campaign';
     this.refs['pause-screen'].hidden = screen !== 'pause' && !journal;
     this.refs['pause-screen'].classList.toggle('show-journal', journal);
@@ -325,7 +343,8 @@ export class GameUI {
       const controls = this.menuControls();
       // Store opening chooses its featured product; focusing an old row would
       // select that product again. Start this fresh counter visit on Leave.
-      const remembered = screen === 'weapon-store' || screen === 'clothing' || screen === 'restaurant' || screen === 'workshop' ? undefined : this.focusMemory.get(screen);
+      const remembered = screen === 'weapon-store' || screen === 'clothing' || screen === 'restaurant' || screen === 'workshop' ? undefined
+        : screen === 'classifieds' ? this.classifieds.initialFocus() : this.focusMemory.get(screen);
       (switchingTab ? this.refs[journal ? 'pause-journal-tab' : 'pause-overview-tab'] : remembered && controls.includes(remembered) ? remembered : controls[0])?.focus({ preventScroll: true });
     });
     else (document.activeElement as HTMLElement)?.blur();
@@ -427,6 +446,7 @@ export class GameUI {
     });
     this.promptMode = '';
     this.refs['interaction-key'].textContent = keyLabel(settings.bindings.interact);
+    this.pager.key = keyLabel(settings.bindings.pager);
   }
   waitingForBinding(action: string): void { this.refs['bind-' + action].textContent = 'PRESS KEY…'; }
   setRadio(status: RadioStatus, enabled: boolean, inVehicle: boolean,regionalStage=0): void {
@@ -467,6 +487,15 @@ export class GameUI {
     this.refs['start-btn'].innerHTML = `<span>${this.refs['start-btn'].dataset.newGameLabel ?? 'NEW GAME'}</span>${sign('right')}`;
   }
   notify(text: string, label = 'PAGER', duration = 5): void { this.refs['notification-label'].textContent = label; this.refs['notification-text'].textContent = text; this.refs.notification.hidden = false; this.toastTime = duration; }
+  /** Routine search traffic must not overwrite a story, an arrest warning or a physical hazard. */
+  notifyPoliceHunt(text: string, simulationTime: number): boolean {
+    if (this.screen !== 'game' || this.dialogueBusy || this.toastTime > 0 && this.refs['notification-label'].textContent !== 'POLICE SEARCH') return false;
+    const elapsed = simulationTime - this.huntNoticeAt;
+    if (elapsed >= 0 && (elapsed < 4 || text === this.huntNotice && elapsed < 12)) return false;
+    this.huntNoticeAt = simulationTime; this.huntNotice = text;
+    this.notify(text, 'POLICE SEARCH', 5);
+    return true;
+  }
   clearYardNotice(): void {
     if (this.refs['notification-label'].textContent !== 'CROWN YARD') return;
     this.toastTime = 0;
@@ -621,6 +650,7 @@ export class GameUI {
   }
 
   update(state: GameState, dt: number, project: (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean }, gamepad: boolean, climate: ClimateFrame, broadcast?: ReturnType<typeof nightBroadcast>, mousePointer?: PointerPosition | null): void {
+    this.pager.hud(state);
     const fridayLift=drivingFridayLift(state),forkControls=!!state.yard||fridayLift;
     if (this.lastState !== state || this.refs['yard-controls'].hidden === forkControls) {
       this.refs['yard-controls'].hidden = !forkControls;
@@ -630,6 +660,7 @@ export class GameUI {
       this.locker.waypoint = undefined;
       this.storeWaypoint = undefined;
       this.workshopWaypoint = false;
+      this.classifiedsWaypoint = false;
       this.helipadWaypoint = undefined;
       this.routeOrigin = this.routeDestination = null;
       this.cachedRoute = [];
@@ -640,10 +671,13 @@ export class GameUI {
     if (this.screen === 'weapon-store') this.weaponStore.render(state);
     if (this.screen === 'clothing') this.clothing.render(state);
     if (this.screen === 'workshop') this.workshop.render(state);
+    if (this.screen === 'classifieds') this.classifieds.render(state);
     if (this.screen === 'venues') this.venues.directory(state);
     if (this.screen === 'restaurant') this.restaurants.update(state);
     if (this.screen === 'lottery') this.lottery.render(state);
     this.restaurants.updateHud(state, this.screen === 'game');
+    if (this.screen === 'pool') this.pool.updatePanel(state);
+    this.pool.updateHud(state, this.screen === 'game', this.viewport.clientWidth < this.viewport.clientHeight * .92);
     this.rare.update(state,this.screen);
     this.rampage.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     this.racing.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden && !this.refs.hud.classList.contains('has-rampage-view'));
@@ -651,6 +685,7 @@ export class GameUI {
     this.rail.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     this.containment.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
     this.policeIdentification.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
+    this.policeHunt.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
     this.emergency.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
     this.trafficLaw.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden,
       gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), gamepad ? 'X' : keyLabel(this.settings.bindings.command));
@@ -695,13 +730,18 @@ export class GameUI {
     if (this.workshopWaypoint && (storeRouteReason(state) || this.storeWaypoint || this.locker.waypoint || this.helipadWaypoint
       || state.venueWaypoint || state.trackHome || state.city.trackedContractId || state.businesses.trackedId || state.rail?.waypoint)) this.workshopWaypoint = false;
     const workshopWaypoint = this.workshopWaypoint ? vehicle ? WORKSHOP_LOCATION.bay : WORKSHOP_LOCATION.counter : undefined;
+    const circled = this.classifiedsWaypoint ? classifiedRoute(state) : null;
+    if (this.classifiedsWaypoint && (!circled || storeRouteReason(state) || this.storeWaypoint || this.locker.waypoint || this.helipadWaypoint || workshopWaypoint
+      || state.venueWaypoint || state.trackHome || state.city.trackedContractId || state.businesses.trackedId || state.rail?.waypoint)) this.classifiedsWaypoint = false;
+    const classifiedsWaypoint = this.classifiedsWaypoint && circled ? circled : undefined;
     const waypoint = (state.rampage.active || state.industrial.active || state.racing.active) ? undefined : this.locker.waypoint;
     const storeWaypoint = (state.rampage.active || state.industrial.active || state.racing.active) ? undefined : this.storeWaypoint;
     if (storeWaypoint || waypoint || (!flight || flight.grounded && flight.altitude <= .15) && this.helipadWaypoint &&
       Math.hypot(position.x - this.helipadWaypoint.x, position.z - this.helipadWaypoint.z) < this.helipadWaypoint.radius + 1) this.helipadWaypoint = undefined;
     const helipadWaypoint = (state.rampage.active || state.industrial.active || state.racing.active) ? undefined : this.helipadWaypoint;
     const atlasPlan = this.atlas.navigationPlan(state), atlasWaypoint = atlasPlan ? this.atlas.routeSelection : null;
-    const target = atlasPlan?.target ?? workshopWaypoint ?? storeWaypoint?.position ?? waypoint ?? (helipadWaypoint ? vehicle && !flight ? helipadWaypoint.approach : helipadWaypoint : objective.target);
+    const pagerTarget = this.pager.target(state);
+    const target = atlasPlan?.target ?? workshopWaypoint ?? classifiedsWaypoint?.target ?? storeWaypoint?.position ?? waypoint ?? pagerTarget ?? (helipadWaypoint ? vehicle && !flight ? helipadWaypoint.approach : helipadWaypoint : objective.target);
     // A swimmer needs the nearest ladder; a vessel needs a landing near its land destination.
     // Keep the chart, distance, destination label and world marker on that same water endpoint.
     const waterLanding = atlasPlan ? undefined : swimming ? nearestMarina(position)
@@ -714,6 +754,7 @@ export class GameUI {
     if (storeWaypoint) this.refs['map-clear-store'].textContent = 'Clear route to ' + storeWaypoint.name;
     this.refs['map-clear-venue'].hidden = !state.venueWaypoint;
     this.refs['map-clear-workshop'].hidden = !workshopWaypoint;
+    this.refs['map-clear-classifieds'].hidden = !classifiedsWaypoint;
     const interactionKey = gamepad ? 'Y' : keyLabel(this.settings.bindings.interact);
     const inside = state.safehouse.inside;
     const venue = venueById(state.venue?.venueId);
@@ -745,8 +786,9 @@ export class GameUI {
     this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
     this.refs['objective-destination'].textContent = atlasWaypoint ? atlasWaypoint.name.toUpperCase() : waterLanding ? `${swimming ? 'LADDER' : 'LANDING'} · ${waterLanding.name.toUpperCase()}`
       : workshopWaypoint ? 'BELL AUTO · PERSONAL GARAGE'
+      : classifiedsWaypoint ? classifiedsWaypoint.label
       : storeWaypoint ? (clothingStore(storeWaypoint.id) ? 'CLOTHING · ' : 'BRASS & IRON · ') + storeWaypoint.name.toUpperCase()
-      : waypoint ? 'SUPPLY · ' + waypoint.place.toUpperCase() : helipadWaypoint ? helipadWaypoint.shortName : objective.label;
+      : waypoint ? 'SUPPLY · ' + waypoint.place.toUpperCase() : pagerTarget ? 'PAGER · ' + pagerTarget.label.toUpperCase() : helipadWaypoint ? helipadWaypoint.shortName : objective.label;
     const stageIndex = PROLOGUE_STAGES.indexOf(state.mission.stage);
     const sirenActive = state.campaign.m03Complete && state.campaign.testGate < TEST_DONE;
     // Marr's seizure and chase outrank a dispatch run already in hand; his page alone does not.
@@ -1034,7 +1076,7 @@ export class GameUI {
     if (screenPoint?.visible) {
       marker.style.transform = `translate(${screenPoint.x}px, ${screenPoint.y}px) translate(-50%, -100%)`;
     }
-    const footEncounter = (!!state.rampage.active || !!state.industrial.active || !!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !swimming && !waypoint && !storeWaypoint && !helipadWaypoint && !workshopWaypoint && !atlasWaypoint;
+    const footEncounter = (!!state.rampage.active || !!state.industrial.active || !!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !swimming && !waypoint && !storeWaypoint && !helipadWaypoint && !workshopWaypoint && !classifiedsWaypoint && !atlasWaypoint;
     if (footEncounter) this.refs['objective-distance'].textContent = target ? Math.round(Math.hypot(position.x-target.x,position.z-target.z)) + ' M' : '—';
     if (venue && this.screen === 'game') { this.atlas.updateGuidance(state, [], 'walk', undefined, '', false); return; }
     this.mapFrame += dt; this.routeAge += dt;
@@ -1048,11 +1090,11 @@ export class GameUI {
         const world=state.regional || state.highWater || dockApproach ?rateCollisionWorld(state,regionWorld):regionWorld;
         const onCityStreets=(p:Vec2)=>p.x<=COUNTY_EDGE&&p.z>=WORLD.bounds.minZ&&p.z<=WORLD.bounds.maxZ;
         const localWalk=target && !vehicle && (onCityStreets(position)&&onCityStreets(target) || Math.hypot(position.x-target.x,position.z-target.z)<100);
-        const bayRoute=!!target&&!waypoint&&!storeWaypoint&&!workshopWaypoint&&!!state.friday&&['load','settle','practice'].includes(state.friday.stage);
-        const deliveryRoute=target && !waypoint && !storeWaypoint && !workshopWaypoint ? clinicDeliveryRoute(state,position,target,world) ?? mercerDeliveryRoute(state,position,target,world) : undefined;
+        const bayRoute=!!target&&!waypoint&&!storeWaypoint&&!workshopWaypoint&&!classifiedsWaypoint&&!!state.friday&&['load','settle','practice'].includes(state.friday.stage);
+        const deliveryRoute=target && !waypoint && !storeWaypoint && !workshopWaypoint && !classifiedsWaypoint ? clinicDeliveryRoute(state,position,target,world) ?? mercerDeliveryRoute(state,position,target,world) : undefined;
                 this.cachedRoute = atlasPlan ? atlasPlan.path : onWater && navigationTarget ? findMarineRoute(position, navigationTarget, vehicle ? resolveVehicleModel(vehicle).spec.width / 2 + .25 : .6)
           : deliveryRoute ?? (flight && target ? [position,target] : bayRoute?[position,target!]:storeWaypoint ? findRetailStoreRoute(position, storeWaypoint, world, !!vehicle)
-          : target ? localWalk ? findFootRoute(position,target,world) : vehicle && !waypoint && !storeWaypoint && !workshopWaypoint && (state.regional || state.highWater) ? missionCurbRoute(position,target,world) : findStreetRoute(position,target,world) : []);
+          : target ? localWalk ? findFootRoute(position,target,world) : vehicle && !waypoint && !storeWaypoint && !workshopWaypoint && !classifiedsWaypoint && (state.regional || state.highWater) ? missionCurbRoute(position,target,world) : findStreetRoute(position,target,world) : []);
         this.routeOrigin = { ...position }; this.routeDestination = navigationTarget ? { ...navigationTarget } : null;
         this.routeMode = routeMode; this.routeAge = 0;
       }
@@ -1200,5 +1242,5 @@ export class GameUI {
       li.append(document.createTextNode(entry.text), status); return li;
     }));
   }
-  dispose(): void { this.atlas.dispose(); this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.containment.dispose(); this.policeIdentification.dispose(); this.emergency.dispose(); this.trafficLaw.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
+  dispose(): void { this.atlas.dispose(); this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.classifieds.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.containment.dispose(); this.policeIdentification.dispose(); this.policeHunt.dispose(); this.emergency.dispose(); this.trafficLaw.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
 }

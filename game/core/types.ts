@@ -143,6 +143,8 @@ export type WantedPhase = 'clear' | 'alert' | 'pursuit' | 'search' | 'cooldown';
 export interface WantedState {
   /** Transient evidence for systemic pursuits. Authored chases retain their own rules. */
   identity?: import('../police-identification').PoliceIdentificationState;
+  /** Per-pursuit evidence, coordinated assignments and reactive behavior execution. */
+  hunt?: import('../police-hunt').PoliceHuntState;
   sightedAt?: number; travelHeading?: number;
   dispatchIn?: number; civilianReport?: boolean;
   /** Dispatch/search clocks are transient and belong to this pursuit only. */
@@ -332,6 +334,8 @@ export interface VehicleSnapshot extends Vec2 {
 export interface Checkpoint {
   /** Additive personal ownership; older saves begin with two empty collection bays. */
   workshop?: import('../workshop').WorkshopState;
+  /** Additive Evening Register state: the current page, your ads and the provenance of cars bought through it. */
+  classifieds?: import('../classifieds').ClassifiedsState;
   /** Industrial work resumes at the current stage's safe setup. */
   industrial?: import('../industrial-types').IndustrialProgress;
   /** Additive receipts, allowance, prize ownership and an optional island visit. */
@@ -341,6 +345,8 @@ export interface Checkpoint {
   animals?: ReturnType<typeof import('./animals').animalSnapshot>;
   /** Additive v1 nutrition; older saves keep each protagonist's original build. */
   nutrition?: import('../nutrition').NutritionState;
+  /** Additive after-hours records: pool racks, winnings and the regulars' memory of the player. */
+  nightlife?: import('../nightlife').NightlifeProgress;
   /** Additive till lockouts and an unresolved police report; active gestures are transient. */
   holdups?: import('../holdups').HoldupProgress;
   /** Crown Armored robbery record, the Route Nine badge and the fence’s outstanding installments. */
@@ -409,6 +415,9 @@ export interface GameState {
   /** Dispatched crews and calls are transient; acquired vehicles save normally. */
   emergency?: import('../emergency-response').EmergencyResponseState;
   workshop: import('../workshop').WorkshopState;
+  classifieds: import('../classifieds').ClassifiedsState;
+  /** Inspection and test-drive progress at a private seller. Transient. */
+  classifiedVisit?: import('./classifieds').ClassifiedVisit;
   /** City rail service is transient; saves retain a safe station entrance. */
   rail?: import('./rail-transit').RailTransitState;
   industrial: import('../industrial-types').IndustrialState;
@@ -416,6 +425,7 @@ export interface GameState {
   animalInjury: import('./animal-injuries').AnimalInjuryState;
   animals: import('./animals').AnimalWorldState;
   nutrition: import('../nutrition').NutritionState;
+  nightlife: import('../nightlife').NightlifeProgress;
   wardrobe: import('../clothing-catalog').WardrobeState;
   friday?: import('../friday-list').FridayState;
   regional?: import('../regions/chapter').RegionalProgress;
@@ -458,4 +468,6 @@ export interface GameState {
   /** Ephemeral witnessed incidents; traffic offences never count as violent acts. */
   disturbance: { incidents: number[]; collisionIncidents?: number[]; lastCollisionAt?: number;
     lastIncidentAt: number; lastViolenceAt?: number; call?: import('./street-report').WitnessCall };
+  /** Mara’s and Kian’s pagers. Pages travel with played time, like street memory. */
+  pager: import('../pager-types').PagerState;
 }

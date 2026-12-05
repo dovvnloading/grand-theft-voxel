@@ -6,6 +6,8 @@ import { ensureWatercraft, isWatercraft, marineCanSee, type WatercraftHooks } fr
 import { responseProfile } from './police-response';
 import { policeAgencyMayRespond, policeUnitProfile } from '../police-fleet';
 import { policeIdentifies } from './police-identification';
+import { policeHuntOrder, reportPoliceHuntProgress } from './police-hunt';
+import { streetLineOfSight } from './street-senses';
 import type { GameInput, GameState, Vec2, VehicleState, ViewBounds, WorldDefinition } from './types';
 
 // Retained hulls leave room for civilian activity, temporary transport and police responses.
@@ -200,7 +202,7 @@ function cruiseTarget(state: GameState, car: VehicleState, memory: SailingMemory
 }
 
 function policeTarget(state: GameState, car: VehicleState, memory: SailingMemory, world: WorldDefinition): { point: Vec2; speed: number } {
-  const marine = ensureWatercraft(car), wanted = state.wanted, target = targetOf(state);
+  const marine = ensureWatercraft(car), wanted = state.wanted;
   const active = wanted.tier > 0 && wanted.phase !== 'clear' && wanted.phase !== 'cooldown'
     && marineInterest(wanted.lastKnown);
   if (!active || marine.retiring) {
@@ -215,24 +217,38 @@ function policeTarget(state: GameState, car: VehicleState, memory: SailingMemory
   }
   marine.moored = false; memory.mode = 'pursuit'; car.siren = true;
   const seen = policeIdentifies(state, car.id) && marineCanSee(state, car, world);
-  const playerCar = state.vehicles.find(candidate => candidate.id === state.player.vehicleId);
-  const known = seen ? target : wanted.lastKnown;
-  const gap = distance(car, known), lead = seen && playerCar ? clamp(gap / 42, .2, 1.5) : 0;
+  const order = policeHuntOrder(state, car.id), tracking = seen && (!order || order.direct);
+  const playerCar = tracking ? state.vehicles.find(candidate => candidate.id === state.player.vehicleId) : undefined;
+  const known = tracking ? targetOf(state) : order?.target ?? wanted.lastKnown;
+  const gap = distance(car, known), lead = tracking && playerCar ? clamp(gap / 42, .2, 1.5) : 0;
   let point: Vec2 = { x: known.x + (playerCar?.vx ?? 0) * lead, z: known.z + (playerCar?.vz ?? 0) * lead };
-  if (!seen && wanted.phase === 'search') {
+  if (!order && !seen && wanted.phase === 'search') {
     const units = state.vehicles.filter(unit => isWatercraft(unit) && unit.driver === 'police' && unit.health > 0 && !unit.marine?.retiring);
     const bearing = (units.indexOf(car) + 1) * Math.PI * .7;
     point = { x: known.x + Math.sin(bearing) * 20, z: known.z + Math.cos(bearing) * 20 };
   }
-  if (seen && gap < 24 && (!playerCar || playerCar.speed < 5)) {
+  if (tracking && gap < 24 && (!playerCar || playerCar.speed < 5)) {
     const side = hash(car.id) % 2 ? 1 : -1, heading = playerCar?.heading ?? state.player.heading;
     point = { x: known.x + Math.cos(heading) * side * 6.2, z: known.z + Math.sin(heading) * side * 6.2 };
   }
   point = nearestMarineWater(point, vehicleSpec(car).width / 2 + .6);
   const topSpeed = wanted.tier <= 2 ? 16 + wanted.tier * 2 : 31;
-  const speed = gap < 25 ? clamp(distance(car, point) * .85, 0, seen && playerCar && playerCar.speed > 5 ? topSpeed : 9)
-    : seen ? topSpeed : responseProfile(wanted.tier).searchSpeed + 4;
+  const limit = order?.speed ?? topSpeed;
+  const speed = gap < 25 ? clamp(distance(car, point) * .85, 0, Math.min(limit, tracking && playerCar && playerCar.speed > 5 ? topSpeed : 9))
+    : Math.min(limit, tracking ? topSpeed : responseProfile(wanted.tier).searchSpeed + 4);
   return { point, speed };
+}
+
+function reportMarineSearch(state: GameState, car: VehicleState, point: Vec2, dt: number, world: WorldDefinition, blocked = false): void {
+  const order = policeHuntOrder(state, car.id);
+  if (car.marine?.retiring || !order) return;
+  const arrived = distance(car, point) <= Math.max(6, vehicleSpec(car).length * .65)
+    && clearMarineSegment(car, point, .15) && streetLineOfSight(state, car, order.target, world);
+  // A projected shore assignment is searched from the reachable water. Merely
+  // selecting a sector never clears it; the hull must arrive and hold sight.
+  const tracking = policeIdentifies(state, car.id) && marineCanSee(state, car, world);
+  const scanning = !tracking && arrived && car.speed < 3;
+  reportPoliceHuntProgress(state, car.id, { at: car, dt, arrived, scanning, blocked, target: point });
 }
 
 /** Water traffic keeps a right-side passing bias, brakes for crossings, and slows in the slips. */
@@ -243,17 +259,28 @@ export function marineInput(state: GameState, car: VehicleState, dt: number, wor
   const marine = ensureWatercraft(car), memory = memoryFor(state, car), spec = vehicleSpec(car);
   marine.panicTimer = Math.max(0, marine.panicTimer - dt);
   const goal = car.driver === 'police' ? policeTarget(state, car, memory, world) : cruiseTarget(state, car, memory);
-  if (goal.speed < .1 || marine.moored) { controls.handbrake = true; return controls; }
+  const order = car.driver === 'police' && !marine.retiring && memory.mode === 'pursuit'
+    ? policeHuntOrder(state, car.id) : undefined;
+  if (goal.speed < .1 || marine.moored) {
+    if (order) reportMarineSearch(state, car, goal.point, dt, world);
+    controls.handbrake = true; return controls;
+  }
   // Open-water routing allows the whole hull to turn around a corner. Slip
   // approaches deliberately use a narrower, straight corridor beside the pier.
   const clearance = car.z >= 165 && goal.point.z >= 165 ? Math.hypot(spec.width, spec.length) / 2 + .35 : spec.width / 2 + .65;
   // The boarding point is only six metres beside the suspect. A cruising-size
   // replan threshold would keep steering into their old centre instead of it.
   const destinationTolerance = memory.mode === 'pursuit' && distance(car, goal.point) < 35 ? 1.5 : 9;
-  if (!memory.path.length || Math.abs(memory.clearance - clearance) > .1 || !memory.destination
-    || distance(memory.destination, goal.point) > destinationTolerance && state.time >= memory.repathAt) {
+  const failedRouteCoolingDown = order && !memory.path.length && memory.destination
+    && distance(memory.destination, goal.point) <= destinationTolerance && state.time < memory.repathAt;
+  if (!failedRouteCoolingDown && (!memory.path.length || Math.abs(memory.clearance - clearance) > .1 || !memory.destination
+    || distance(memory.destination, goal.point) > destinationTolerance && state.time >= memory.repathAt)) {
     memory.destination = { ...goal.point }; memory.path = findMarineRoute(car, goal.point, clearance);
     memory.cursor = memory.path.length > 1 ? 1 : 0; memory.clearance = clearance; memory.repathAt = state.time + .8;
+  }
+  if (order && !memory.path.length && distance(car, goal.point) > Math.max(6, spec.length * .65)) {
+    reportMarineSearch(state, car, goal.point, dt, world, true);
+    controls.brake = 1; controls.handbrake = true; return controls;
   }
   while (memory.cursor < memory.path.length - 1 && distance(car, memory.path[memory.cursor]) < Math.max(3.2, car.speed * .35)
     && clearMarineSegment(car, memory.path[memory.cursor + 1], clearance)) memory.cursor++;
@@ -279,7 +306,8 @@ export function marineInput(state: GameState, car: VehicleState, dt: number, wor
     if (forward > -2 && (Math.abs(lateral) < safeWidth && forward < 10 + car.speed * 1.25 || crossing && meeting > .1)) {
       const separation = gap - (spec.length + otherSpec.length) * .35;
       desired = Math.min(desired, Math.max(0, separation * .52));
-      if (forward > 2 && gap < 24 && !(car.driver === 'police' && other.id === state.player.vehicleId && policeIdentifies(state, car.id)))
+      if (forward > 2 && gap < 24 && !(car.driver === 'police' && other.id === state.player.vehicleId
+        && policeIdentifies(state, car.id) && marineCanSee(state, car, world)))
         controls.steer = clamp(controls.steer + .5, -1, 1);
     }
   }
@@ -296,7 +324,11 @@ export function marineInput(state: GameState, car: VehicleState, dt: number, wor
   // Two yielding skippers must eventually back apart; zeroed hazard speed is
   // not evidence that a civilian intended to remain stationary forever.
   marine.stuckTimer = car.speed < .5 && goal.speed > 2 ? marine.stuckTimer + dt : Math.max(0, marine.stuckTimer - dt * 2);
-  if (marine.stuckTimer > 4 && car.reverseTimer <= 0) { car.reverseTimer = 1.8; marine.stuckTimer = 0; memory.path = []; }
+  const backingOut = marine.stuckTimer > 4 && car.reverseTimer <= 0;
+  // Retask when the physical recovery begins. An earlier hold would freeze
+  // the stuck timer and immediately cancel each subsequent route attempt.
+  if (order) reportMarineSearch(state, car, goal.point, dt, world, backingOut);
+  if (backingOut) { car.reverseTimer = 1.8; marine.stuckTimer = 0; memory.path = []; }
   if (car.reverseTimer > 0) {
     car.reverseTimer = Math.max(0, car.reverseTimer - dt); controls.throttle = -.45; controls.brake = 0;
     controls.steer = hash(car.id) % 2 ? .6 : -.6;

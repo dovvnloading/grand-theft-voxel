@@ -1,14 +1,14 @@
 import type { GameInput } from './core/types';
 import { WEAPON_IDS, type Equipment } from './arsenal';
 
-export type BindingAction = 'accelerate' | 'reverse' | 'left' | 'right' | 'handbrake' | 'interact' | 'sprint' | 'attack' | 'sneak' | 'command' | 'reload' | 'weaponCycle' | 'locker' | 'horn';
+export type BindingAction = 'accelerate' | 'reverse' | 'left' | 'right' | 'handbrake' | 'interact' | 'sprint' | 'attack' | 'sneak' | 'command' | 'reload' | 'weaponCycle' | 'locker' | 'horn' | 'pager';
 export type Bindings = Record<BindingAction, string>;
 export type MenuDirection = 'up' | 'down' | 'left' | 'right';
 export type PointerPosition = { x: number; y: number };
 export const DEFAULT_BINDINGS: Bindings = {
   accelerate: 'KeyW', reverse: 'KeyS', left: 'KeyA', right: 'KeyD',
   handbrake: 'Space', interact: 'KeyE', sprint: 'ShiftLeft',
-  attack: 'KeyF', sneak: 'KeyC', command: 'KeyQ', reload: 'KeyX', weaponCycle: 'KeyV', locker: 'KeyL', horn: 'KeyH',
+  attack: 'KeyF', sneak: 'KeyC', command: 'KeyQ', reload: 'KeyX', weaponCycle: 'KeyV', locker: 'KeyL', horn: 'KeyH', pager: 'KeyP',
 };
 const blocked = new Set(['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const deadzone = (n: number, threshold = .16) => Math.abs(n) < threshold ? 0 : Math.sign(n) * (Math.abs(n) - threshold) / (1 - threshold);
@@ -44,9 +44,25 @@ export class InputController {
   /** Held while driving; read by the audio layer, not the simulation. */
   horn = false;
   onLocker: () => void = () => {};
+  onPager: () => void = () => {};
+  /** View is the atlas on a tap and the pager on a hold. */
+  private viewPressedAt = -1;
+  /** A short buzz on controllers that support it, when a page arrives. */
+  rumble(duration = 220): void {
+    for (const pad of navigator.getGamepads?.() ?? []) {
+      const actuator = (pad as unknown as { vibrationActuator?: { playEffect?: (type: string, params: object) => Promise<unknown> } } | null)?.vibrationActuator;
+      void actuator?.playEffect?.('dual-rumble', { duration, strongMagnitude: .2, weakMagnitude: .55 })?.catch(() => undefined);
+    }
+  }
   get mousePointer(): PointerPosition | null { return this.touchAim ? null : this.mousePosition; }
   get aimHeld(): boolean { return !!this.touchAim || (this.mouseAimHeld && !!this.mousePosition); }
   get aimPointer(): PointerPosition | null { return this.touchAim?.position ?? this.mousePosition; }
+  /** Left mouse button held over the game surface. */
+  get mouseHeld(): boolean { return this.mouseAttack && !!this.mousePosition && !this.touchAim; }
+  get touchActive(): boolean { return !!this.touchAim; }
+  /** Mouse presses on the game surface since load. */
+  get mouseClicks(): number { return this.clickCount; }
+  private clickCount = 0;
   onPause: () => void = () => {};
   onMap: () => boolean = () => false;
   onRadio: () => void = () => {};
@@ -108,6 +124,7 @@ export class InputController {
         // M remains the map toggle while its directory controls have focus.
         if ((e.code === 'Tab' && this.enabled || e.code === 'KeyM') && this.onMap()) e.preventDefault();
         if (e.code === this.bindings.locker) this.onLocker();
+        if (e.code === this.bindings.pager) { e.preventDefault(); this.onPager(); }
         if (e.code === 'KeyR') this.onRadio();
         if (e.code === 'KeyT' && this.enabled && !Object.values(this.bindings).includes('KeyT')) { e.preventDefault(); this.onProtagonist(); }
         if (e.code === 'KeyB' && !this.inVehicle && !Object.values(this.bindings).includes('KeyB')) { e.preventDefault(); this.onArsenal(); }
@@ -174,6 +191,7 @@ export class InputController {
       else if (!this.inVehicle || this.driveBy) {
         this.mouseAttack = true;
         this.mouseAttackPressed = true;
+        this.clickCount++;
       }
     }, opts);
   }
@@ -296,7 +314,9 @@ export class InputController {
         if (this.inVehicle && !this.inHelicopter) horn ||= !!buttons[10];
       }
       if (buttons[9] && !this.lastButtons[9]) this.onPause();
-      if (buttons[8] && !this.lastButtons[8]) this.onMap();
+      if (buttons[8] && !this.lastButtons[8]) this.viewPressedAt = performance.now();
+      if (buttons[8] && this.viewPressedAt >= 0 && performance.now() - this.viewPressedAt > 450) { this.viewPressedAt = -1; this.onPager(); }
+      if (!buttons[8] && this.lastButtons[8] && this.viewPressedAt >= 0) { this.viewPressedAt = -1; this.onMap(); }
       if (wasEnabled && this.enabled) {
         if (!this.inVehicle && buttons[11] && !this.lastButtons[11]) this.onLocker();
         if (this.inVehicle && !this.trafficStopControls && buttons[2] && !this.lastButtons[2]) this.onRadio();
