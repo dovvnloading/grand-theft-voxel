@@ -845,6 +845,9 @@ function readStreet(value: unknown, seed: number): StreetHistory {
     if (r.rescue === 'mugging' || r.rescue === 'carjacking') memory.rescue = r.rescue;
     if (deed === 'mugging' || deed === 'carjacking') memory.rescue = deed;
     if (memory.repaid && deed !== 'mugging' && deed !== 'carjacking') fail('A returned favor needs a rescue.');
+    // Older records have no lead and stay that way: they meant Mara, the only lead at the time (#90).
+    if (r.lead !== undefined && r.lead !== 'mara' && r.lead !== 'kian') fail('Unknown remembered lead.');
+    if (r.lead === 'mara' || r.lead === 'kian') memory.lead = r.lead;
     h.people[id] = memory;
   }
   return h;

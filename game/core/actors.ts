@@ -12,7 +12,7 @@ import { applyPlayerDamage, hasCombatStatus } from './combat';
 import { animalBody, animalTargets, clearAnimalContact, emitAnimalDamage } from './animal-targeting';
 import { hearOpponent, partnerPosition, searchWaypoint, seeOpponent, seesOpponent } from './enemy-attention';
 import { hearsAt, streetLineOfSight } from './street-senses';
-import { remember, recognizedOpponent, identifiesMara } from './street-memory';
+import { remember, recognizedOpponent, identifiesLead } from './street-memory';
 import { blocksNightPunch, canCounterPunch } from './night-combat';
 import type { DamageSource, FootState, GameEvent, GameEventType, GameInput, GameState, NpcSnapshot, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 export type ActorEmit = (type: GameEventType, key: string, extra?: Partial<GameEvent>) => void;
@@ -104,7 +104,7 @@ export function damageNpc(s: GameState, actor: NpcState, amount: number, source:
   // A dispatched officer's identity expires with the patrol car. Only returning people can remember the player.
   if (world && actor.role !== 'worker' && actor.role !== 'incident-local' && !actor.pursuit?.carId &&
     !actor.id.startsWith('incident-crime-') && !actor.id.startsWith('incident-rampage-') && actor.health > 0 &&
-    (instigator === 'player' || instigator === s.player.vehicleId) && identifiesMara(s,actor,world,21)) remember(s,actor.id,'hurt');
+    (instigator === 'player' || instigator === s.player.vehicleId) && identifiesLead(s,actor,world,21)) remember(s,actor.id,'hurt');
   actor.damageCooldown = source === 'vehicle' ? .9 : source === 'firearm' ? .08 : source === 'fire' ? .06 : .2;
   actor.actionTimer = 0; actor.path = []; actor.repathTimer = 0;
   const intensity = Math.max(0, Math.min(1, strength));
