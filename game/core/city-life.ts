@@ -16,7 +16,11 @@ export interface CityHooks {
   emit(type: GameEvent['type'], key: string, extra?: Partial<GameEvent>): void;
   reward(id: string, amount: number): boolean;
   capture(): void;
+  /** Whether a vehicle may carry a road contract. Supplied by the simulation's boarding rules. */
+  roadVehicle?(car: VehicleState): boolean;
 }
+type RoadVehicle = (car: VehicleState) => boolean;
+const anyRoadVehicle: RoadVehicle = car => !car.flight && !car.marine;
 export function createCityState(freeRoam = false): CityState {
   return { freeRoam, active: null, completed: {}, found: [], discovered: [], trackedContractId: null, totalEarned: 0, lastResult: null };
 }
@@ -63,7 +67,7 @@ type CityAction =
   | { kind: 'find'; find: CityFind; prompt: string }
   | { kind: 'service'; service: CityService; prompt: string }
   | { kind: 'blocked'; prompt: string };
-function cityAction(s: GameState, w: WorldDefinition): CityAction | null {
+function cityAction(s: GameState, w: WorldDefinition, roadVehicle: RoadVehicle = anyRoadVehicle): CityAction | null {
   if (s.recoveryTimer > 0) return null;
   const active = s.city.active, car = carFor(s), moving = !!car && car.speed >= 2.5;
   if (active) {
@@ -99,7 +103,8 @@ function cityAction(s: GameState, w: WorldDefinition): CityAction | null {
   if (jobCount(s) >= CITY_JOB_LIMIT) return { kind: 'blocked', prompt: 'City contract record complete' };
   if (contract.kind === 'salvage' && car) return null;
   const seated = (v: VehicleState) => resolveVehicleModel(v).seats >= 2;
-  const nearby = car || contract.kind === 'salvage' ? [] : s.vehicles.filter(v => v.id!==FRIDAY.van.id && v.id!==FRIDAY.lift.id && v.driver === null && v.health >= 25 && v.speed < 1 &&
+  if (contract.kind !== 'salvage' && car && !roadVehicle(car)) return { kind: 'blocked', prompt: 'Bring a road vehicle to the ' + contract.contact.toLowerCase() };
+  const nearby = car || contract.kind === 'salvage' ? [] : s.vehicles.filter(v => roadVehicle(v) && v.id!==FRIDAY.van.id && v.id!==FRIDAY.lift.id && v.driver === null && v.health >= 25 && v.speed < 1 &&
     (v.id !== 'crown' || s.mission.completed) && v.id !== s.sideJob.carId &&
     distance(v, s.player) < 12 && clearFootSegment(v, s.player, w, .15)).sort((a, b) => distance(s.player, a) - distance(s.player, b));
   // A fare is accepted with the actual vehicle that will carry the passenger.
@@ -109,7 +114,7 @@ function cityAction(s: GameState, w: WorldDefinition): CityAction | null {
   if (vehicle && vehicle.health < 25) return { kind: 'blocked', prompt: 'Repair this vehicle before accepting a contract' };
   return { kind: 'start', contract, vehicle, prompt: `Talk to ${contract.contact} · ${contract.title} · $${contract.payout}` };
 }
-export function cityInteractionPrompt(s: GameState, w: WorldDefinition): string | null { return cityAction(s, w)?.prompt ?? null; }
+export function cityInteractionPrompt(s: GameState, w: WorldDefinition, roadVehicle?: RoadVehicle): string | null { return cityAction(s, w, roadVehicle)?.prompt ?? null; }
 
 /** LE05's honest sale leaves Petra's one repair voucher at the Union Garage counter. It is used once. */
 function voucherFor(s: GameState, service: CityService): boolean {
@@ -147,7 +152,7 @@ function advanceStop(s: GameState, contract: CityContract, hooks: CityHooks): vo
   hooks.capture(); hooks.emit('mission', 'city_stop', { text: `${contract.title}: next stop, ${contract.stops[active.step].label}.`, ref: contract.id });
 }
 export function interactCity(s: GameState, w: WorldDefinition, hooks: CityHooks): boolean {
-  const action = cityAction(s, w); if (!action) return false;
+  const action = cityAction(s, w, hooks.roadVehicle); if (!action) return false;
   if (action.kind === 'blocked') { hooks.emit('vehicle', 'city_blocked', { text: action.prompt }); return true; }
   if (action.kind === 'start') {
     const car = action.vehicle, contract = action.contract;

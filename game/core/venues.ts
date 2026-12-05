@@ -5,12 +5,12 @@ import { foodById, restaurantByVenue } from '../food';
 import { consumeFood, nutritionPurchaseReason } from '../nutrition';
 import { clearAnimalInjury } from './animal-injuries';
 import { lotteryRetailer } from '../lottery-retailers';
-import { betweenJobs } from './safehouse';
+import { betweenJobs, hazardousThreshold, insideDangerReason } from './safehouse';
 import { cityCanStart } from './city-life';
 import { crimePlayerBusy } from './city-crime';
 import { courtesyTalking } from './mission05';
 import { clearFootSegment } from './foot-navigation';
-import { distanceToVehicle, pointVehicleContact } from './vehicle-footprint';
+import { pointVehicleContact } from './vehicle-footprint';
 import { POOL_REGULARS, poolRegular, regularPresent } from '../pool-regulars';
 import { POOL_VENUE_ID } from '../pool-types';
 import type { GameEvent, GameInput, GameState, Objective, Vec2, WorldDefinition } from './types';
@@ -26,11 +26,6 @@ export interface VenueHooks {
   emit(key: string, extra: Partial<GameEvent>): void;
 }
 
-function hazardousThreshold(s: GameState, at: Vec2): boolean {
-  return s.combat.hazards.some(hazard => hazard.kind === 'fire' && hazard.remaining > 0 && distance(hazard, at) < hazard.radius + 1.2)
-    || s.vehicles.some(car => car.damage?.burning && distanceToVehicle(at, car) < 5);
-}
-
 /** The directory can plan a drive, while actually entering always requires walking. */
 export function venueAccessReason(s: GameState, allowVehicle = false): string | null {
   if (s.venue || s.safehouse.inside) return 'Step outside before choosing another place.';
@@ -40,11 +35,7 @@ export function venueAccessReason(s: GameState, allowVehicle = false): string | 
   if (s.yard || s.city.active || crimePlayerBusy(s) || courtesyTalking(s) || !cityCanStart(s)
     || s.palace && s.palace.phase !== 'finished'
     || !(s.mission.stage === 'offer' || s.city.freeRoam || betweenJobs(s))) return 'Finish the current job before visiting.';
-  if (s.combat.projectiles.length || s.arsenal.flights.length
-    || s.combat.statuses.some(status => status.targetId === 'player' && status.remaining > 0)
-    || hazardousThreshold(s, s.player))
-    return 'Let the danger pass before going inside.';
-  return null;
+  return insideDangerReason(s);
 }
 
 /** Public rooms respect permanent changes made by the story. */
