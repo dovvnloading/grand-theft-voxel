@@ -314,7 +314,11 @@ and heads for a landing; the theft brings a marine response. Police launches pat
 pursue, hail and board stopped suspects, with armed escalation tied to serious wanted
 heat. Returning to the quay does not instantly end their search. Your acquired boats
 retain their identity, paint, condition and position through checkpoints, including
-an offshore save from the helm. Swimming uses the last safe checkpoint.
+an offshore save from the helm. Swimming uses the last safe checkpoint. The fleet
+retains up to **32 vessels**, including the seven authored landing boats. Further
+boats are clearly marked **Temporary use**: your active boat is still saved, while
+an abandoned temporary boat can be reclaimed once you leave the area. Existing
+retained boats are preserved, and marine police keep reserved response capacity.
 
 ### Helicopters and police air support
 

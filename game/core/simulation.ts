@@ -4,7 +4,7 @@ import { marineDockAt, marineWaterAt } from './marine-navigation';
 import { displaceMarineSkipper, ensureWatercraft, isWatercraft, marineCanSee, nearbyBoardableWatercraft,
   resolveWatercraftWorld, safeSwimmingPosition, shoreSwimmingEntry, stepMarineCastaways, stepSwimming, stepWatercraft, swimmingLadder,
   watercraftExitPosition, type WatercraftHooks } from './watercraft';
-import { MARINE_VEHICLE_BUDGET, marineInput, spawnMarinaFleet, stepMarineEnforcement, stepMarineTraffic } from './marine-traffic';
+import { MARINE_RETAINED_LIMIT, MARINE_VEHICLE_BUDGET, marineInput, spawnMarinaFleet, stepMarineEnforcement, stepMarineTraffic } from './marine-traffic';
 import { freshLottery, snapshotLottery, stepLottery, purchaseLottery, revealLottery, claimLottery } from './lottery';
 import { lotteryRetailer } from '../lottery-retailers';
 import { lotteryServiceReason } from './venues';
@@ -108,7 +108,8 @@ const snapshotVehicle = (car: VehicleState, minimumHealth = 0): VehicleSnapshot 
   return { id: car.id, kind: car.kind, modelId: resolveVehicleModel(car).id, x: car.x, z: car.z, heading: car.heading, health, color: car.color,
     ...(car.damage ? { damage: { ...structuredClone(car.damage), lastHealth: health } } : {}),
     ...(car.flight ? { flight: { altitude: car.flight.altitude, claimed: car.flight.claimed } } : {}),
-    ...(car.marine ? { marine: { claimed: car.marine.claimed, moored: car.marine.moored } } : {}) };
+    ...(car.marine ? { marine: { claimed: car.marine.claimed, moored: car.marine.moored,
+      ...(car.marine.temporary ? { temporary: true } : {}) } } : {}) };
 };
 function random(s: Pick<GameState, 'rng'>) { s.rng = (Math.imul(1664525, s.rng) + 1013904223) >>> 0; return s.rng / 4294967296; }
 function emit(s: GameState, type: GameEvent['type'], key: string, extra: Partial<GameEvent> = {}) {
@@ -493,7 +494,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
     helicopters: s.vehicles.filter(v => HELIPADS.some(pad => v.id === `helicopter-${pad.id}`)).map(v => snapshotVehicle(v, recoveryFloor(v))),
     watercraft: s.vehicles.filter(v => isWatercraft(v) && (v.marine?.claimed || MARINAS.some(dock => v.id === `marine-${dock.id}`)))
       .sort((a, b) => Number(b === retainedCar) - Number(a === retainedCar) || distance(a, s.player) - distance(b, s.player))
-      .slice(0, 32).map(v => snapshotVehicle(v, recoveryFloor(v))),
+      .slice(0, MARINE_RETAINED_LIMIT).map(v => snapshotVehicle(v, recoveryFloor(v))),
     protagonistVehicles,
     rare: rareProgress,
     racing: snapshotStreetRacing(s.racing),
@@ -1337,7 +1338,7 @@ function finishVehicleDamage(s: GameState, car: VehicleState, before: number): v
     s.mission.targetWrecked = true;
     if (canRecoverBag(s.mission.stage)) emit(s, 'mission', 'target_wrecked', { text: 'The sedan is finished. Get out and recover the satchel.' });
   }
-  if (car.health <= 0 && (car.role === 'police' || car.role === 'marine-police')) {
+  if (car.health <= 0 && (car.role === 'police' || car.role === 'marine-police' || isWatercraft(car) && car.driver === 'traffic')) {
     if (isWatercraft(car)) displaceMarineSkipper(s, car);
     car.role = 'parked'; car.driver = null; car.siren = false;
   }
@@ -1965,14 +1966,19 @@ function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
     const marine = ensureWatercraft(car), hijacked = skipper === 'traffic' || skipper === 'police';
     if (previous && previous !== car) { previous.driver = null; previous.role = 'parked'; previous.siren = false; }
     displaceMarineSkipper(s, car);
-    const firstClaim = !marine.claimed;
-    marine.claimed = true; marine.moored = false; marine.retiring = false; marine.panicTimer = 0;
+    const firstClaim = !marine.claimed && !marine.temporary;
+    const retained = s.vehicles.filter(v => isWatercraft(v) && (v.marine?.claimed || MARINAS.some(dock => v.id === `marine-${dock.id}`)));
+    const temporary = !marine.claimed && !retained.includes(car) && retained.length >= MARINE_RETAINED_LIMIT;
+    marine.claimed = !temporary; marine.temporary = temporary;
+    marine.moored = false; marine.retiring = false; marine.panicTimer = 0;
     car.driver = 'player'; car.role = 'parked'; car.route = []; car.aiTimer = 0;
     car.siren = false; car.traffic = undefined;
     Object.assign(s.player, copyPoint(car), { heading: car.heading, vehicleId: car.id, swimming: false, swimStamina: 1 });
     s.foot.dodgeTimer = 0; s.foot.sneaking = false;
     emit(s, 'vehicle', 'enter_vehicle', { text: car.name, ref: skipper ? 'engine-running' : undefined });
     emit(s, 'vehicle', 'marine_boarded', { ref: car.id, text: `${hijacked ? 'Helm taken. ' : ''}W/S throttle & reverse · A/D helm · Space water brake · E leave or board alongside.` });
+    if (temporary && firstClaim) emit(s, 'vehicle', 'marine_temporary_use', { ref: car.id,
+      text: `Temporary use · Your ${MARINE_RETAINED_LIMIT} retained vessels are safe. This boat is saved while you use it and reclaimed after you leave it behind.` });
     if (hijacked || police && firstClaim) {
       const tier = Math.max(police ? 2 : 1, s.wanted.tier);
       if (s.wanted.phase === 'clear' || tier > s.wanted.tier) beginPursuit(s, tier);

@@ -5,7 +5,8 @@ import { clearMarineSegment, findMarineRoute, marineHullFits, marineWaterAt, nea
 import { ensureWatercraft, isWatercraft, marineCanSee, type WatercraftHooks } from './watercraft';
 import type { GameInput, GameState, Vec2, VehicleState, ViewBounds, WorldDefinition } from './types';
 
-// Checkpoints may retain 32 acquired/authored hulls; ambient life still has a bounded reserve.
+// Retained hulls leave room for civilian activity, temporary transport and police responses.
+export const MARINE_RETAINED_LIMIT = 32;
 export const MARINE_VEHICLE_BUDGET = 48;
 const CIVILIAN_BUDGET = 12, POLICE_BUDGET = 3;
 const distance = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.z - b.z);
@@ -31,8 +32,10 @@ const crewRestored = new WeakSet<VehicleState>();
 interface ArrestMemory { wanted: GameState['wanted']; unit: string; target: string; held: number }
 const arrests = new WeakMap<GameState, ArrestMemory>();
 const routinePatrol = (car: VehicleState): boolean => car.id.startsWith('marine-patrol-');
-function marineSlotAvailable(state: GameState, maxVehicles: number): boolean {
-  return state.vehicles.length < maxVehicles && state.vehicles.filter(isWatercraft).length < MARINE_VEHICLE_BUDGET;
+function marineSlotAvailable(state: GameState, maxVehicles: number, reservePolice = false): boolean {
+  const boats = state.vehicles.filter(isWatercraft);
+  const reserved = reservePolice ? Math.max(0, POLICE_BUDGET - boats.filter(car => car.driver === 'police' && car.health > 0).length) : 0;
+  return state.vehicles.length < maxVehicles && boats.length < MARINE_VEHICLE_BUDGET - reserved;
 }
 function marineInterest(point: Vec2): boolean {
   return marineWaterAt(point) || point.z >= MARINE_BOUNDS.minZ - 13
@@ -117,7 +120,7 @@ export function spawnMarinaFleet(state: GameState, world: WorldDefinition, maxVe
   for (const dock of MARINAS) {
     const id = `marine-${dock.id}`;
     if (state.vehicles.some(car => car.id === id)) continue;
-    if (!marineSlotAvailable(state, maxVehicles)) break;
+    if (!marineSlotAvailable(state, maxVehicles, true)) break;
     const crew = dock.kind === 'fishing' || dock.kind === 'work' || dock.id === 'south-ferry';
     const car = createBoat(id, dock.modelId, dock.berth, dock.heading, crew ? 'traffic' : null);
     if (!car) continue;
@@ -126,7 +129,7 @@ export function spawnMarinaFleet(state: GameState, world: WorldDefinition, maxVe
   const director = directorFor(state);
   let count = state.vehicles.filter(car => isWatercraft(car) && car.driver === 'traffic').length;
   for (let index = 0; count < CIVILIAN_BUDGET && index < civilianModels.length
-    && marineSlotAvailable(state, maxVehicles); index++) {
+    && marineSlotAvailable(state, maxVehicles, true); index++) {
     const modelId = civilianModels[index], routeId = index === 3 ? 'outer-bay' : routeForModel(modelId);
     const route = MARINE_ROUTES.find(candidate => candidate.id === routeId)!;
     const waypoint = (index * 3 + 1) % route.points.length, point = route.points[waypoint];
@@ -300,6 +303,17 @@ export function stepMarineTraffic(state: GameState, dt: number, world: WorldDefi
       if (!MARINAS.some(candidate => distance(car, candidate.berth) < 10)) ensureWatercraft(car).moored = false;
     }
   }
+  // Clear abandoned temporary transport before dispatch so a full harbor can
+  // immediately use the released slot. Retained and referenced boats stay put.
+  state.vehicles = state.vehicles.filter(car => {
+    if (!isWatercraft(car) || referenced(state, car) || car.marine?.claimed) return true;
+    if (car.marine?.temporary && car.driver === null && car.health > 0 && !car.damage?.burning && !car.damage?.exploded
+      && !MARINAS.some(dock => car.id === `marine-${dock.id}`) && offscreen(car, state, view)) return false;
+    if (car.marine?.retiring && !routinePatrol(car) && offscreen(car, state, view)) return false;
+    if (car.health > 0) { wreckedSince.delete(car); return true; }
+    const since = wreckedSince.get(car) ?? state.time; wreckedSince.set(car, since);
+    return state.time - since < 110 || !offscreen(car, state, view) || MARINAS.some(dock => car.id === `marine-${dock.id}`);
+  });
   const director = directorFor(state), target = targetOf(state);
   const boats = state.vehicles.filter(isWatercraft), wanted = state.wanted;
   const active = wanted.tier > 0 && wanted.phase !== 'clear' && wanted.phase !== 'cooldown'
@@ -323,17 +337,10 @@ export function stepMarineTraffic(state: GameState, dt: number, world: WorldDefi
       director.nextPolice = state.time + 15;
     } else director.nextPolice = state.time + 2;
   }
-  state.vehicles = state.vehicles.filter(car => {
-    if (!isWatercraft(car) || referenced(state, car) || car.marine?.claimed) return true;
-    if (car.marine?.retiring && !routinePatrol(car) && offscreen(car, state, view)) return false;
-    if (car.health > 0) { wreckedSince.delete(car); return true; }
-    const since = wreckedSince.get(car) ?? state.time; wreckedSince.set(car, since);
-    return state.time - since < 110 || !offscreen(car, state, view) || MARINAS.some(dock => car.id === `marine-${dock.id}`);
-  });
   if (state.time >= director.nextAmbient) {
     director.nextAmbient = state.time + 12;
     const existing = state.vehicles.filter(isWatercraft), civilians = existing.filter(car => car.driver === 'traffic' && car.health > 0);
-    if (civilians.length < CIVILIAN_BUDGET && marineSlotAvailable(state, maxVehicles)) {
+    if (civilians.length < CIVILIAN_BUDGET && marineSlotAvailable(state, maxVehicles, true)) {
       const modelId = civilianModels[director.serial % civilianModels.length], routeId = routeForModel(modelId);
       const circuit = MARINE_ROUTES.find(route => route.id === routeId)!;
       const index = circuit.points.findIndex(point => offscreen(point, state, view) && existing.every(car => distance(car, point) > 23));

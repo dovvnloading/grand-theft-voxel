@@ -69,6 +69,8 @@ export interface HelicopterState {
 export interface MarineState {
   bob: number; previousBob: number; pitch: number; roll: number; throttle: number;
   moored: boolean; claimed: boolean; routeId: string;
+  /** At the retention limit, a borrowed hull remains saved while actively used. */
+  temporary?: boolean;
   panicTimer: number; stuckTimer: number; fireTimer: number; retiring: boolean;
   targetId?: string; berthTimer?: number; repathTimer?: number; signalTimer?: number;
 }
@@ -272,7 +274,7 @@ export interface VehicleSnapshot extends Vec2 {
   /** Absent in older version 1 checkpoints; resolved to the legacy kind's model. */
   modelId?: string;
   flight?: { altitude: number; claimed: boolean };
-  marine?: { claimed: boolean; moored: boolean };
+  marine?: { claimed: boolean; moored: boolean; temporary?: boolean };
   heading: number; health: number; color: number;
   damage?: VehicleDamageState;
 }

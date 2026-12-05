@@ -44,7 +44,10 @@ commits preserved in its pull request.
   pooled wakes and swimmer visuals. Audio has a bounded four-voice marine mixer.
 - Marine chart, berth routing, knots and compass HUD, and compatible saves.
   Up to 32 authored/acquired vessels are retained per checkpoint; total marine
-  population is capped at 48 and also obeys the global vehicle ceiling.
+  population is capped at 48 and also obeys the global vehicle ceiling. At the
+  retention limit, new acquisitions have explicit temporary-use status, remain
+  saved while active, and can be reclaimed only after abandonment offscreen.
+  Civilian replenishment reserves three marine-police slots.
 - Road dispatch cannot remove acquired watercraft. Required companion extractions
   stay on land. Swimming cannot overwrite a safe recovery checkpoint.
 
@@ -54,7 +57,10 @@ The first implementation passed the production build and all 37 existing vehicle
 presentation, catalog, effects and feedback cases. The six existing simulation,
 save, capacity, destruction and storage suites ran 73 cases: 69 passed initially.
 Three failures identified road/harbor patrol role coupling and led to a dedicated
-marine-police role. Their focused rerun is recorded in the pull request.
+marine-police role and an explicit water-response gate. All three now pass their
+focused reruns. The final capacity suite passes all five cases, and the final
+presentation/catalog/effects/feedback rerun again passes all 37 cases. The integrated
+production build passes after preserving main's PR #148 crane-control improvements.
 
 The fourth case, `legacy low-health cold car`, also fails unchanged on the original
 main commit `0abf99fa5b4e26b91412529c4e6b62681c628b16`: it expects an absent burning
@@ -62,6 +68,10 @@ flag while the existing wear path creates `burning: false`. No test was modified
 
 A manual core-simulation rehearsal covered boarding the jet ski, departure,
 turning, braking, offshore checkpoint round-trip, swimming, hijacking an occupied
-fishing boat and dispatch into marine pursuit. Browser visual review of localhost
+fishing boat and dispatch into marine pursuit. A stationary stolen skiff was hailed
+and arrested at 23.05 seconds; a moving stolen jet ski broke sight, entered search
+and cleared pursuit at 24.02 seconds with full health. Ambient-vessel save/reload,
+blocked-ladder clearance and swimmer/hull contact were also rehearsed.
+Browser visual review of localhost
 was blocked by the browser URL policy; hosted gameplay review is tracked separately.
 No new automated checks, assertions, test cases or CI jobs were added.

@@ -354,8 +354,10 @@ function readVehicle(value: unknown, world: WorldDefinition, label: string, mini
   if (car.marine !== undefined) {
     if (!isWatercraftModel(model.id)) fail(`${label} cannot carry marine state.`);
     const data = object(car.marine, `${label} marine state`);
-    if (Object.keys(data).some(key => key !== 'claimed' && key !== 'moored')) fail(`${label} marine state has unknown fields.`);
+    if (Object.keys(data).some(key => key !== 'claimed' && key !== 'moored' && key !== 'temporary')) fail(`${label} marine state has unknown fields.`);
     marine = { claimed: boolean(data.claimed, `${label} ownership`), moored: boolean(data.moored, `${label} mooring`) };
+    if (data.temporary !== undefined) marine.temporary = boolean(data.temporary, `${label} temporary use`);
+    if (marine.claimed && marine.temporary) fail(`${label} cannot be retained and temporary.`);
   } else if (isWatercraftModel(model.id)) marine = { claimed: false, moored: true };
   if (marine && !supportsMarineWorld(world)) fail(`${label} requires harbor water.`);
   const bounds = marine ? MARINE_BOUNDS : world.bounds;

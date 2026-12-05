@@ -792,7 +792,7 @@ export class GameUI {
     this.refs['condition-label'].textContent = flight ? 'AIRFRAME CONDITION' : marine ? 'HULL CONDITION' : vehicle ? 'VEHICLE CONDITION' : 'HEALTH';
     this.refs['condition-value'].textContent = condition + '%'; this.refs['condition-bar'].style.width = condition + '%';
     this.refs['condition-bar'].classList.toggle('damaged', condition < 35);
-    this.refs['vehicle-status'].textContent = marine ? vehicle?.marine?.moored ? 'LINES MADE FAST' : 'HARBOR NAVIGATION'
+    this.refs['vehicle-status'].textContent = marine ? vehicle?.marine?.temporary ? 'TEMPORARY USE · FLEET FULL' : vehicle?.marine?.moored ? 'LINES MADE FAST' : 'HARBOR NAVIGATION'
       : swimming ? state.player.sprinting ? 'FAST SWIM · USING STAMINA' : state.player.moving ? 'SWIMMING' : 'TREADING WATER'
       : flight ? flight.grounded ? flight.altitude > 1 ? 'EXIT AT GROUND LEVEL' : 'LANDED · EXIT WHEN STOPPED' : 'LAND GENTLY TO EXIT'
       : vehicle ? condition < 25 ? 'ENGINE DAMAGE'
