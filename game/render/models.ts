@@ -1268,7 +1268,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   const { spec, visual } = definition;
   const w = spec.width, l = spec.length, h = visual.height;
   const style = visual.body, variant = visual.variant;
-  const breakup = vehicleBreakupParts({ kind, modelId });
+  const breakup = vehicleBreakupParts({ kind, modelId: definition.id });
   const breakupPart = (id: number) => breakup.find(part => part.id === id);
   const trim = vehicleTrim;
   const g = new THREE.Group(); g.name = `vehicle-${definition.id}`;
