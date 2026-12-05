@@ -175,7 +175,8 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   const partner = state.partner?.phase !== 'idle' ? partnerView(state) : null;
   if (partner?.active && partner.target) {
     const target = partner.target;
-    mapSign('companion', x(target.x), z(target.z), full ? 20 : 23, partner.health <= 0 ? '#f2bdcb' : CHART_INK.stock);
+    const needsHelp = partner.health <= 0;
+    mapSign(needsHelp ? 'ride-rescue' : 'ride-crew', x(target.x), z(target.z), full ? 20 : 23, needsHelp ? '#f2bdcb' : CHART_INK.stock);
     if (full) tag(`${partner.name.toUpperCase()} · ${partner.statusLabel.toUpperCase()}`, x(target.x) + 14 * symbolScale, z(target.z), '#e8d6dc');
   }
   const racing = streetRaceView(state);

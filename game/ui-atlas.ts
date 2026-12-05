@@ -324,7 +324,7 @@ export class AtlasController {
       button.setAttribute('aria-pressed', String(button.dataset.atlasCategory === category));
     }
     const rows = this.filtered.slice(0, this.rowsShown);
-    const signature = `${category}|${query}|${this.selectedId}|${this.rowsShown}|${rows.map(place => `${place.id}:${place.name}:${place.available}:${saved.has(place.id)}:${Math.round(distance(position, place.position) / 10)}`).join('|')}`;
+    const signature = `${category}|${query}|${this.selectedId}|${this.rowsShown}|${rows.map(place => `${place.id}:${place.name}:${place.icon}:${place.available}:${saved.has(place.id)}:${Math.round(distance(position, place.position) / 10)}`).join('|')}`;
     if (signature !== this.listSignature) {
       const previous = this.results.querySelector<HTMLButtonElement>(':focus')?.dataset.atlasSelect;
       this.listSignature = signature;

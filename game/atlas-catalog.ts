@@ -235,7 +235,7 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
 
   const partner = state.partner?.phase !== 'idle' ? partnerView(state) : null;
   if (partner?.active && partner.target) add({ id: `partner:${partner.lead}`, name: `${partner.name} · Ride Together`,
-    category: 'personal', position: partner.target, icon: 'companion', description: partner.detail,
+    category: 'personal', position: partner.target, icon: partner.health <= 0 ? 'ride-rescue' : 'ride-crew', description: partner.detail,
     status: partner.statusLabel, available: true });
 
   for (const race of STREET_RACES) {

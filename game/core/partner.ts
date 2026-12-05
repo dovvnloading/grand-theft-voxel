@@ -1,4 +1,4 @@
-import { PARTNER_PEOPLE, PARTNER_STATUS, PARTNER_TUNING as T } from '../partner-content';
+import { PARTNER_PEOPLE, PARTNER_PROMPTS, PARTNER_STATUS, PARTNER_TUNING as T } from '../partner-content';
 import type { PartnerAction, PartnerCommandResult, PartnerHooks, PartnerProgress, PartnerResume, PartnerState, PartnerStatus, PartnerView } from '../partner-types';
 import { activeProtagonist, protagonistSwitchReason } from '../protagonists';
 import { inOpenLand } from '../regions/world';
@@ -420,9 +420,9 @@ function nearby(s: GameState, actor: NpcState, w: WorldDefinition, radius: numbe
 export function partnerPrompt(s: GameState, w: WorldDefinition): string | null {
   const p = s.partner, actor = partnerActor(s);
   if (!p?.lead || !actor || s.recoveryTimer > 0) return null;
-  const name = PARTNER_PEOPLE[p.lead].name;
-  if (actor.health <= 0 && nearby(s, actor, w, T.rescueRadius)) return `Hold USE · help ${name} up · ${T.rescueSeconds} seconds`;
-  if (p.phase === 'rendezvous' && nearby(s, actor, w, T.joinRadius)) return `Head out with ${name}`;
+  const prompts = PARTNER_PROMPTS[p.lead];
+  if (actor.health <= 0 && nearby(s, actor, w, T.rescueRadius)) return prompts.rescue;
+  if (p.phase === 'rendezvous' && nearby(s, actor, w, T.joinRadius)) return prompts.meet;
   return null;
 }
 export function interactPartner(s: GameState, w: WorldDefinition, h: PartnerHooks): boolean {
@@ -753,7 +753,8 @@ export function partnerObjective(s: GameState): Objective | null {
   if (!p?.lead || !actor || p.phase === 'idle' || !p.tracked) return null;
   if (actor.vehicleId && actor.vehicleId === s.player.vehicleId && actor.health > 0) return null;
   const name = PARTNER_PEOPLE[p.lead].name;
-  return { title: actor.health <= 0 ? `Help ${name} up` : p.phase === 'rendezvous' ? `Meet ${name}` : `Return to ${name}`,
+  const partner = actor.health <= 0 ? 'rescue' : p.phase === 'rendezvous' ? 'meet' : 'return';
+  return { partner, title: partner === 'rescue' ? `Help ${name} up` : partner === 'meet' ? `Meet ${name}` : `Return to ${name}`,
     detail: actor.health <= 0 ? 'Stand close and hold USE for three seconds. Taking a hit or moving interrupts the rescue.' :
       p.phase === 'rendezvous' ? 'Meet on foot and use the interaction prompt to head out together.' : p.reason,
     target: point(actor), label: `${name.toUpperCase()} · RIDE TOGETHER`, progress: actor.health <= 0 ? p.rescue / T.rescueSeconds : 0 };

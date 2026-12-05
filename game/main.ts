@@ -965,7 +965,7 @@ function handleAction(action: string, value?: string): void {
         screen('game');
       } else if (value === 'summon') screen('game');
       // Lifecycle events save on their own; orders ride along with the next routine save.
-    } else ui.notify(result.message, 'RIDE TOGETHER', 5);
+    } else ui.notify(result.message, 'RIDE TOGETHER', 5, 'ride-crew');
     ui.partner.render(state); return;
   }
   if (action === 'atlas-follow') { if (started && ui.screen === 'map') { clearPartnerRoute(); screen('game'); } return; }
@@ -1729,7 +1729,10 @@ function handleEvent(event: GameEvent): void {
   if (event.key.startsWith('partner_') && !event.shot && !event.impact && !event.effect) {
     // In-character lines play as captions; instructions and status changes stay notices.
     if (event.text && event.speaker) ui.queueDialogue([{ speaker: event.speaker, text: event.text }]);
-    else if (event.text) ui.notify(event.text, 'RIDE TOGETHER', event.key === 'partner_downed' ? 7 : 4);
+    else if (event.text) {
+      const rescue = event.key === 'partner_downed' || event.key === 'partner_revived';
+      ui.notify(event.text, 'RIDE TOGETHER', event.key === 'partner_downed' ? 7 : 4, rescue ? 'ride-rescue' : 'ride-crew');
+    }
     if (event.key === 'partner_downed') audio.play('alert');
     else if (['partner_joined', 'partner_revived', 'partner_arrived', 'partner_resumed', 'partner_swapped'].includes(event.key)) audio.play('interact');
     if (PARTNER_SAVE_EVENTS.has(event.key)) saveCheckpoint();

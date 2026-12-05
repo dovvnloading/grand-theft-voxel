@@ -5,7 +5,7 @@ const commands: [string, Sign, string][] = [
   ['save-archive', 'journal', 'Save / Load'],
   ['map', 'map', 'Street atlas'],
   ['pager', 'belt-pager', 'Pager · messages'],
-  ['partner', 'companion', 'Ride Together · Partner'],
+  ['partner', 'ride-crew', 'Ride Together · Partner'],
   ['rivals', 'journal', 'Underworld Rivals · Crew dossiers'],
   ['workshop', 'bell-auto', 'Bell Auto · Personal garage'],
   ['classifieds', 'motor-ads', 'Evening Register · Motor classifieds'],

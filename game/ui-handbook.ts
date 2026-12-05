@@ -75,7 +75,8 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
       <dt><kbd data-binding="reload">X</kbd></dt><dd>Reload from your reserve. Restock on foot at the yard repair bay for $35 when the heat is clear.</dd>
       <dt><kbd data-binding="handbrake">SPACE</kbd></dt><dd>Dodge in your movement direction. Wait for the ready indicator between dodges.</dd>
       <dt><kbd data-binding="sneak">C</kbd></dt><dd>Hold to sneak. With a ranged weapon drawn, settle into nearby solid cover. Controller: hold LT. Touch: hold COVER.</dd>
-      <dt><kbd data-binding="command">Q</kbd></dt><dd>Ask Kian to wait or follow within earshot. At a staffed cash counter, hold to demand the till instead.</dd></dl>
+      <dt><kbd data-binding="command">Q</kbd></dt><dd>Ask your partner to wait or follow within earshot. At a staffed cash counter, hold to demand the till instead.</dd></dl>
+      <h3>${sign('ride-crew')} RIDE TOGETHER</h3><p>Open Ride Together from Pause to meet the other lead or call them a cab. On the street, select their card to set orders or locate them. If they go down, stand beside them and hold <kbd data-binding="interact">E</kbd>, Y on a controller or USE on touch to help them up.</p>
       <h3>WORK THE ANGLES</h3>
       <p>Draw a firearm or throwable, approach a solid wall or a stationary road vehicle, then hold <kbd data-binding="sneak">C</kbd> / LT / COVER. Move along its face to find a clear firing angle. The cover readout shows when you are tucked in, blocked or exposed.</p>
       <p>Hold RMB, aim the right stick, hold a touch aim point or fire to peek. Release your aim and trigger to return to cover. Reloading brings you back in. Rise over low cover or move to a corner at a tall wall; a shot still needs a clear path.</p>

@@ -35,12 +35,18 @@ const surveyNames = [
   'boat-bearing', 'aircraft-bearing', 'map-search', 'arrival',
 ] as const;
 
-export type Sign = typeof signNames[number] | typeof cityNames[number] | typeof serviceNames[number] | typeof surveyNames[number];
+const partnerNames = [
+  'ride-crew', 'ride-meet', 'ride-cab', 'ride-follow',
+  'ride-hold', 'ride-guard', 'ride-quiet', 'ride-part-ways',
+  'ride-board', 'ride-seat', 'ride-rescue', 'ride-standby',
+] as const;
+
+export type Sign = typeof signNames[number] | typeof cityNames[number] | typeof serviceNames[number] | typeof surveyNames[number] | typeof partnerNames[number];
 export const interfaceArt = (name: string) => (import.meta.env?.BASE_URL ?? './') + 'interface/' + name;
 
 interface SignPlate { file: string; cell: number; rows: number; }
 const plates = new Map<Sign, SignPlate>();
-for (const [names, file] of [[signNames, 'signs.webp'], [cityNames, 'display/city-signs.webp'], [serviceNames, 'display/motor-and-city-signs.webp'], [surveyNames, 'display/survey-signs.webp']] as const) {
+for (const [names, file] of [[signNames, 'signs.webp'], [cityNames, 'display/city-signs.webp'], [serviceNames, 'display/motor-and-city-signs.webp'], [surveyNames, 'display/survey-signs.webp'], [partnerNames, 'display/ride-together-signs.webp']] as const) {
   names.forEach((name, cell) => plates.set(name, { file, cell, rows: names.length / 4 }));
 }
 
@@ -54,6 +60,13 @@ export function sign(name: Sign, extraClass = ''): string {
   // Pin DOM masks to the document so built CSS under assets/ uses the same sheet.
   const sheet = typeof document === 'undefined' ? art : new URL(art, document.baseURI).href;
   return `<i aria-hidden="true" class="ui-sign ${extraClass}" style="--sign-sheet:url('${sheet}');--sign-height:${rows * 100}%;--sign-x:${x}%;--sign-y:${y}%"></i>`;
+}
+
+/** Keep the live readout in place and replace its mark only on a symbol change. */
+export function setSign(slot: HTMLElement, name: Sign): void {
+  if (slot.dataset.sign === name) return;
+  slot.innerHTML = sign(name);
+  slot.dataset.sign = name;
 }
 
 // Cache small tinted stamps once. Both map scales use the same source silhouettes.

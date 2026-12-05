@@ -1,5 +1,6 @@
 import { PagerPanel } from './ui-pager';
 import { PartnerUI } from './ui-partner';
+import { PARTNER_PROMPTS } from './partner-content';
 import { RivalsUI } from './ui-rivals';
 import { pocketAlignment } from './core/fork-pockets';
 import { drivingFridayLift, FRIDAY } from './friday-list';
@@ -13,7 +14,7 @@ import { clinicDeliveryRoute, rateCollisionWorld } from './core/retaliation-rate
 import { openMenuPage } from './ui-menu-print';
 import { ANIMAL_SPECIES } from './core/animal-catalog';
 import { drawYardMap, updateYardControls } from './ui-yard';
-import { sign, interfaceArt, signArtEpoch } from './ui-art';
+import { sign, setSign, type Sign, interfaceArt, signArtEpoch } from './ui-art';
 import { vehicleFeedback } from './vehicle-feedback';
 import { HELIPADS, HELIPAD_STATUS_LABEL, helipadStatus, type Helipad } from './helicopter-content';
 import { FLIGHT_CEILING } from './core/helicopters';
@@ -511,7 +512,13 @@ export class GameUI {
     this.refs['start-btn'].className = 'text-button new-shift';
     this.refs['start-btn'].innerHTML = `<span>${this.refs['start-btn'].dataset.newGameLabel ?? 'NEW GAME'}</span>${sign('right')}`;
   }
-  notify(text: string, label = 'PAGER', duration = 5): void { this.refs['notification-label'].textContent = label; this.refs['notification-text'].textContent = text; this.refs.notification.hidden = false; this.toastTime = duration; }
+  notify(text: string, label = 'PAGER', duration = 5, icon: Sign = 'pager'): void {
+    setSign(this.refs['notification-sign'], icon);
+    this.refs['notification-label'].textContent = label;
+    this.refs['notification-text'].textContent = text;
+    this.refs.notification.hidden = false;
+    this.toastTime = duration;
+  }
   /** Routine search traffic must not overwrite a story, an arrest warning or a physical hazard. */
   notifyPoliceHunt(text: string, simulationTime: number): boolean {
     if (this.screen !== 'game' || this.dialogueBusy || this.toastTime > 0 && this.refs['notification-label'].textContent !== 'POLICE SEARCH') return false;
@@ -733,7 +740,7 @@ export class GameUI {
     if (this.screen === 'pool') this.pool.updatePanel(state);
     this.pool.updateHud(state, this.screen === 'game', this.viewport.clientWidth < this.viewport.clientHeight * .92);
     this.rare.update(state,this.screen);
-    this.partner.update(state, this.refs['arsenal-menu'].hidden ? this.screen : 'armory', gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), gamepad ? 'X' : keyLabel(this.settings.bindings.command));
+    this.partner.update(state, this.refs['arsenal-menu'].hidden ? this.screen : 'armory', gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), gamepad ? 'X' : keyLabel(this.settings.bindings.command), gamepad);
     this.rivals.update(state, this.refs['arsenal-menu'].hidden ? this.screen : 'armory');
     this.rampage.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     this.racing.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden && !this.refs.hud.classList.contains('has-rampage-view'));
@@ -803,6 +810,8 @@ export class GameUI {
     const waterLanding = atlasPlan ? undefined : swimming ? nearestMarina(position)
       : marine && (!target || !marineWaterAt(target)) ? nearestMarina(target ?? position) : undefined;
     const navigationTarget = waterLanding?.berth ?? target;
+    const partnerDestination = navigationTarget === objective.target ? objective.partner : undefined;
+    setSign(this.refs['objective-destination-mark'], partnerDestination === 'rescue' ? 'ride-rescue' : partnerDestination === 'meet' ? 'ride-meet' : partnerDestination ? 'ride-crew' : 'diamond');
     this.refs['map-clear-helipad'].hidden = !helipadWaypoint;
     this.refs['map-clear-supply'].hidden = !waypoint;
     if (waypoint) this.refs['map-clear-supply'].textContent = 'Clear route to ' + waypoint.place;
@@ -879,6 +888,12 @@ export class GameUI {
       this.refs['objective-id'].textContent = 'ON THE STREET';
       this.refs['objective-count'].textContent = objective.label;
       this.refs['objective-count'].classList.remove('urgent', 'stroke-ready');
+    } else if (objective.partner) {
+      this.refs['objective-id'].textContent = 'RIDE TOGETHER';
+      if (objective.partner === 'rescue') this.refs['objective-detail'].textContent = objective.detail.replace('USE', this.partner.interactionLabel);
+      this.refs['objective-count'].textContent = objective.partner === 'rescue' ? 'HELP UP' : objective.partner === 'meet' ? 'MEET UP' : 'REGROUP';
+      this.refs['objective-count'].classList.toggle('urgent', objective.partner === 'rescue');
+      this.refs['objective-count'].classList.remove('stroke-ready');
     } else if (nextStory && showingStory) {
       this.refs['objective-id'].textContent = nextStory.toUpperCase()+' / '+PEOPLE_JOBS[nextStory].title.toUpperCase();
       this.refs['objective-count'].textContent = state.story.stage.endsWith('_offer')?'STORY LEAD':Math.round(objective.progress*100)+'%';
@@ -1035,8 +1050,12 @@ export class GameUI {
       : vehicle.id === 'm02-freight' && !state.campaign.m02Complete ? state.campaign.partnerRescued ? 'LOU ABOARD' : state.campaign.m02Choice === 'partner' ? 'SEAT CLEARED FOR LOU' : 'FREIGHT / BONUS LOAD'
         : state.peds.some(ped => ped.role === 'worker' && ped.vehicleId === vehicle.id && ped.mode === 'riding') ? 'KIAN ABOARD' : roadCondition : state.foot.cover ? state.foot.cover.exposure > .12 ? 'COVER / EXPOSED' : 'IN COVER' : state.foot.sneaking ? 'MOVING QUIETLY' : state.foot.dodgeTimer > 0 ? 'DODGING' : state.player.sprinting ? 'ON FOOT / SPRINTING' : 'ON FOOT';
     const prompt = interactionPrompt(state, WORLD);
+    const lines = state.partner?.lead ? PARTNER_PROMPTS[state.partner.lead] : undefined;
+    const partnerCue = !lines ? undefined : prompt === lines.meet ? 'ride-meet' : prompt === lines.rescue ? 'ride-rescue' : undefined;
+    this.refs['interaction-partner-mark'].hidden = !partnerCue;
+    if (partnerCue) setSign(this.refs['interaction-partner-mark'], partnerCue);
     this.refs.interaction.hidden = !prompt || this.screen !== 'game'; this.refs['interaction-text'].textContent = prompt&&(state.regional?.finale&&finalePrompt(state)?this.endingDepartureLine(state)??prompt:prompt);
-    this.refs['interaction-key'].textContent = interactionKey;
+    this.refs['interaction-key'].textContent = partnerCue ? this.partner.interactionLabel : interactionKey;
     this.refs['driving-hint'].hidden = !flight && !onWater && state.time > 45 || !!this.currentLine;
     if (holiday) {
       this.refs['vehicle-status'].textContent = state.player.sprinting ? 'ISLAND / RUNNING' : 'ISLAND / ON FOOT';
@@ -1220,7 +1239,7 @@ export class GameUI {
 
   private updateJournal(state: GameState): void {
     this.rivals.update(state, this.screen);
-    this.partner.update(state, this.screen, this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact), this.promptMode.startsWith('true:') ? 'X' : keyLabel(this.settings.bindings.command));
+    this.partner.update(state, this.screen, this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact), this.promptMode.startsWith('true:') ? 'X' : keyLabel(this.settings.bindings.command), this.promptMode.startsWith('true:'));
     this.rare.update(state,this.screen);
     this.rampage.update(state, this.screen, this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     this.racing.update(state, this.screen, this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden && !this.refs.hud.classList.contains('has-rampage-view'));
@@ -1231,6 +1250,7 @@ export class GameUI {
       this.refs['pause-objective'].textContent = objective.title;
       this.refs['pause-detail'].textContent = objective.detail;
       this.refs['pause-district'].textContent = 'CROWN SERVICE YARD';
+      this.refs['pause-art'].classList.remove('partner-shot');
       (this.refs['pause-art'] as HTMLImageElement).src = interfaceArt('display/breakwater.webp');
       return;
     }
@@ -1240,15 +1260,17 @@ export class GameUI {
     this.refs['home-route'].hidden = state.safehouse.stage !== 'home' || !!state.safehouse.inside || !betweenJobs(state);
     this.refs['home-route'].textContent = state.trackHome ? 'Clear route home' : 'Route home';
     const objective = objectiveFor(state, WORLD);
-    const art = state.safehouse.inside ? 'menus/cabinet' : state.mission.stage === 'offer' ? 'payphone' : 'ledger';
+    const partnerBrief = !!objective.partner && !this.helipadWaypoint;
+    const art = partnerBrief ? 'menus/ride-together' : state.safehouse.inside ? 'menus/cabinet' : state.mission.stage === 'offer' ? 'payphone' : 'ledger';
     const missionArt = this.refs['pause-art'] as HTMLImageElement;
+    missionArt.classList.toggle('partner-shot', partnerBrief);
     const source = interfaceArt('display/' + art + '.webp');
     if (missionArt.getAttribute('src') !== source) missionArt.setAttribute('src', source);
     const routePad = this.helipadWaypoint;
     this.refs['pause-objective'].textContent = routePad?.name ?? objective.title;
     this.refs['journal-title'].textContent = routePad?.name ?? objective.title;
     const interactionKey = this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact);
-    const journal = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
+    const journal = objective.partner === 'rescue' ? objective.detail.replace('USE', this.partner.interactionLabel) : objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
     this.refs['journal-text'].textContent = routePad ? `${routePad.description} ${HELIPAD_STATUS_LABEL[helipadStatus(routePad, state.vehicles)]}.` : journal;
     this.refs['pause-detail'].textContent = this.refs['journal-text'].textContent;
     this.refs['pause-district'].textContent = this.refs.district.textContent;

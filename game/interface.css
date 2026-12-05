@@ -68,6 +68,9 @@
   font-family: var(--typewriter);
 }
 .objective-panel h2 { font-family: Georgia, serif; font-weight: bold; }
+#notification-sign, #objective-destination-mark { display: inline-flex; }
+#objective-destination-mark { flex: none; }
+#objective-destination-mark .ui-sign { width: 100%; height: 100%; }
 .objective-pin, .minimap-top .ui-sign, .minimap-bottom .ui-sign { width: 13px; height: 13px; color: var(--highlight); margin: 0; }
 .minimap-bottom span:first-child .ui-sign { color: var(--paper); }
 .destination-chevron { width: 16px; height: 16px; transform: rotate(90deg); }

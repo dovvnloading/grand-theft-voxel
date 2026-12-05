@@ -1,4 +1,4 @@
-import { sign } from './ui-art';
+import { setSign, sign } from './ui-art';
 import type { GameState } from './core/types';
 import { streetMark } from './core/samaritan';
 import { keyLabel, type Bindings, type PointerPosition } from './input';
@@ -54,6 +54,19 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
   refs['vehicle-cluster'].classList.toggle('on-foot', foot);
   refs['foot-controls'].hidden = !foot;
   refs['touch-foot-actions'].hidden = !foot;
+  if (foot) {
+    const partner = state.partner;
+    const canOrder = partner?.phase === 'together' && partner.status !== 'downed' && partner.status !== 'reviving'
+      && !state.trafficLaw?.stop && !state.noScript?.active && !state.holdups.active;
+    const action = canOrder ? (partner.order === 'follow' ? 'Wait' : 'Follow') : 'Follow / wait';
+    const label = refs['touch-partner-label'];
+    if (label.textContent !== action) {
+      label.textContent = action;
+      refs['touch-partner-order'].setAttribute('aria-label', action === 'Follow / wait'
+        ? 'Ask your partner to follow or wait' : `Ask your partner to ${action.toLowerCase()}`);
+      setSign(refs['touch-partner-sign'], !canOrder ? 'ride-crew' : partner.order === 'follow' ? 'ride-hold' : 'ride-follow');
+    }
+  }
   // Street-supply weapon card (the locker's eight) and the catalog panel (45 items) share the on-foot HUD.
   // Only one is ever drawn; the drawn one owns the trigger label, readiness and reticle.
   const arsenal = state.arsenal, streetId = arsenal.equipped;

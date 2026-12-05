@@ -32,6 +32,15 @@ export const PARTNER_PEOPLE: Readonly<Record<Protagonist, {
   },
 };
 
+function streetPrompts(name: string) {
+  return { meet: `Head out with ${name}`, rescue: `Help ${name} up · hold for ${PARTNER_TUNING.rescueSeconds} seconds` };
+}
+
+export const PARTNER_PROMPTS = {
+  mara: streetPrompts(PARTNER_PEOPLE.mara.name),
+  kian: streetPrompts(PARTNER_PEOPLE.kian.name),
+};
+
 export const PARTNER_STATUS: Readonly<Record<PartnerStatus, string>> = {
   idle: 'Between outings', rendezvous: 'Meet up', following: 'With you', holding: 'Holding position',
   boarding: 'Getting in', riding: 'Riding with you', separated: 'Waiting for you', defending: 'Watching your back',

@@ -318,6 +318,7 @@ export interface GameEvent {
   };
 }
 export interface Objective {
+  partner?: 'meet' | 'return' | 'rescue';
   friday?: true;
   industrial?: string;
   business?: import('../business-types').BusinessId;
