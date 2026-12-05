@@ -135,7 +135,7 @@
 .open-file-history-empty { margin-top:11px!important; color:#646367; font:13px/1.6 Georgia,serif; }
 .open-file-footer { display:flex; align-items:center; justify-content:space-between; flex:none; gap:18px; padding:12px 24px; border-top:1px solid #a1a0a4; background:#cccbcf; color:#4d4c50; font:700 10px/1.5 var(--typewriter,monospace); letter-spacing:.04em; }
 .open-file-footer>span:last-child { margin-left:auto; white-space:nowrap; }
-.open-file-footer kbd { padding:2px 5px; border:1px solid #8d8c90; background:#e2e1e5; font:inherit; }
+.open-file-footer kbd { padding:2px 5px; border:1px solid #8d8c90; background:#e2e1e5; color:#29282c; font:inherit; }
 .open-file-hud { display:flex; align-items:center; justify-content:space-between; gap:9px; width:100%; min-height:44px; margin-top:10px; padding:8px 0 0; border:0; border-top:1px solid #d1b5bd3b; color:#f4bed0; background:transparent; text-align:left; pointer-events:auto; }
 .open-file-hud .ui-sign { flex:none; width:16px; height:16px; }
 .open-file-hud>span { display:flex; flex:1; flex-direction:column; gap:4px; min-width:0; }

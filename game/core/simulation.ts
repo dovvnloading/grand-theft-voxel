@@ -306,7 +306,9 @@ function spawnTraffic(s: GameState, w: WorldDefinition) {
     const innerEdge = spaces[Math.floor(i * spaces.length / targets.parked)];
     const model = selectVehicleModel({ source: 'parked', district: districtAt(innerEdge.x, innerEdge.z)?.id }, random(s));
     if (!model) continue;
-    const point = { x: innerEdge.x + model.spec.width / 2, z: innerEdge.z };
+    // Keep the whole body on the asphalt: the outer flank stops just inside the curb.
+    const curbSide = innerEdge.x - parkingInnerEdge + w.roads.width / 2 - .2;
+    const point = { x: Math.min(innerEdge.x + model.spec.width / 2, curbSide - model.spec.width / 2), z: innerEdge.z };
     if (s.vehicles.some(car => distance(car, point) < 8) || !clearIndexedRouteSegment(point, point, w, index, 2.7)) continue;
     const car = vehicle(`city-parked-${i}`, model.kind, 'parked', point, i % 2 ? Math.PI : 0, model.id);
     if (model.visual.livery === 'none') car.color = civilianPaint(car.id, model);

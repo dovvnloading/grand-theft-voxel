@@ -300,6 +300,9 @@ export class GameUI {
   showStoreDirectory(weaponsOnly = false): void {
     const directory = this.refs[weaponsOnly ? 'store-directory' : 'clothing-directory'];
     (this.refs['store-directory'] as HTMLDetailsElement).open = weaponsOnly;
+    // Both directories live inside the atlas's collapsed records drawer.
+    const records = directory.closest<HTMLDetailsElement>('details.atlas-records');
+    if (records) records.open = true;
     if (this.lastState) this.updateStoreDirectory(this.lastState);
     requestAnimationFrame(() => {
       directory.scrollIntoView({ block: 'nearest' });

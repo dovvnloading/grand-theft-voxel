@@ -67,7 +67,7 @@ a { color: var(--highlight); }
 .primary-button { min-height: 68px; width: 350px; max-width: 100%; display: inline-flex; justify-content: space-between; align-items: center; gap: 22px; padding: 16px 22px; border: 1px solid var(--accent); background: var(--accent); color: var(--surface); text-align: left; font-size: 11px; font-weight: 800; letter-spacing: .09em; transition: background .18s ease, border-color .18s ease, box-shadow .18s ease; }
 .primary-button:hover { background: #afafb2; border-color: #afafb2; box-shadow: 0 5px 26px rgb(var(--accent-rgb) / .11); }
 .primary-button small { display: block; margin-top: 7px; font-size: 7px; font-weight: 600; letter-spacing: .11em; opacity: .72; line-height: 1.4; }
-.button-arrow, .primary-button > span:last-child:not(:first-child) { font-size: 25px; font-weight: 400; line-height: 1; }
+.button-arrow, .primary-button:not(.archive-button) > span:last-child:not(:first-child) { font-size: 25px; font-weight: 400; line-height: 1; }
 #continue-btn:not([hidden]) + #start-btn { display: flex; align-items: center; justify-content: space-between; width: 350px; max-width: 100%; min-height: 32px; margin-top: 8px; background: rgb(var(--surface-rgb) / .6); border: 1px solid var(--rule); color: var(--paper); padding: 8px 13px; font-size: 8px; }
 #continue-btn:not([hidden]) + #start-btn small { display: none; }
 #continue-btn:not([hidden]) + #start-btn:hover { background: rgb(var(--accent-rgb) / .12); border-color: var(--accent); }

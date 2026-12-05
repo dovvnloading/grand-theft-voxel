@@ -89,6 +89,11 @@ export function bakeDistrictIrradiance(bounds: CityBounds, obstacles: readonly L
     const cx = (lamp.x - x0) / cell - .5, cz = (lamp.z - z0) / cell - .5;
     const xMax = Math.min(width - 1, Math.ceil(cx + radius / cell));
     const zMax = Math.min(depth - 1, Math.ceil(cz + radius / cell));
+    // A fixture under a canopy must not light that canopy's top. Within covered cells, keep
+    // only the level slabs that sit wholly below the cover; the roof samples the slab above.
+    const lx = Math.round(cx), lz = Math.round(cz);
+    const cover = lx >= 0 && lz >= 0 && lx < width && lz < depth ? heights[lz * width + lx] : 0;
+    const covered = cover > lamp.height;
     for (let z = Math.max(0, Math.floor(cz - radius / cell)); z <= zMax; z++) {
       for (let x = Math.max(0, Math.floor(cx - radius / cell)); x <= xMax; x++) {
         const dx = (x - cx) * cell, dz = (z - cz) * cell, horizontal = dx * dx + dz * dz;
@@ -96,6 +101,7 @@ export function bakeDistrictIrradiance(bounds: CityBounds, obstacles: readonly L
         for (let k = 0; k < levels.length; k++) {
           const dy = levels[k] - lamp.height, dist2 = horizontal + dy * dy;
           if (dist2 >= radius * radius) continue;
+          if (covered && heights[z * width + x] > lamp.height && (levels[k + 1] ?? Infinity) > cover) continue;
           let visibility = 1;
           const steps = Math.ceil(Math.sqrt(horizontal) / cell);
           for (let j = 1; j < steps; j++) {

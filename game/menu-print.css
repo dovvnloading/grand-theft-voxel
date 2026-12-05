@@ -47,7 +47,7 @@
 .menu-mast .close-button:hover { border-image-source: var(--menu-selected); color: #1e1e21; }
 .modal.indexed-menu { width: min(890px,100%); height: min(580px,calc(100dvh - 60px)); padding: 0; display: grid; grid-template-columns: minmax(220px,.82fr) minmax(0,1.3fr); overflow: hidden; }
 .book-index { min-height: 0; display: flex; flex-direction: column; overflow: auto; }
-.book-index .menu-mast { margin: 0; min-height: 140px; flex: 1; padding: 18px 22px; }
+.book-index .menu-mast { margin: 0; min-height: 140px; flex: 1 0 auto; padding: 18px 22px; }
 .book-index .mast-art { width: 100%; object-position: center; }
 .book-index .menu-mast::before { background: linear-gradient(0deg,#1b1b1efc 0%,#1b1b1eac 25%,transparent 65%); }
 .book-index nav { padding: 14px; display: grid; gap: 5px; }
@@ -139,7 +139,7 @@
 .shift-resume:hover { background: #efeff2; }
 .shift-links { display: grid; grid-template-columns: 1fr 1fr; gap: 0 13px; }
 .shift-links button, .shift-exits button { display: flex; align-items: center; text-align: left; gap: 9px; min-height: 49px; color: #e9e9ec; }
-.shift-links button { font: 600 clamp(14px,1.35vw,18px)/1.15 Arial,sans-serif; border-bottom: 1px solid #69696c; }
+.shift-links button { padding-block: 7px; font: 600 clamp(14px,1.35vw,18px)/1.15 Arial,sans-serif; border-bottom: 1px solid #69696c; }
 .shift-links button .ui-sign { width: 20px; height: 20px; color: #c1c1c4; }
 .shift-exits { display: flex; justify-content: space-between; gap: 8px; }
 .shift-exits button { font: 12px/1.15 Arial,sans-serif; color: #d3d3d6; }
