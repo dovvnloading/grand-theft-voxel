@@ -2,12 +2,18 @@ import { PEOPLE_TIMES } from './people-cues';
 import { dialogueFile, dockExcerpt, shelterExcerpt, SCENE_TIMES, type OpeningScene } from './prologue-cues';
 import type { Vec2 } from './core/types';
 
+/** How long a line waits for its recording before captions run on their own clock. */
+const DECODE_WAIT = 4;
 const waitsForDecode=(key:string)=>key.startsWith('no-script-')||key.startsWith('late-drop-')||key.startsWith('ind-')||key.startsWith('hw_')||key.startsWith('av_')||key.startsWith('av6_')||key.startsWith('end_')||key.startsWith('witness_');
 
 /** A scene keeps a single audio clock across all of its speaker turns. */
 export class OpeningVoicePlayer {
   private buffers = new Map<string, AudioBuffer>();
   private requested = new Set<string>();
+  /** Scenes whose recording failed to load or decode; their captions run on their own clock. */
+  private failed = new Set<string>();
+  private playedAt = 0;
+  private captionClock = false;
   private sharedTakes=new Map<string,Promise<AudioBuffer>>();
   private abort = new AbortController();
   private source?: AudioBufferSourceNode;
@@ -32,7 +38,7 @@ export class OpeningVoicePlayer {
 
   prepare(scene: string, file: string): void {
     if (this.requested.has(scene) || !this.context.decodeAudioData) return;
-    this.requested.add(scene);
+    this.requested.add(scene); this.failed.delete(scene);
     const base = import.meta.env?.BASE_URL ?? './';
     const excerpt = dockExcerpt(scene)??shelterExcerpt(scene);
     const decode = async () => {
@@ -46,19 +52,29 @@ export class OpeningVoicePlayer {
       if (this.abort.signal.aborted || !this.requested.has(scene)) return;
       this.buffers.set(scene, buffer);
       if (scene === this.scene && !this.paused) {
-        if (excerpt || waitsForDecode(scene)) this.origin = this.context.currentTime - this.offset;
+        // A late recording joins the line where the captions already are; it never restarts it.
+        if ((excerpt || waitsForDecode(scene)) && !this.captionClock) this.origin = this.context.currentTime - this.offset;
         this.startSource();
       }
     }).catch(() => {
-      this.requested.delete(scene);
+      this.requested.delete(scene); this.failed.add(scene);
       if (this.sharedTakes.get(file)===take)this.sharedTakes.delete(file);
     });
   }
 
   get time(): number | undefined {
     if (!this.scene || this.context.state !== 'running') return undefined;
-    if (this.paused || (dockExcerpt(this.scene) || waitsForDecode(this.scene) && this.requested.has(this.scene)) && !this.buffers.has(this.scene)) return this.offset;
-    return this.context.currentTime - this.origin;
+    if (this.paused) return this.offset;
+    const now = this.context.currentTime;
+    // Loading holds the line at its start; a failed or overdue recording releases a
+    // caption-only clock from that same point, so the line and its gates still advance.
+    const waiting = (dockExcerpt(this.scene) || waitsForDecode(this.scene) && (this.requested.has(this.scene) || this.failed.has(this.scene)))
+      && !this.buffers.has(this.scene);
+    if (waiting && !this.captionClock) {
+      if (!this.failed.has(this.scene) && now - this.playedAt <= DECODE_WAIT) return this.offset;
+      this.captionClock = true; this.origin = now - this.offset;
+    }
+    return now - this.origin;
   }
 
   prepareChapter(job:string):void {
@@ -74,6 +90,7 @@ export class OpeningVoicePlayer {
     this.at = at;
     this.offset = offset;
     this.origin = this.context.currentTime - offset;
+    this.playedAt = this.context.currentTime; this.captionClock = false;
     if (!this.paused) this.startSource();
   }
 
