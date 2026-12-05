@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { vehicleWheelLayout } from '../core/vehicle-damage';
 import { COUNTY_EDGE, countyDrivingSurface, isCountyWorld } from '../bellwether';
+import { marineWaterAt } from '../core/marine-navigation';
+import { MARINE_WATER_LEVEL } from '../marine-world';
 import type { GameEvent, GameState, Vec2, VehicleState, ViewBounds, WorldDefinition } from '../core/types';
 
 export interface VehicleEffectsOptions { quality: 'high' | 'low'; reducedMotion: boolean; reducedFlashes: boolean }
@@ -199,7 +201,8 @@ export class VehicleEffects {
       || this.world.roads.horizontal.some(road => Math.abs(z - road) < this.world.roads.width / 2) ? .103 : .181;
   }
   private particle(kind: 'smoke' | 'fire' | 'sparks' | 'debris', x: number, y: number, z: number, vx: number, vy: number, vz: number,
-    size: number, life: number, color: number, stretch = 1, shade = 1, surface = 0): void {
+    size: number, life: number, color: number, stretch = 1, shade = 1,
+    surface = marineWaterAt({ x, z }) ? MARINE_WATER_LEVEL : 0): void {
     const max = VEHICLE_EFFECT_LIMITS[this.options.quality][kind], particle = this[kind][this.cursors[kind]++ % max];
     Object.assign(particle, { active: true, x, y, z, vx, vy, vz, size, life, color, stretch, shade, surface, age: 0, seed: this.random() * 100 });
   }
@@ -212,15 +215,17 @@ export class VehicleEffects {
     if (this.disposed || !Number.isFinite(event.id) || event.id <= this.lastEvent) return;
     if (event.key !== 'vehicle_exploded' && event.impact?.targetKind !== 'vehicle') return;
     this.lastEvent = event.id;
-    const x = event.x, z = event.z, y = event.y ?? 0;
-    if (x === undefined || z === undefined || !Number.isFinite(x) || !Number.isFinite(z) || !this.nearby(x, z, 24 + y * .8)) return;
+    const x = event.x, z = event.z;
+    if (x === undefined || z === undefined || !Number.isFinite(x) || !Number.isFinite(z)) return;
+    const water = marineWaterAt({ x, z }), y = event.y ?? (water ? MARINE_WATER_LEVEL : 0);
+    if (!this.nearby(x, z, 24 + y * .8)) return;
     const random = sequence(event.id * 7919 + 0x56455850);
     if (event.key === 'vehicle_exploded') {
       const radius = clamp(event.value ?? 7, 3, 12);
-      if (y < 2) this.mark(x, z, random() * Math.PI, radius * .48, radius * .8, true);
+      if (y < 2 && !water) this.mark(x, z, random() * Math.PI, radius * .48, radius * .8, true);
       if (this.options.reducedMotion) return;
       if (!this.options.reducedFlashes) {
-        if (y < 2) {
+        if (y < 2 && !water) {
           const wave = this.waves[this.cursors.waves++ % VEHICLE_EFFECT_LIMITS[this.options.quality].waves];
           Object.assign(wave, { active: true, x, z, age: 0, radius });
         }
@@ -259,6 +264,7 @@ export class VehicleEffects {
   }
 
   private collectRunningGear(car: VehicleState, track: Track, dt: number, environment: VehicleEffectsEnvironment, continuous: boolean): void {
+    if (car.marine) { track.wheels.length = 0; track.lamps = undefined; return; }
     const damage = car.damage;
     if (!damage?.wheels?.length && !damage?.lamps) { track.wheels.length = 0; track.lamps = undefined; return; }
     const definition = resolveVehicleModel(car);
@@ -390,7 +396,7 @@ export class VehicleEffects {
       : wreck ? clamp(1 - track.sootTime / 35) : Math.max(clamp((58 - car.health) / 48), clamp((.42 - (damage?.engine ?? 1)) / .42) * .8);
     const engineOffset = car.flight ? .75 : car.marine ? -spec.length * .32 : spec.length * .27;
     const engineX = car.x + sin * engineOffset, engineZ = car.z - cos * engineOffset;
-    const engineY = car.flight ? car.flight.altitude + 2.7 : (car.marine ? -1.25 : 0) + Math.max(.65, Math.min(definition.visual.height * .68, 1.6));
+    const engineY = car.flight ? car.flight.altitude + 2.7 : (car.marine ? MARINE_WATER_LEVEL : 0) + Math.max(.65, Math.min(definition.visual.height * .68, 1.6));
     const max = VEHICLE_EFFECT_LIMITS[this.options.quality].sources;
     if (heat > .03 && this.sources.length < max) {
       const seed = hash(car.id) % 1000;

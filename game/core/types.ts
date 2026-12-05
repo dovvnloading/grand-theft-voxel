@@ -16,7 +16,7 @@ export interface WorldDefinition {
   locations: { yard: Vec2; starter: Vec2; target: Vec2; repair: Vec2; sideJob: Vec2; sideDrop: Vec2 };
 }
 export type VehicleKind = 'compact' | 'sedan' | 'coupe' | 'van' | 'patrol';
-export type VehicleRole = 'parked' | 'traffic' | 'police' | 'mission';
+export type VehicleRole = 'parked' | 'traffic' | 'police' | 'marine-police' | 'mission';
 export interface VehicleSpec {
   name: string; acceleration: number; topSpeed: number; reverseSpeed: number;
   grip: number; turnRate: number; brakeForce: number; mass: number;

@@ -4,6 +4,7 @@ import type { GameState, VehicleDamageState, VehicleState, ViewBounds } from '..
 import type { VehicleDefinition } from '../vehicle-types';
 import { watercraftProfile, type WatercraftProfile } from '../watercraft-roster';
 import { MARINAS, MARINE_BUOYS, MARINE_WATER_LEVEL } from '../marine-world';
+import { vehicleLampStrength } from '../core/vehicle-damage';
 
 /** The harbor surface sits below street datum; hull geometry uses its own waterline. */
 export const WATERCRAFT_SURFACE_Y = MARINE_WATER_LEVEL;
@@ -112,6 +113,10 @@ function hull(batch: MarineBatch, definition: VehicleDefinition, profile: Waterc
     batch.quad(jet?paint:0xc8c7ac,[-xa,ya,za],[-xb,yb,zb],[xb,yb,zb],[xa,ya,za]);
     batch.quad(RUBBER,[-xa*.40,-profile.draft,za],[xa*.40,-profile.draft,za],[xb*.40,-profile.draft,zb],[-xb*.40,-profile.draft,zb]);
   }
+  // Close the fine bow stem; the side panels alone leave a visible opening on head-on views.
+  const bowWidth = beams[0] * w, bowZ = stations[0] * l;
+  batch.quad(color, [-bowWidth * .79, -.12, bowZ], [-bowWidth, d + .12, bowZ],
+    [bowWidth, d + .12, bowZ], [bowWidth * .79, -.12, bowZ]);
   const sternW=beams.at(-1)!*w,sternZ=stations.at(-1)!*l;
   batch.box(color,0,d*.42,sternZ,sternW*2,d*1.16,.10);
   if(!jet){
@@ -144,7 +149,21 @@ function occupant(profile:WatercraftProfile,passenger=false):THREE.Group {
   b.box(police?0x20394b:0x514236,0,.803,-.015,.28,.055,.28);
   if(police||profile.hull==='fishing'||profile.hull==='tug')b.box(police?0x20394b:0x716d51,0,.765,-.13,.28,.045,.19);
   b.box(0x2a3a3a,0,.69,-.143,.23,.035,.02);if(police)b.box(0xd6bc77,-.095,.40,-.125,.06,.085,.02);
-  for(const side of [-1,1]){b.box(trousers,side*.13,-.04,-.16,.14,.14,.36,.08);b.box(trousers,side*.13,-.19,-.30,.14,.26,.14);b.box(RUBBER,side*.13,-.31,-.35,.16,.10,.23);b.bar(shirt,[side*.245,.46,.015],[side*.24,.24,-.18],.13,.14);b.bar(skin,[side*.24,.24,-.18],[side*.14,.31,-.34],.10,.10);b.box(skin,side*.14,.31,-.35,.105,.095,.10);}
+  for (const side of [-1, 1]) {
+    if (jet) {
+      // Straddle the saddle and put both soles on the raised footwells.
+      b.bar(trousers, [side * .13, .04, .03], [side * .31, -.02, -.17], .14);
+      b.bar(trousers, [side * .31, -.02, -.17], [side * .43, -.13, -.32], .14);
+      b.box(RUBBER, side * .43, -.16, -.35, .16, .10, .25);
+    } else {
+      b.box(trousers, side * .13, -.04, -.16, .14, .14, .36, .08);
+      b.box(trousers, side * .13, -.19, -.30, .14, .26, .14);
+      b.box(RUBBER, side * .13, -.31, -.35, .16, .10, .23);
+    }
+    b.bar(shirt, [side * .245, .46, .015], [side * .24, .24, -.18], .13, .14);
+    b.bar(skin, [side * .24, .24, -.18], [side * .14, .31, -.34], .10, .10);
+    b.box(skin, side * .14, .31, -.35, .105, .095, .10);
+  }
   root.add(b.mesh('watercraft-seated-person',new THREE.MeshStandardMaterial({vertexColors:true,roughness:.86})));return root;
 }
 function dashboard(body:MarineBatch,windows:MarineBatch,x:number,y:number,z:number,width:number):void {
@@ -247,10 +266,22 @@ export function createWatercraftMesh(definition:VehicleDefinition,color?:number)
     for(const y of [.03,deck*.43,deck*.84])body.box(STEEL,ladderX,y,aft+.06,.34,.035,.075);
     if(profile.hull!=='tug'){body.ring(0xe8a45c,-w*.35,deck+.32,l*.23,.22,.05,0,Math.PI/2);for(const offset of [-.14,.14])body.box(LINEN,-w*.35,deck+.32+offset,l*.23,.055,.07,.12);}
   }
+  // Navigation lenses sit on the gunwales, outside cabin walls and foredeck cowls.
+  const navX = profile.hull === 'jet-ski' ? .29 : w * .455;
+  const navY = profile.hull === 'jet-ski' ? .73 : deck + (profile.hull === 'police' || profile.hull === 'rescue' ? .35 : .30);
+  const navZ = profile.hull === 'jet-ski' ? -.62 : -l * .15;
+  for (const side of [-1, 1]) body.box(RUBBER, side * navX, navY - .063, navZ, .14, .045, .16);
+  if (profile.hull === 'police' || profile.hull === 'rescue')
+    body.bar(STEEL, [0, deck + (police ? 1.77 : 1.83), mastZ], [0, mastY - .04, mastZ], .035);
+  if (profile.hull === 'jet-ski') body.box(RUBBER, 0, .615, mastZ, .14, .05, .15);
   const paint=new THREE.MeshStandardMaterial({vertexColors:true,roughness:profile.hull==='tug'?.71:.44,metalness:.20,flatShading:true});
   const glass=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.13,metalness:.24,transparent:true,opacity:.66,side:THREE.DoubleSide,depthWrite:false});
   frame.add(body.mesh('watercraft-shell-and-fittings',paint),windows.mesh('watercraft-glazing',glass));
-  propulsion.add(engines.mesh('watercraft-drives',new THREE.MeshStandardMaterial({vertexColors:true,roughness:.44,metalness:.32})));
+  const driveMesh = engines.mesh('watercraft-drives', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .44, metalness: .32 }));
+  const drivePivot = profile.hull === 'jet-ski' ? 1.47 : profile.hull === 'fishing' ? 2.48
+    : profile.hull === 'runabout' ? 2.91 : profile.hull === 'cruiser' ? 3.70 : profile.hull === 'tug' ? 4.28 : l * .415;
+  // Steering pivots at the transom bracket; it must not swing the entire drive around the hull center.
+  propulsion.position.z = drivePivot; driveMesh.position.z = -drivePivot; propulsion.add(driveMesh);
   const helm=occupant(profile);helm.position.set(...profile.helm);frame.add(helm);const passengers=new THREE.Group();passengers.name='watercraft-ambient-passengers';
   if(profile.hull!=='tug'&&profile.hull!=='fishing'){
     const person=occupant(profile,true);
@@ -262,7 +293,7 @@ export function createWatercraftMesh(definition:VehicleDefinition,color?:number)
     const material=new THREE.MeshStandardMaterial({color:tint,emissive:tint,emissiveIntensity:.1,roughness:.28});const mesh=new THREE.Mesh(new THREE.BoxGeometry(width,.095,depth),material);
     mesh.name=`watercraft-${kind}-light`;mesh.position.set(x,y,z);frame.add(mesh);lamps.push({material,kind});
   };
-  addLamp('port',-w*.33,deck+.18,-l*.25,0xf34e3e);addLamp('starboard',w*.33,deck+.18,-l*.25,0x59ddab);addLamp('mast',0,mastY,mastZ,0xf3e8c6);
+  addLamp('port', -navX, navY, navZ, 0xf34e3e); addLamp('starboard', navX, navY, navZ, 0x59ddab); addLamp('mast', 0, mastY, mastZ, 0xf3e8c6);
   if(police){addLamp('red',-.42,deck+1.99,.29,0xff493b,.51,.24);addLamp('blue',.42,deck+1.99,.29,0x548dff,.51,.24);}else if(profile.hull==='rescue')addLamp('amber',0,deck+1.97,.98,0xffb345,.23,.23);
   Object.assign(root.userData,{kind:definition.kind,modelId:definition.id,color:paintColor,length:l,width:w,height:definition.visual.height,visualBody:'watercraft',lightbar:definition.visual.lightbar,
     watercraftRig:{hull:frame,paint,glass,helm,passengers,wheel,propulsion,lamps,profile} satisfies MarineRig});return root;
@@ -280,9 +311,16 @@ export function poseWatercraft(model:THREE.Group,state:MarinePose,time:number,re
   rig.propulsion.rotation.y=-state.steering*(rig.profile.engine==='outboard'||rig.profile.engine==='jet'?.21:.06);
   rig.paint.color.setScalar(destroyed?.24:1-damage*.32-(state.damage?.grime??0)*.08);rig.paint.roughness=(rig.profile.hull==='tug'?.71:.44)+damage*.23;
   rig.glass.color.setHex(destroyed?0x293737:health<35?0x688a85:0xffffff);rig.glass.opacity=destroyed?.85:health<35?.36:.66;
-  for(const {material,kind} of rig.lamps){
-    const emergency=kind==='red'||kind==='blue'||kind==='amber';const pulse=reducedFlashes?.55:Math.sin(time*(kind==='amber'?4.5:9)+(kind==='blue'?Math.PI:0))>.25?1:.025;
-    const operating=!destroyed&&(state.driver||marine?.moored);material.emissiveIntensity=!operating?0:emergency?state.siren?3.6*pulse:.04:kind==='mast'?1.8:2.0;
+  const lampDamage = state.damage ? { front: state.damage.front ?? 0, rear: state.damage.rear ?? 0,
+    left: state.damage.left ?? 0, right: state.damage.right ?? 0, lamps: state.damage.lamps, exploded: destroyed } : undefined;
+  for (const { material, kind } of rig.lamps) {
+    const emergency = kind === 'red' || kind === 'blue' || kind === 'amber';
+    const pulse = reducedFlashes ? .55 : Math.sin(time * (kind === 'amber' ? 4.5 : 9) + (kind === 'blue' ? Math.PI : 0)) > .25 ? 1 : .025;
+    const operating = !destroyed && (state.driver || marine?.moored);
+    const side = kind === 'port' || kind === 'red' ? -1 : kind === 'starboard' || kind === 'blue' ? 1 : 0;
+    const strength = vehicleLampStrength(lampDamage, kind !== 'mast', side);
+    material.emissiveIntensity = (!operating ? 0 : emergency ? state.siren ? 3.6 * pulse : .04 : kind === 'mast' ? 1.8 : 2.0) * strength;
+    material.color.copy(material.emissive).multiplyScalar(.18 + strength * .82);
   }
 }
 interface WakeSlot {root:THREE.Group;wake:THREE.Mesh<THREE.PlaneGeometry,THREE.ShaderMaterial>;bow:THREE.Mesh<THREE.PlaneGeometry,THREE.ShaderMaterial>}

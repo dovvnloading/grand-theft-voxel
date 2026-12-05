@@ -2,9 +2,9 @@ import { HELIPADS } from '../helicopter-content';
 import { MARINAS, supportsMarineWorld } from '../marine-world';
 import { marineDockAt, marineWaterAt } from './marine-navigation';
 import { displaceMarineSkipper, ensureWatercraft, isWatercraft, marineCanSee, nearbyBoardableWatercraft,
-  resolveWatercraftWorld, shoreSwimmingEntry, stepMarineCastaways, stepSwimming, stepWatercraft, swimmingLadder,
+  resolveWatercraftWorld, safeSwimmingPosition, shoreSwimmingEntry, stepMarineCastaways, stepSwimming, stepWatercraft, swimmingLadder,
   watercraftExitPosition, type WatercraftHooks } from './watercraft';
-import { marineInput, spawnMarinaFleet, stepMarineEnforcement, stepMarineTraffic } from './marine-traffic';
+import { MARINE_VEHICLE_BUDGET, marineInput, spawnMarinaFleet, stepMarineEnforcement, stepMarineTraffic } from './marine-traffic';
 import { freshLottery, snapshotLottery, stepLottery, purchaseLottery, revealLottery, claimLottery } from './lottery';
 import { lotteryRetailer } from '../lottery-retailers';
 import { lotteryServiceReason } from './venues';
@@ -149,11 +149,11 @@ function populationTargets(w: WorldDefinition) {
     parked: blocks > 12 ? Math.min(30, Math.floor(blocks / 4)) : 0,
     extraTraffic: broadStreets ? Math.min(105, Math.ceil(blocks * .88)) : 0 };
 }
-/** Ambient cars plus reserved room for contracts, player cars and two responders. */
+/** Global ceiling retains the road allocation and a separate bounded harbor reserve. */
 export function vehiclePopulationLimit(w: WorldDefinition): number {
   const targets = populationTargets(w);
   return Math.max(19, targets.traffic + targets.parked + targets.extraTraffic + 40
-    + (isCountyWorld(w) ? 6 + COUNTY_FLEET_LIMIT : 0));
+    + (isCountyWorld(w) ? 6 + COUNTY_FLEET_LIMIT : 0) + (supportsMarineWorld(w) ? MARINE_VEHICLE_BUDGET : 0));
 }
 function movingCar(id: string, model: VehicleDefinition, p: Vec2, route: Vec2[], leg: number): VehicleState {
   const a = route[leg], b = route[(leg + 1) % route.length];
@@ -339,7 +339,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
   };
   spawnTraffic(s, w);
   spawnHelipadAircraft(s, w);
-  spawnMarinaFleet(s, w);
+  spawnMarinaFleet(s, w, vehiclePopulationLimit(w));
   return s;
 }
 /** Authored chapters and rehearsals retain their supplied kit; a new campaign requests the starter kit. */
@@ -356,7 +356,7 @@ export function createYardRehearsal(w: WorldDefinition): GameState {
   const truck = vehicle(at.id, 'van', 'mission', at, at.heading, at.model);
   const lift = vehicle(mast.id, 'compact', 'mission', mast, mast.heading, mast.model);
   const van = vehicle(crew.id, 'van', 'mission', crew, crew.heading, crew.model);
-  const street = s.vehicles.filter(car => (car.role === 'traffic' || car.role === 'parked' && !car.driver)
+  const street = s.vehicles.filter(car => !isWatercraft(car) && (car.role === 'traffic' || car.role === 'parked' && !car.driver)
     && (car.x < 165 || car.x > 235 || car.z < 8 || car.z > 72));
   s.vehicles = [...street, truck, lift, van];
   s.yard = stageYard(truck, lift, van, street);
@@ -383,7 +383,7 @@ function ensureRateRig(s:GameState, at:typeof YARD.truck|typeof YARD.lift|typeof
 }
 function enterRateYard(s:GameState){
   const truck=ensureRateTruck(s), lift=ensureRateRig(s,YARD.lift,'compact'), van=ensureRateRig(s,YARD.van,'van');
-  const street=s.vehicles.filter(v=>(v.role==='traffic'||v.role==='parked'&&!v.driver) && (v.x<165||v.x>235||v.z<8||v.z>72));
+  const street=s.vehicles.filter(v=>!isWatercraft(v) && (v.role==='traffic'||v.role==='parked'&&!v.driver) && (v.x<165||v.x>235||v.z<8||v.z>72));
   s.yard=stageYard(truck,lift,van,street);
   s.peds=s.peds.filter(p=>!p.id.startsWith('m11-docker-')).concat(s.yard.crew.map(m=>m.actor));
   Object.assign(s.player,{x:truck.x,z:truck.z,vehicleId:truck.id,heading:truck.heading});
@@ -708,7 +708,7 @@ function racingHooks(s: GameState, w: WorldDefinition): StreetRaceHooks {
       if (!clearVehiclePlacement(car, s, w)) return;
       if (s.vehicles.length >= vehiclePopulationLimit(w)) {
         const protectedIds = new Set([s.player.vehicleId, s.checkpoint.vehicle.id, ...Object.values(s.protagonists.poses).map(pose => pose.vehicleId)]);
-        const ambient = s.vehicles.find(other => other.role === 'traffic' && other.driver === 'traffic' && !protectedIds.has(other.id) && distance(other, activePosition(s)) > 180);
+        const ambient = s.vehicles.find(other => !isWatercraft(other) && other.role === 'traffic' && other.driver === 'traffic' && !protectedIds.has(other.id) && distance(other, activePosition(s)) > 180);
         if (!ambient) return;
         s.vehicles = s.vehicles.filter(other => other !== ambient);
       }
@@ -731,7 +731,7 @@ function rareHooks(s: GameState, w: WorldDefinition): RareDirectorHooks {
         car.x = at.x + dx; car.z = at.z + dz;
         if (!clearVehiclePlacement(car, s, w)) continue;
         if (s.vehicles.length >= vehiclePopulationLimit(w)) {
-          const ambient = s.vehicles.find(v => v.role === 'traffic' && v.driver === 'traffic' && distance(v, s.player) > 160);
+          const ambient = s.vehicles.find(v => !isWatercraft(v) && v.role === 'traffic' && v.driver === 'traffic' && distance(v, s.player) > 160);
           if (!ambient) return;
           s.vehicles = s.vehicles.filter(v => v !== ambient);
         }
@@ -805,7 +805,7 @@ function peopleHooks(s: GameState, w: WorldDefinition) {
         const car=vehicle(id,model.kind,'mission',pos,Math.PI/2,model.id);
         if (!clearVehiclePlacement(car,s,w)) continue;
         if (s.vehicles.length>=vehiclePopulationLimit(w)) {
-          const ambient=s.vehicles.find(v=>v.role==='traffic' && v.driver==='traffic' && distance(v,s.player)>85 && v.id!==s.county.parked?.id);
+          const ambient=s.vehicles.find(v=>!isWatercraft(v) && v.role==='traffic' && v.driver==='traffic' && distance(v,s.player)>85 && v.id!==s.county.parked?.id);
           if(!ambient) return;
           s.vehicles=s.vehicles.filter(v=>v!==ambient);
         }
@@ -1337,7 +1337,10 @@ function finishVehicleDamage(s: GameState, car: VehicleState, before: number): v
     s.mission.targetWrecked = true;
     if (canRecoverBag(s.mission.stage)) emit(s, 'mission', 'target_wrecked', { text: 'The sedan is finished. Get out and recover the satchel.' });
   }
-  if (car.health <= 0 && car.role === 'police') { car.role = 'parked'; car.driver = null; car.siren = false; }
+  if (car.health <= 0 && (car.role === 'police' || car.role === 'marine-police')) {
+    if (isWatercraft(car)) displaceMarineSkipper(s, car);
+    car.role = 'parked'; car.driver = null; car.siren = false;
+  }
 }
 function awaitingVehicleBlast(car: VehicleState): boolean { return !!car.damage?.burning && !car.damage.exploded; }
 
@@ -1432,10 +1435,12 @@ function stepVehicleFires(s: GameState, dt: number, w: WorldDefinition): void {
       const occupied = car.id === s.player.vehicleId;
       emit(s, 'vehicle', 'vehicle_ignited', { x: car.x, z: car.z, ...(car.flight ? { y: car.flight.altitude } : {}), ref: car.id,
         ...(occupied ? { text: car.flight ? 'ENGINE FIRE — land immediately, then exit and use an extinguisher!'
+          : isWatercraft(car) ? 'ENGINE FIRE — slow down and abandon the vessel!'
           : 'ENGINE FIRE — stop, get out and use an extinguisher!' } : {}) });
       if (!occupied && car.driver) {
+        if (isWatercraft(car)) displaceMarineSkipper(s, car);
         car.driver = null; car.traffic = undefined;
-        if (car.role === 'traffic' || car.role === 'police') car.role = 'parked';
+        if (car.role === 'traffic' || car.role === 'police' || car.role === 'marine-police') car.role = 'parked';
         car.siren = false;
       }
     }
@@ -1488,7 +1493,7 @@ function recordWitnessedViolence(s: GameState, p: Vec2, w: WorldDefinition, guns
   if (reacquiring) {
     s.wanted.phase = 'pursuit'; s.wanted.timer = 0; s.wanted.captureTimer = 0;
     s.wanted.spawned = false; // Recount surviving patrols after the cooldown.
-    for (const car of s.vehicles) if (car.role === 'police' && car.health > 0) {
+    for (const car of s.vehicles) if (car.driver === 'police' && car.health > 0) {
       car.siren = true; car.aiTimer = 0;
     }
     emit(s, 'pursuit', 'pursuit_reacquired');
@@ -1830,7 +1835,7 @@ function spawnPursuit(s: GameState, w: WorldDefinition, active: number, viewBoun
 function beginPursuit(s: GameState, tier = 1, reportedAt = activePosition(s)) {
   s.wanted = { phase: 'alert', tier, timer: 3.25, elapsed: 0, lostTimer: 0, captureTimer: 0, lastKnown: copyPoint(reportedAt), spawned: false };
   emit(s, 'pursuit', 'pursuit_alert');
-  for (const car of s.vehicles) if (car.role === 'police') car.siren = true;
+  for (const car of s.vehicles) if (car.driver === 'police') car.siren = true;
 }
 function updatePursuit(s: GameState, dt: number, w: WorldDefinition, stopped: boolean, viewBounds?: ViewBounds) {
   const wanted = s.wanted;
@@ -1855,7 +1860,8 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, stopped: bo
   const units = police.length + footUnits.length;
   // A dispatched officer and their empty car count as one unit, including on a return to the car.
   if (!wanted.spawned && wanted.phase !== 'cooldown' && !isWatercraft(playerCar) && !s.player.swimming) spawnPursuit(s, w, units, viewBounds);
-  if (wanted.phase === 'alert' && !wanted.spawned && !marineUnits.length && !s.vehicles.some(car => isHelicopter(car) && car.driver === 'police' && car.health > 0)) return;
+  const marineResponse = marineSight || (isWatercraft(playerCar) || !!s.player.swimming) && marineUnits.length > 0;
+  if (wanted.phase === 'alert' && !wanted.spawned && !marineResponse && !s.vehicles.some(car => isHelicopter(car) && car.driver === 'police' && car.health > 0)) return;
   const witnesses = police.filter(car => patrolCanSee(s, car, p, w));
   const seen = aerialSight || marineSight || witnesses.length > 0 || !isAirborne(playerCar) && footUnits.some(officer => availableOfficer(s, officer) &&
     distance(officer, p) < 46 && streetLineOfSight(s, officer, p, w));
@@ -1878,7 +1884,7 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, stopped: bo
     wanted.timer = Math.max(0, wanted.timer - dt);
     if (wanted.timer <= 0) {
       s.wanted = clearWanted(p); s.stats.pursuitsEscaped++;
-      for (const car of s.vehicles) if (car.role === 'police') car.siren = false;
+      for (const car of s.vehicles) if (car.driver === 'police') car.siren = false;
       emit(s, 'pursuit', 'pursuit_cleared');
       secureHoldup(s, holdupHooks(s, w));
       if (s.retaliation?.alarm && !s.retaliation.escaped && ['shops','clinic'].includes(s.retaliation.stage)) {
@@ -1916,6 +1922,7 @@ function exitVehicle(s: GameState, w: WorldDefinition, quiet = false, arrestExit
     const exit = watercraftExitPosition(s, car);
     if (!exit) { if (!quiet) emit(s, 'vehicle', 'marine_exit_blocked', { text: 'The side is blocked. Move the hull clear before disembarking.' }); return false; }
     Object.assign(s.player, exit.position, { heading: car.heading, vehicleId: null, swimming: exit.swimming, swimStamina: 1 });
+    if (exit.swimming) { s.arsenal.equipped = 'unarmed'; s.combat.equipped = 'unarmed'; }
     car.driver = null; car.role = 'parked'; car.siren = false;
     const marine = ensureWatercraft(car); marine.throttle = 0; marine.moored = !exit.swimming;
     if (marine.moored) { car.vx = 0; car.vz = 0; car.speed = 0; }
@@ -1952,6 +1959,8 @@ function exitVehicle(s: GameState, w: WorldDefinition, quiet = false, arrestExit
 }
 function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
   if (isWatercraft(car)) {
+    const companionReason = marineCompanionReason(s);
+    if (companionReason) { emit(s, 'companion', 'marine_companion_wait', { text: companionReason }); return; }
     const previous = activeVehicle(s), skipper = car.driver, police = car.role === 'police' || car.modelId === 'vesper-police-boat';
     const marine = ensureWatercraft(car), hijacked = skipper === 'traffic' || skipper === 'police';
     if (previous && previous !== car) { previous.driver = null; previous.role = 'parked'; previous.siren = false; }
@@ -2033,7 +2042,7 @@ function ensureSideVehicle(s: GameState, w: WorldDefinition): boolean {
   const model = selectVehicleModel(context, sideTicketRoll(s.seed, s.sideJob.completed, s.campaign.freightUnlocked));
   if (!model) return false;
   const required = Math.max(0, s.vehicles.length + (existing ? 0 : 1) - vehiclePopulationLimit(w));
-  const disposable = s.vehicles.filter(car => car !== existing && !attached(car) && !builtInVehicleIds.has(car.id)
+  const disposable = s.vehicles.filter(car => car !== existing && !isWatercraft(car) && !attached(car) && !builtInVehicleIds.has(car.id)
     && car.role === 'parked' && (distance(car, activePosition(s)) > 70 || car.id.startsWith('side-'))).slice(0, required);
   if (disposable.length < required) return false;
   const car = vehicle(id, model.kind, 'mission', existing ?? w.locations.sideJob, existing?.heading ?? Math.PI, model.id);
@@ -2152,10 +2161,16 @@ function holdupHooks(s: GameState, w: WorldDefinition): HoldupHooks {
     }, emit: (key, extra) => emit(s, 'mission', key, extra) };
 }
 
+function marineCompanionReason(s: GameState): string | null {
+  const worker = s.peds.find(ped => ped.role === 'worker' && ped.health > 0 && ['following', 'riding'].includes(ped.mode));
+  return worker ? ['m03_escort', 'm03_return'].includes(s.campaign.stage)
+    ? 'Get Kian to safety by road before taking a boat.'
+    : 'Ask Kian to wait on shore before entering the water.' : null;
+}
 function marineInteractionPrompt(s: GameState, w: WorldDefinition): string | null {
   if (!supportsMarineWorld(w)) return null;
   const car = activeVehicle(s), nearby = nearbyBoardableWatercraft(s, w);
-  if (nearby) return `${nearby.driver === 'traffic' || nearby.driver === 'police' ? 'Hijack' : 'Board'} ${nearby.name}`;
+  if (nearby) return marineCompanionReason(s) ?? `${nearby.driver === 'traffic' || nearby.driver === 'police' ? 'Hijack' : 'Board'} ${nearby.name}`;
   if (isWatercraft(car)) {
     if (car!.speed > 3) return 'Slow below 6 knots to disembark';
     const dock = marineDockAt(car!, 10, 'berth');
@@ -2165,7 +2180,7 @@ function marineInteractionPrompt(s: GameState, w: WorldDefinition): string | nul
   if (ladder) return `Climb ladder · ${ladder.name}`;
   if (s.player.swimming) return 'Swim alongside a slow vessel or to a dock ladder';
   const entry = shoreSwimmingEntry(s, w);
-  return entry ? `Enter water · ${entry.name} ladder` : null;
+  return entry ? marineCompanionReason(s) ?? `Enter water · ${entry.name} ladder` : null;
 }
 
 export function interactionPrompt(s: GameState, w: WorldDefinition): string | null {
@@ -2253,7 +2268,11 @@ export function interact(s: GameState, w: WorldDefinition) {
   if (s.player.swimming) return;
   const waterEntry = shoreSwimmingEntry(s, w);
   if (waterEntry) {
-    Object.assign(s.player, waterEntry.berth, { swimming: true, swimStamina: 1 });
+    const companionReason = marineCompanionReason(s);
+    if (companionReason) { emit(s, 'companion', 'marine_companion_wait', { text: companionReason }); return; }
+    const entry = safeSwimmingPosition(s, waterEntry.berth);
+    if (!entry) { emit(s, 'vehicle', 'marine_ladder_blocked', { text: 'The water below this ladder is blocked. Use another landing.' }); return; }
+    Object.assign(s.player, entry, { swimming: true, swimStamina: 1 });
     s.arsenal.equipped = 'unarmed'; s.combat.equipped = 'unarmed';
     emit(s, 'vehicle', 'marine_swim', { text: 'W/A/S/D swim · Shift fast stroke · E boards a slow vessel or climbs a ladder.' }); return;
   }
@@ -2610,7 +2629,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
   const controlled = activeVehicle(s), collisionIndex = worldCollisionIndex(physical);
   const clearVehiclePoses = new Set<VehicleState>();
   refreshRegionalTraffic(s, physical, viewBounds);
-  stepMarineTraffic(s, dt, physical, viewBounds);
+  stepMarineTraffic(s, dt, physical, viewBounds, vehiclePopulationLimit(physical));
   prepareTrafficFrame(s);
   for (const car of s.vehicles) {
     if (isWatercraft(car)) {
@@ -2644,7 +2663,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
       }
     }
   } else if (s.player.swimming) {
-    stepSwimming(s, input, dt);
+    stepSwimming(s, input, dt, watercraftHooks(s, physical));
     s.stats.distance += distance(beforeFoot, s.player);
   } else {
     const length = Math.hypot(input.moveX, input.moveZ), dodging = s.foot.dodgeTimer > 0;

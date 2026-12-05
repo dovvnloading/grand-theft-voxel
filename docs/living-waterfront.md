@@ -25,4 +25,43 @@ commits preserved in its pull request.
 
 ## Delivery notes
 
-Implementation and verification results will be recorded here as work lands.
+### Implemented
+
+- Seven authored hulls: jet ski, speedboat, fishing skiff, cabin cruiser, diesel
+  workboat, rescue RIB and marine interceptor. The fleet stays outside road
+  selection pools and uses full hull footprints, water drag, reverse thrust,
+  speed-dependent rudder authority and wave response.
+- Seven signed shore access points, dock ladders, navigation buoys, pier and
+  freighter collision, and cached water navigation. Civilian skippers cruise,
+  call at berths, depart, yield and recover from traffic blockages.
+- Shore, swimmer and alongside boarding; occupied-boat hijacking; visible
+  displaced skippers; swimming stamina, hull contact and safe ladder clearance.
+- Dedicated marine-police role and bounded dispatch, pursuit, warnings, boarding
+  arrests and conditional armed escalation. Quay targets remain visible only
+  with clear sightlines. Road missions keep their existing patrol allocation.
+- Handcrafted voxel vessels and seated occupants, the player's actual clothing,
+  animated drives and helm, damage-aware navigation lamps, emergency lights,
+  pooled wakes and swimmer visuals. Audio has a bounded four-voice marine mixer.
+- Marine chart, berth routing, knots and compass HUD, and compatible saves.
+  Up to 32 authored/acquired vessels are retained per checkpoint; total marine
+  population is capped at 48 and also obeys the global vehicle ceiling.
+- Road dispatch cannot remove acquired watercraft. Required companion extractions
+  stay on land. Swimming cannot overwrite a safe recovery checkpoint.
+
+### Verification record
+
+The first implementation passed the production build and all 37 existing vehicle
+presentation, catalog, effects and feedback cases. The six existing simulation,
+save, capacity, destruction and storage suites ran 73 cases: 69 passed initially.
+Three failures identified road/harbor patrol role coupling and led to a dedicated
+marine-police role. Their focused rerun is recorded in the pull request.
+
+The fourth case, `legacy low-health cold car`, also fails unchanged on the original
+main commit `0abf99fa5b4e26b91412529c4e6b62681c628b16`: it expects an absent burning
+flag while the existing wear path creates `burning: false`. No test was modified.
+
+A manual core-simulation rehearsal covered boarding the jet ski, departure,
+turning, braking, offshore checkpoint round-trip, swimming, hijacking an occupied
+fishing boat and dispatch into marine pursuit. Browser visual review of localhost
+was blocked by the browser URL policy; hosted gameplay review is tracked separately.
+No new automated checks, assertions, test cases or CI jobs were added.

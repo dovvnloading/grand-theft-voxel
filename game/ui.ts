@@ -5,7 +5,7 @@ import { sign, interfaceArt } from './ui-art';
 import { vehicleFeedback } from './vehicle-feedback';
 import { HELIPADS, HELIPAD_STATUS_LABEL, helipadStatus, type Helipad } from './helicopter-content';
 import { FLIGHT_CEILING } from './core/helicopters';
-import { isWatercraft } from './core/watercraft';
+import { isWatercraft, nearbyBoardableWatercraft, swimmingLadder } from './core/watercraft';
 import { findMarineRoute, marineWaterAt, nearestMarina } from './core/marine-navigation';
 import { marinePlace } from './marine-world';
 import { resolveVehicleModel } from './vehicle-catalog';
@@ -597,6 +597,11 @@ export class GameUI {
       Math.hypot(position.x - this.helipadWaypoint.x, position.z - this.helipadWaypoint.z) < this.helipadWaypoint.radius + 1) this.helipadWaypoint = undefined;
     const helipadWaypoint = (state.industrial.active || state.racing.active) ? undefined : this.helipadWaypoint;
     const target = storeWaypoint?.position ?? waypoint ?? (helipadWaypoint ? vehicle && !flight ? helipadWaypoint.approach : helipadWaypoint : objective.target);
+    // A swimmer needs the nearest ladder; a vessel needs a landing near its land destination.
+    // Keep the chart, distance, destination label and world marker on that same water endpoint.
+    const waterLanding = swimming ? nearestMarina(position)
+      : marine && (!target || !marineWaterAt(target)) ? nearestMarina(target ?? position) : undefined;
+    const navigationTarget = waterLanding?.berth ?? target;
     this.refs['map-clear-helipad'].hidden = !helipadWaypoint;
     this.refs['map-clear-supply'].hidden = !waypoint;
     if (waypoint) this.refs['map-clear-supply'].textContent = 'Clear route to ' + waypoint.place;
@@ -628,7 +633,8 @@ export class GameUI {
     this.refs['world-clock'].textContent = worldClock(state.time).label;
     this.refs.cash.textContent = money(state.player.cash);
     this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
-    this.refs['objective-destination'].textContent = storeWaypoint ? (clothingStore(storeWaypoint.id) ? 'CLOTHING · ' : 'BRASS & IRON · ') + storeWaypoint.name.toUpperCase()
+    this.refs['objective-destination'].textContent = waterLanding ? `${swimming ? 'LADDER' : 'LANDING'} · ${waterLanding.name.toUpperCase()}`
+      : storeWaypoint ? (clothingStore(storeWaypoint.id) ? 'CLOTHING · ' : 'BRASS & IRON · ') + storeWaypoint.name.toUpperCase()
       : waypoint ? 'SUPPLY · ' + waypoint.place.toUpperCase() : helipadWaypoint ? helipadWaypoint.shortName : objective.label;
     const stageIndex = PROLOGUE_STAGES.indexOf(state.mission.stage);
     const sirenActive = state.campaign.m03Complete && state.campaign.testGate < TEST_DONE;
@@ -730,11 +736,15 @@ export class GameUI {
     this.refs['swim-instruments'].hidden = !swimming;
     if (swimming) {
       const stamina = Math.round(Math.max(0, Math.min(1, state.player.swimStamina ?? 1)) * 100);
+      const boardable = nearbyBoardableWatercraft(state, WORLD), ladder = swimmingLadder(state);
       this.refs['swim-stamina-value'].textContent = `${stamina}%`;
       this.refs['swim-stamina'].setAttribute('aria-valuenow', String(stamina));
       this.refs['swim-stamina-fill'].style.width = `${stamina}%`;
-      this.refs['swim-help'].textContent = stamina < 20 ? 'Tread water to recover. Reach a boat or dock ladder.'
-        : `Approach a boat or a dock ladder and press ${interactionKey}.`;
+      this.refs['swim-help'].textContent = boardable
+        ? `${interactionKey} · ${boardable.driver === 'traffic' || boardable.driver === 'police' ? 'Hijack' : 'Board'} ${boardable.name}.`
+        : ladder ? `${interactionKey} · Climb the ladder at ${ladder.name}.`
+        : stamina < 20 ? 'Stop moving to recover stamina. Follow the cyan route to a dock ladder.'
+        : `Cyan route: ${waterLanding!.name} ladder. ${interactionKey} boards slow vessels or climbs ladders.`;
       this.refs['swim-instruments'].dataset.tone = stamina < 10 ? 'danger' : stamina < 25 ? 'caution' : 'normal';
     }
     if (flight) {
@@ -835,12 +845,12 @@ export class GameUI {
       (actor.pursuit.action === 'chase' || actor.mode === 'windup' || actor.pursuit.action === 'tackle'));
     const officerAiming = state.peds.some(actor => actor.pursuit?.action === 'aim' && actor.mode === 'windup');
     const airSupport = state.vehicles.some(car => car.role === 'police' && car.driver === 'police' && car.health > 0 && car.flight && !car.flight.retiring);
-    const marineSupport = onWater && state.vehicles.some(car => car.role === 'police' && car.driver === 'police' && car.health > 0 && isWatercraft(car) && !car.marine?.retiring);
+    const marineSupport = onWater && state.vehicles.some(car => car.driver === 'police' && car.health > 0 && isWatercraft(car) && !car.marine?.retiring);
     this.refs.wanted.classList.toggle('active', phase !== 'clear');
     this.refs.wanted.classList.toggle('searching', phase === 'search' || phase === 'cooldown');
     this.refs['wanted-status'].textContent = arrest ? state.recoveryReason === 'taken' ? 'TAKEN' : 'BUSTED' :
       contact ? 'OFFICER IN REACH' : ({ clear: 'NO ACTIVE PURSUIT', alert: marineSupport ? 'MARINE PATROL DISPATCHED' : 'PATROL DISPATCHED', pursuit: marineSupport ? airSupport ? 'AIR & MARINE PURSUIT' : 'MARINE PURSUIT' : airSupport ? 'AIR & GROUND PURSUIT' : footPursuit ? 'FOOT PURSUIT' : 'ACTIVE PURSUIT', search: 'SEARCHING FOR YOU', cooldown: 'LOSING THE TAIL' })[phase];
-    this.refs['wanted-detail'].textContent = arrest ? 'RETURNING TO CHECKPOINT' : contact ? vehicle ? 'DRIVE TO BREAK AWAY' : 'MOVE OUT OF REACH' :
+    this.refs['wanted-detail'].textContent = arrest ? 'RETURNING TO CHECKPOINT' : contact ? marine ? 'POWER AWAY FROM THE PATROL' : swimming ? 'SWIM OUT OF REACH' : vehicle ? 'DRIVE TO BREAK AWAY' : 'MOVE OUT OF REACH' :
       officerAiming ? 'OFFICER AIMING · GET TO COVER' : phase === 'clear' ? 'KEEP THE NIGHT QUIET' :
       phase === 'pursuit' ? airSupport ? 'AIR SUPPORT · BREAK VISUAL CONTACT' : 'BREAK THEIR LINE OF SIGHT' : phase === 'alert' ? 'GET MOVING' : `${Math.max(0, Math.ceil(state.wanted.timer))} SEC / STAY OUT OF SIGHT`;
     const progress = arrest ? 100 : contact ? Math.min(100, state.wanted.captureTimer / ARREST_HOLD * 100) :
@@ -849,39 +859,39 @@ export class GameUI {
     this.refs['wanted-level'].setAttribute('aria-label', `Wanted level ${state.wanted.tier} of 5`);
     this.refs.wanted.querySelectorAll('.heat-blocks i').forEach((el, i) => el.classList.toggle('on', i < state.wanted.tier));
     const marker = this.refs['destination-marker'];
-    const screenPoint = target && !inside && !venue && !state.rare.active && this.screen === 'game' && this.refs['arsenal-menu'].hidden
-      ? project(target.x, target.z, 1)
+    const screenPoint = navigationTarget && !inside && !venue && (onWater || !state.rare.active) && this.screen === 'game' && this.refs['arsenal-menu'].hidden
+      ? project(navigationTarget.x, navigationTarget.z, 1)
       : null;
     marker.hidden = !screenPoint?.visible;
     if (screenPoint?.visible) {
       marker.style.transform = `translate(${screenPoint.x}px, ${screenPoint.y}px) translate(-50%, -100%)`;
     }
-    const footEncounter = (!!state.industrial.active || !!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !waypoint && !storeWaypoint && !helipadWaypoint;
+    const footEncounter = (!!state.industrial.active || !!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !swimming && !waypoint && !storeWaypoint && !helipadWaypoint;
     if (footEncounter) this.refs['objective-distance'].textContent = target ? Math.round(Math.hypot(position.x-target.x,position.z-target.z)) + ' M' : '—';
     if (venue && this.screen === 'game') return;
     this.mapFrame += dt; this.routeAge += dt;
     if (this.mapFrame > .15) {
       this.mapFrame = 0;
-      const destinationChanged = !!target !== !!this.routeDestination || !!target && !!this.routeDestination && Math.hypot(target.x - this.routeDestination.x, target.z - this.routeDestination.z) > 2;
+      const destinationChanged = !!navigationTarget !== !!this.routeDestination || !!navigationTarget && !!this.routeDestination && Math.hypot(navigationTarget.x - this.routeDestination.x, navigationTarget.z - this.routeDestination.z) > 2;
       const routeMode = flight ? 'air' : onWater ? 'water' : vehicle ? 'road' : 'walk';
       if (destinationChanged || routeMode !== this.routeMode || this.routeAge > 1.25 || !this.routeOrigin || Math.hypot(position.x - this.routeOrigin.x, position.z - this.routeOrigin.z) > 7) {
         const world=countyOpen(state)?openCountyWorld(WORLD):WORLD;
         const localWalk=target && !vehicle && (position.x<=COUNTY_EDGE && target.x<=COUNTY_EDGE || Math.hypot(position.x-target.x,position.z-target.z)<100);
-        const waterDestination = target && marineWaterAt(target) ? target : nearestMarina(target ?? position).berth;
-        this.cachedRoute = onWater ? findMarineRoute(position, waterDestination, vehicle ? resolveVehicleModel(vehicle).spec.width / 2 + .25 : .6)
+        this.cachedRoute = onWater && navigationTarget ? findMarineRoute(position, navigationTarget, vehicle ? resolveVehicleModel(vehicle).spec.width / 2 + .25 : .6)
           : flight && target ? [{ x: position.x, z: position.z }, { x: target.x, z: target.z }]
           : storeWaypoint ? findRetailStoreRoute(position, storeWaypoint, world, !!vehicle)
           : target ? localWalk ? findFootRoute(position,target,world) : findStreetRoute(position,target,world) : [];
-        this.routeOrigin = { ...position }; this.routeDestination = target ? { ...target } : null;
+        this.routeOrigin = { ...position }; this.routeDestination = navigationTarget ? { ...navigationTarget } : null;
         this.routeMode = routeMode; this.routeAge = 0;
       }
       const path = this.cachedRoute;
       if (!footEncounter) this.refs['objective-distance'].textContent = onWater && path.length
-        ? `${Math.max(0, Math.round(routeDistance(path)))} M${target && marineWaterAt(target) ? '' : ' TO BERTH'}`
+        ? `${Math.max(0, Math.round(routeDistance(path)))} M${waterLanding ? swimming ? ' TO LADDER' : ' TO BERTH' : ''}`
         : target && path.length ? Math.max(0, Math.round(routeDistance(path))) + ' M' : '—';
-      drawMap(this.refs.minimap as HTMLCanvasElement, state, path, false, storeWaypoint?.id ?? helipadWaypoint?.id);
+      const mapSelection = waterLanding?.id ?? storeWaypoint?.id ?? helipadWaypoint?.id;
+      drawMap(this.refs.minimap as HTMLCanvasElement, state, path, false, mapSelection);
       if (this.screen === 'map') {
-        drawMap(this.refs['full-map'] as HTMLCanvasElement, state, path, true, storeWaypoint?.id ?? helipadWaypoint?.id);
+        drawMap(this.refs['full-map'] as HTMLCanvasElement, state, path, true, mapSelection);
         this.updateStoreDirectory(state);
         this.updateHelipadDirectory(state);
       }

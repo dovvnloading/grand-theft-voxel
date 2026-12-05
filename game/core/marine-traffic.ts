@@ -6,7 +6,8 @@ import { ensureWatercraft, isWatercraft, marineCanSee, type WatercraftHooks } fr
 import type { GameInput, GameState, Vec2, VehicleState, ViewBounds, WorldDefinition } from './types';
 
 // Checkpoints may retain 32 acquired/authored hulls; ambient life still has a bounded reserve.
-const CIVILIAN_BUDGET = 12, POLICE_BUDGET = 3, TOTAL_BUDGET = 48;
+export const MARINE_VEHICLE_BUDGET = 48;
+const CIVILIAN_BUDGET = 12, POLICE_BUDGET = 3;
 const distance = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.z - b.z);
 const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value));
 const angle = (value: number): number => Math.atan2(Math.sin(value), Math.cos(value));
@@ -20,15 +21,23 @@ type SailingMode = 'cruise' | 'approach' | 'berth' | 'depart' | 'pursuit' | 'ret
 interface SailingMemory {
   mode: SailingMode; dock?: Marina; approachReached: boolean; backingOut: boolean;
   waitingUntil: number; nextDockAt: number; repathAt: number;
-  destination?: Vec2; path: Vec2[]; cursor: number; nextWarning: number; firstSeen: number;
+  destination?: Vec2; path: Vec2[]; cursor: number; clearance: number; nextWarning: number; firstSeen: number;
 }
 const sailing = new WeakMap<VehicleState, SailingMemory>();
 interface Director { nextAmbient: number; nextPolice: number; serial: number; wanted: GameState['wanted'] }
 const directors = new WeakMap<GameState, Director>();
 const wreckedSince = new WeakMap<VehicleState, number>();
+const crewRestored = new WeakSet<VehicleState>();
 interface ArrestMemory { wanted: GameState['wanted']; unit: string; target: string; held: number }
 const arrests = new WeakMap<GameState, ArrestMemory>();
 const routinePatrol = (car: VehicleState): boolean => car.id.startsWith('marine-patrol-');
+function marineSlotAvailable(state: GameState, maxVehicles: number): boolean {
+  return state.vehicles.length < maxVehicles && state.vehicles.filter(isWatercraft).length < MARINE_VEHICLE_BUDGET;
+}
+function marineInterest(point: Vec2): boolean {
+  return marineWaterAt(point) || point.z >= MARINE_BOUNDS.minZ - 13
+    && distance(point, nearestMarineWater(point, .2)) < 18;
+}
 
 function targetOf(state: GameState): Vec2 {
   return state.vehicles.find(car => car.id === state.player.vehicleId) ?? state.player;
@@ -57,6 +66,13 @@ function directorFor(state: GameState): Director {
   if (result.wanted !== state.wanted) { result.wanted = state.wanted; result.nextPolice = state.time + 3.5; }
   return result;
 }
+/** Restoring a checkpoint reuses GameState identity but can import later-generation hulls. */
+function nextMarineId(state: GameState, director: Director, kind: 'ambient' | 'police' | 'patrol'): string {
+  let id: string;
+  do { id = `marine-${kind}-${director.serial++}`; }
+  while (state.vehicles.some(car => car.id === id) || state.checkpoint?.watercraft?.some(car => car.id === id));
+  return id;
+}
 function routeForModel(modelId: string): string {
   const hull = watercraftProfile(modelId)?.hull;
   return hull === 'fishing' ? 'netters' : hull === 'tug' || hull === 'police' ? 'pilot-channel'
@@ -69,7 +85,7 @@ function assignCircuit(car: VehicleState, routeId = routeForModel(car.modelId), 
   car.routeIndex = ((start % car.route.length) + car.route.length) % car.route.length;
 }
 function createBoat(id: string, modelId: string, point: Vec2, heading: number,
-  driver: VehicleState['driver'], role: VehicleState['role'] = driver === 'police' ? 'police' : driver ? 'traffic' : 'parked'): VehicleState | undefined {
+  driver: VehicleState['driver'], role: VehicleState['role'] = driver === 'police' ? 'marine-police' : driver ? 'traffic' : 'parked'): VehicleState | undefined {
   const model = vehicleDefinition(modelId);
   if (!model || !watercraftProfile(modelId)) return;
   const car: VehicleState = {
@@ -83,23 +99,25 @@ function createBoat(id: string, modelId: string, point: Vec2, heading: number,
 function memoryFor(state: GameState, car: VehicleState): SailingMemory {
   let memory = sailing.get(car);
   if (memory) return memory;
-  const dock = MARINAS.find(candidate => car.id === `marine-${candidate.id}`);
+  const home = MARINAS.find(candidate => car.id === `marine-${candidate.id}`);
+  const dock = car.marine?.moored ? MARINAS.find(candidate => distance(car, candidate.berth) < 10) ?? home : home;
   memory = {
     mode: dock && car.marine?.moored ? 'berth' : 'cruise', dock,
     approachReached: false, backingOut: false,
     waitingUntil: state.time + 18 + hash(car.id) % 19,
     nextDockAt: state.time + 70 + hash(car.id) % 80, repathAt: 0,
-    path: [], cursor: 0, nextWarning: 0, firstSeen: 0,
+    path: [], cursor: 0, clearance: 0, nextWarning: 0, firstSeen: 0,
   };
   sailing.set(car, memory); return memory;
 }
 
 /** Fixed access boats and a deterministic living harbor; street traffic never picks these models. */
-export function spawnMarinaFleet(state: GameState, world: WorldDefinition): void {
+export function spawnMarinaFleet(state: GameState, world: WorldDefinition, maxVehicles = Infinity): void {
   if (!supportsMarineWorld(world)) return;
   for (const dock of MARINAS) {
     const id = `marine-${dock.id}`;
     if (state.vehicles.some(car => car.id === id)) continue;
+    if (!marineSlotAvailable(state, maxVehicles)) break;
     const crew = dock.kind === 'fishing' || dock.kind === 'work' || dock.id === 'south-ferry';
     const car = createBoat(id, dock.modelId, dock.berth, dock.heading, crew ? 'traffic' : null);
     if (!car) continue;
@@ -108,20 +126,20 @@ export function spawnMarinaFleet(state: GameState, world: WorldDefinition): void
   const director = directorFor(state);
   let count = state.vehicles.filter(car => isWatercraft(car) && car.driver === 'traffic').length;
   for (let index = 0; count < CIVILIAN_BUDGET && index < civilianModels.length
-    && state.vehicles.filter(isWatercraft).length < TOTAL_BUDGET; index++) {
+    && marineSlotAvailable(state, maxVehicles); index++) {
     const modelId = civilianModels[index], routeId = index === 3 ? 'outer-bay' : routeForModel(modelId);
     const route = MARINE_ROUTES.find(candidate => candidate.id === routeId)!;
     const waypoint = (index * 3 + 1) % route.points.length, point = route.points[waypoint];
     if (state.vehicles.some(car => isWatercraft(car) && distance(car, point) < 16)) continue;
-    const car = createBoat(`marine-ambient-${director.serial++}`, modelId, point,
+    const car = createBoat(nextMarineId(state, director, 'ambient'), modelId, point,
       headingTo(point, route.points[(waypoint + 1) % route.points.length]), 'traffic');
     if (!car) continue;
     car.color = civilianColors[index % civilianColors.length]; assignCircuit(car, route.id, waypoint + 1);
     state.vehicles.push(car); count++;
   }
   if (!state.vehicles.some(car => routinePatrol(car) && car.driver === 'police' && car.health > 0)
-    && state.vehicles.filter(isWatercraft).length < TOTAL_BUDGET) {
-    const id = state.vehicles.some(car => car.id === 'marine-patrol-0') ? `marine-patrol-${director.serial++}` : 'marine-patrol-0';
+    && marineSlotAvailable(state, maxVehicles)) {
+    const id = state.vehicles.some(car => car.id === 'marine-patrol-0') ? nextMarineId(state, director, 'patrol') : 'marine-patrol-0';
     const patrol = createBoat(id, 'vesper-police-boat', { x: 491, z: 232 }, 1.8, 'police');
     if (patrol) { assignCircuit(patrol, 'pilot-channel', 2); state.vehicles.push(patrol); }
   }
@@ -176,7 +194,7 @@ function cruiseTarget(state: GameState, car: VehicleState, memory: SailingMemory
 function policeTarget(state: GameState, car: VehicleState, memory: SailingMemory, world: WorldDefinition): { point: Vec2; speed: number } {
   const marine = ensureWatercraft(car), wanted = state.wanted, target = targetOf(state);
   const active = wanted.tier > 0 && wanted.phase !== 'clear' && wanted.phase !== 'cooldown'
-    && (marineWaterAt(target) || marineWaterAt(wanted.lastKnown));
+    && (marineInterest(target) || marineInterest(wanted.lastKnown));
   if (!active || marine.retiring) {
     car.siren = false;
     if (routinePatrol(car)) { marine.retiring = false; return cruiseTarget(state, car, memory); }
@@ -208,12 +226,16 @@ export function marineInput(state: GameState, car: VehicleState, dt: number, wor
   marine.panicTimer = Math.max(0, marine.panicTimer - dt);
   const goal = car.driver === 'police' ? policeTarget(state, car, memory, world) : cruiseTarget(state, car, memory);
   if (goal.speed < .1 || marine.moored) { controls.handbrake = true; return controls; }
-  const clearance = spec.width / 2 + .65;
-  if (!memory.path.length || !memory.destination || distance(memory.destination, goal.point) > 9 && state.time >= memory.repathAt) {
+  // Open-water routing allows the whole hull to turn around a corner. Slip
+  // approaches deliberately use a narrower, straight corridor beside the pier.
+  const clearance = car.z >= 165 && goal.point.z >= 165 ? Math.hypot(spec.width, spec.length) / 2 + .35 : spec.width / 2 + .65;
+  if (!memory.path.length || Math.abs(memory.clearance - clearance) > .1 || !memory.destination
+    || distance(memory.destination, goal.point) > 9 && state.time >= memory.repathAt) {
     memory.destination = { ...goal.point }; memory.path = findMarineRoute(car, goal.point, clearance);
-    memory.cursor = memory.path.length > 1 ? 1 : 0; memory.repathAt = state.time + .8;
+    memory.cursor = memory.path.length > 1 ? 1 : 0; memory.clearance = clearance; memory.repathAt = state.time + .8;
   }
-  while (memory.cursor < memory.path.length - 1 && distance(car, memory.path[memory.cursor]) < Math.max(3.2, car.speed * .35)) memory.cursor++;
+  while (memory.cursor < memory.path.length - 1 && distance(car, memory.path[memory.cursor]) < Math.max(3.2, car.speed * .35)
+    && clearMarineSegment(car, memory.path[memory.cursor + 1], clearance)) memory.cursor++;
   const aim = memory.path[memory.cursor] ?? goal.point;
   const reverse = 'reverse' in goal && goal.reverse;
   const error = angle(headingTo(car, aim) + (reverse ? Math.PI : 0) - car.heading);
@@ -249,7 +271,9 @@ export function marineInput(state: GameState, car: VehicleState, dt: number, wor
   const equilibrium = desired * drag * (.5 + desired / spec.topSpeed * .85) / spec.acceleration;
   controls.throttle = clamp(speedError * .26 + equilibrium * (reverse ? -1 : 1), -1, 1);
   if (!reverse && speedError < -2) { controls.brake = clamp(-speedError / 8, 0, 1); controls.throttle = 0; }
-  marine.stuckTimer = car.speed < .5 && desired > 2 ? marine.stuckTimer + dt : Math.max(0, marine.stuckTimer - dt * 2);
+  // Two yielding skippers must eventually back apart; zeroed hazard speed is
+  // not evidence that a civilian intended to remain stationary forever.
+  marine.stuckTimer = car.speed < .5 && goal.speed > 2 ? marine.stuckTimer + dt : Math.max(0, marine.stuckTimer - dt * 2);
   if (marine.stuckTimer > 4 && car.reverseTimer <= 0) { car.reverseTimer = 1.8; marine.stuckTimer = 0; memory.path = []; }
   if (car.reverseTimer > 0) {
     car.reverseTimer = Math.max(0, car.reverseTimer - dt); controls.throttle = -.45; controls.brake = 0;
@@ -260,14 +284,32 @@ export function marineInput(state: GameState, car: VehicleState, dt: number, wor
 }
 
 /** Bounded streaming and offscreen police arrivals; the simulation advances hulls separately. */
-export function stepMarineTraffic(state: GameState, dt: number, world: WorldDefinition, view?: ViewBounds): void {
+export function stepMarineTraffic(state: GameState, dt: number, world: WorldDefinition, view?: ViewBounds, maxVehicles = Infinity): void {
   if (!supportsMarineWorld(world)) return;
+  // Ownership snapshots deliberately omit transient occupants. Restore the
+  // three unclaimed working crews once, without putting a new skipper aboard
+  // an acquired hull or another protagonist's reserved transport.
+  for (const dock of MARINAS) {
+    if (dock.kind !== 'fishing' && dock.kind !== 'work' && dock.id !== 'south-ferry') continue;
+    const car = state.vehicles.find(candidate => candidate.id === `marine-${dock.id}`);
+    if (!car || crewRestored.has(car)) continue;
+    crewRestored.add(car);
+    if (!car.driver && !car.marine?.claimed && car.health > 0 && !car.damage?.burning && !car.damage?.exploded && !referenced(state, car)) {
+      car.driver = 'traffic'; car.role = 'traffic';
+      assignCircuit(car);
+      if (!MARINAS.some(candidate => distance(car, candidate.berth) < 10)) ensureWatercraft(car).moored = false;
+    }
+  }
   const director = directorFor(state), target = targetOf(state);
   const boats = state.vehicles.filter(isWatercraft), wanted = state.wanted;
   const active = wanted.tier > 0 && wanted.phase !== 'clear' && wanted.phase !== 'cooldown'
-    && (marineWaterAt(target) || marineWaterAt(wanted.lastKnown));
+    && (marineInterest(target) || marineInterest(wanted.lastKnown));
   const police = boats.filter(car => car.driver === 'police' && car.health > 0), desiredPolice = active ? Math.min(POLICE_BUDGET, wanted.tier >= 4 ? 3 : wanted.tier >= 2 ? 2 : 1) : 1;
-  if (active && police.length < desiredPolice && state.time >= director.nextPolice && boats.length < TOTAL_BUDGET) {
+  // A routine launch on the other side of the bay cannot consume the only
+  // response slot while a low-tier theft expires before it can reach the scene.
+  const responding = police.filter(car => !car.marine?.retiring && (!routinePatrol(car) || distance(car, target) < 260));
+  if (active && responding.length < desiredPolice && police.length < POLICE_BUDGET
+    && state.time >= director.nextPolice && marineSlotAvailable(state, maxVehicles)) {
     const candidates: Vec2[] = [];
     for (let index = 0; index < 20; index++) {
       const bearing = index * Math.PI / 10;
@@ -276,7 +318,7 @@ export function stepMarineTraffic(state: GameState, dt: number, world: WorldDefi
     }
     const point = candidates[0];
     if (point) {
-      const car = createBoat(`marine-police-${director.serial++}`, 'vesper-police-boat', point, headingTo(point, target), 'police');
+      const car = createBoat(nextMarineId(state, director, 'police'), 'vesper-police-boat', point, headingTo(point, target), 'police');
       if (car) { car.siren = true; state.vehicles.push(car); }
       director.nextPolice = state.time + 15;
     } else director.nextPolice = state.time + 2;
@@ -291,12 +333,12 @@ export function stepMarineTraffic(state: GameState, dt: number, world: WorldDefi
   if (state.time >= director.nextAmbient) {
     director.nextAmbient = state.time + 12;
     const existing = state.vehicles.filter(isWatercraft), civilians = existing.filter(car => car.driver === 'traffic' && car.health > 0);
-    if (civilians.length < CIVILIAN_BUDGET && existing.length < TOTAL_BUDGET) {
+    if (civilians.length < CIVILIAN_BUDGET && marineSlotAvailable(state, maxVehicles)) {
       const modelId = civilianModels[director.serial % civilianModels.length], routeId = routeForModel(modelId);
       const circuit = MARINE_ROUTES.find(route => route.id === routeId)!;
       const index = circuit.points.findIndex(point => offscreen(point, state, view) && existing.every(car => distance(car, point) > 23));
       if (index >= 0) {
-        const point = circuit.points[index], car = createBoat(`marine-ambient-${director.serial++}`, modelId, point,
+        const point = circuit.points[index], car = createBoat(nextMarineId(state, director, 'ambient'), modelId, point,
           headingTo(point, circuit.points[(index + 1) % circuit.points.length]), 'traffic');
         if (car) { assignCircuit(car, routeId, index + 1); car.color = civilianColors[director.serial % civilianColors.length]; state.vehicles.push(car); }
       }
@@ -304,11 +346,11 @@ export function stepMarineTraffic(state: GameState, dt: number, world: WorldDefi
     // A stolen or sunk routine launch does not permanently empty the harbor of patrols.
     if (!existing.some(car => routinePatrol(car) && car.driver === 'police' && car.health > 0)
       && existing.filter(car => car.driver === 'police' && car.health > 0).length < POLICE_BUDGET
-      && state.vehicles.filter(isWatercraft).length < TOTAL_BUDGET) {
-      const circuit = MARINE_ROUTES.find(route => route.id === 'pilot-channel')!;
-      const index = circuit.points.findIndex(point => offscreen(point, state, view) && existing.every(car => distance(car, point) > 23));
+      && marineSlotAvailable(state, maxVehicles)) {
+      const circuit = MARINE_ROUTES.find(route => route.id === 'pilot-channel')!, occupied = state.vehicles.filter(isWatercraft);
+      const index = circuit.points.findIndex(point => offscreen(point, state, view) && occupied.every(car => distance(car, point) > 23));
       if (index >= 0) {
-        const point = circuit.points[index], car = createBoat(`marine-patrol-${director.serial++}`, 'vesper-police-boat', point,
+        const point = circuit.points[index], car = createBoat(nextMarineId(state, director, 'patrol'), 'vesper-police-boat', point,
           headingTo(point, circuit.points[(index + 1) % circuit.points.length]), 'police');
         if (car) { assignCircuit(car, circuit.id, index + 1); state.vehicles.push(car); }
       }
@@ -319,7 +361,10 @@ export function stepMarineTraffic(state: GameState, dt: number, world: WorldDefi
         || !offscreen(dock.berth, state, view) || state.time - (wreckedSince.get(car) ?? state.time) < 110
         || state.vehicles.some(other => other !== car && isWatercraft(other) && distance(other, dock.berth) < 12)) continue;
       const replacement = createBoat(car.id, dock.modelId, dock.berth, dock.heading, null);
-      if (replacement) { Object.assign(car, replacement, { damage: undefined }); car.color = dock.color; sailing.delete(car); wreckedSince.delete(car); }
+      if (replacement) {
+        Object.assign(car, replacement, { damage: undefined }); car.color = dock.color;
+        sailing.delete(car); crewRestored.delete(car); wreckedSince.delete(car);
+      }
     }
   }
 }

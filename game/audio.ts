@@ -427,7 +427,7 @@ export class AudioEngine {
     if (this.spray && now > this.spray.until) this.spray = undefined;
     this.updateWeaponAudio(frame, now);
     this.updateSeekerAudio(frame, now);
-    if (!frame.paused && !frame.inVehicle && frame.walking && this.effects && now >= this.nextFootstep) {
+    if (this.enabled && !frame.paused && !frame.inVehicle && frame.walking && this.effects && now >= this.nextFootstep) {
       const gait = frame.sneaking ? 'sneak' : frame.sprinting ? 'sprint' : 'walk';
       const snow = frame.snowCover ?? 0;
       if (frame.swimming) {
@@ -456,7 +456,7 @@ export class AudioEngine {
       !this.enabled || frame.paused || !!frame.indoors, speaking ? .48 : 1 - clamp((frame.radioSpeech ?? 0) * .35, 0, .35));
     if (frame.watercraft?.length && !this.watercraft && this.effects) this.watercraft = new MarineAudio(context, this.effects);
     this.watercraft?.update(frame.watercraft ?? [], listener ?? { x: 0, z: 0 },
-      !this.enabled || frame.paused || !!frame.indoors || !!frame.vacation,
+      !this.enabled || frame.paused || !!frame.indoors || !!frame.vacation || !listener,
       speaking ? .48 : 1 - clamp((frame.radioSpeech ?? 0) * .35, 0, .35));
     const roadVehicle = !frame.helicopter && !frame.marine;
     if (frame.marine && frame.horn && !frame.paused && this.enabled && this.effects && now >= this.nextMarineHorn) {
@@ -1039,7 +1039,7 @@ export class AudioEngine {
 
   vehicleDoor(entering: boolean, family?: EngineFamily, alreadyRunning = false, body?: VehicleBody, at?: Vec2): void {
     if (body === 'watercraft') {
-      if (!this.enabled || this.paused || !this.context || !this.effects) return;
+      if (!this.enabled || this.paused || this.disposed || this.context?.state !== 'running' || !this.effects) return;
       const now = this.context.currentTime;
       this.noiseHit(now, .16, .055, 440, 'lowpass', this.effects, .014);
       this.tone(125, now + .025, .16, .025, 'triangle', this.effects, 70);
