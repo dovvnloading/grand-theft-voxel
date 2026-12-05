@@ -2019,7 +2019,7 @@ function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: num
   let brake = clamp(input.brake, 0, 1);
   const exposure = roadExposureAt(car.x, car.z, !!s.yard);
   const road = sampleRoadConditions(climate, car.x, car.z, Math.hypot(car.vx, car.vz), offroad, exposure);
-  if (road.grip < 1 && (car.driver === 'traffic' || car.driver === 'police' || car.driver === 'rival' || car.driver === 'racer')) {
+  if (road.grip < 1 && (car.driver === 'traffic' || car.driver === 'police' || car.driver === 'emergency' || car.driver === 'rival' || car.driver === 'racer')) {
     // The route follower still owns direction. Give it a longer approach to a
     // corner on ice, instead of letting every civilian hit it at dry-road speed.
     const hazard = 1 - road.grip;

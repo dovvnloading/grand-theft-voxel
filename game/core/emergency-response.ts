@@ -239,7 +239,7 @@ function walkCrew(s:GameState,m:EmergencyCrewMember,to:Vec2,dt:number,w:WorldDef
   const aim=actor.path[actor.pathIndex];if(!aim){m.blockedFor+=dt;return false;}
   const d=gap(actor,aim),speed=2.8,stride=Math.min(speed*dt,d);if(d<.001)return gap(actor,to)<=stop;
   const step=steerStep(actor,(aim.x-actor.x)*stride/d,(aim.z-actor.z)*stride/d,speed,PedestrianFlow.current(s)?.around(actor)??[],
-    (x,z)=>footClear(s,actor,{x,z},w),.6,1.02);
+    (x,z)=>footClear(s,actor,{x,z},w),Math.min(.6,d/speed),1.02);
   if(!step||!footClear(s,actor,{x:actor.x+step.x,z:actor.z+step.z},w)){m.blockedFor+=dt;return false;}
   actor.x+=step.x;actor.z+=step.z;actor.moving=Math.hypot(step.x,step.z)>.0001;
   actor.heading=turnBody(actor.heading,Math.atan2(step.x,-step.z),dt,7);m.blockedFor=Math.max(0,m.blockedFor-dt*2);
