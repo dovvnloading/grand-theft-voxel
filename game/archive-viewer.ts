@@ -1,8 +1,9 @@
 import './style.css';
 import './interface.css';
+import './menu-print.css';
 import './save-archive.css';
 import { ArchiveController } from './archive-controller';
-import { activateArchive } from './save-archive';
+import { activateArchive, selectArchiveCampaign } from './save-archive';
 import { getCurrentArchivePrefix } from './storage';
 import { saveArchivePanel } from './ui-save-archive';
 import { InputController } from './input';
@@ -25,6 +26,10 @@ const archive = new ArchiveController(root, {
   prepareCheckpoint: () => {}, prepareSwitch: () => {},
   load: (bundle, expectedSelection) => {
     activateArchive(localStorage, WORLD, bundle, expectedSelection);
+    leave();
+  },
+  resume: (prefix, expectedSelection) => {
+    selectArchiveCampaign(localStorage, WORLD, prefix, expectedSelection);
     leave();
   },
   close: leave,

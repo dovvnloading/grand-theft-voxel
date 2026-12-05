@@ -43,15 +43,15 @@ Take the wheel. Follow the next call. Work a fare between jobs, cut through a di
 | :--- | :--- | :--- |
 | Distinct cars, wet-road handling, handbrake turns and damage that matters. | Sneaking, melee, firearms, pedestrian collisions and an extraction where your passenger has to reach the car. | Four purchasable businesses, repeatable contracts, local discoveries, repairs and six districts to learn. |
 
-### Keep your place. Choose another road.
+### Save, load and take your game with you
 
-**Campaign Archive gives your campaign eight named places to return to.** Open it from the title screen or **Pause → Campaign Archive · Save & load**. Review the saved protagonist, chapter, objective, location, cash and played time, then keep a checkpoint under a name of your own. Automatic saves advance Continue while your kept records stay put.
+**A standard save screen.** Open **Load Game** on the title screen or **Pause → Save / Load** while playing. One list shows your **Autosave**, **eight save slots** and automatic **Backups**, each with its mission, objective, location, cash and play time. Save to a slot in one click, overwrite or delete with a confirmation, and rename under **More**.
 
-**Try another choice with a way back.** Loading an archive preserves the run you leave in Recovery; starting a new main campaign keeps its own safety copy. Inspect earlier automatic checkpoints, rename your records, or export a campaign file to another browser. Imports show their contents and destination before anything is replaced, and loading remains a separate decision.
+**Every switch keeps a way back.** Loading a save or starting a new game first backs up the game you leave. Earlier autosaves and your previous game stay under Backups, and returning to a game already on this device switches to it in place.
 
-**Your endings travel together.** The original South Ferry decision, earned ending records and separate postgame free-roam copy accompany the campaign when present. Archives resume the game's recorded checkpoints, with the same mission recovery rules as Continue.
+**Your endings travel together.** Export any save as a file and import it in another browser. The original South Ferry decision, earned endings and the separate postgame free-roam copy travel with the campaign.
 
-[Open Campaign Archive without WebGL](https://dovvnloading.github.io/grand-theft-voxel/?saves=1) · [Save, load, transfer and recovery guide](docs/campaign-archive.md)
+[Open saved games without WebGL](https://dovvnloading.github.io/grand-theft-voxel/?saves=1) · [Save, load, transfer and recovery guide](docs/campaign-archive.md)
 
 ### Your city. Your next stop.
 

@@ -88,11 +88,11 @@ import './cover.css';
 import './counter-print.css';
 import './atlas.css';
 import './save-archive.css';
-import { ArchiveController } from './archive-controller';
+import { ArchiveController, archiveErrorMessage } from './archive-controller';
 import { withArchiveLock } from './archive-lock';
-import { activateArchive, type ArchiveBundle } from './save-archive';
+import { activateArchive, selectArchiveCampaign, type ArchiveBundle } from './save-archive';
 import { restoreSave, serializeSave } from './core/save';
-import { ARCHIVE_SELECTION_KEY, applyLegacyShiftMigration, getArchiveSelectionToken, getCurrentArchivePrefix, selectCurrentShift } from './storage';
+import { ARCHIVE_SELECTION_KEY, applyLegacyShiftMigration, getArchiveSelectionToken, getCurrentArchivePrefix, isQuotaError, loadCampaignAt, selectCurrentShift } from './storage';
 import { WEAPON_STORES, weaponStore } from './weapon-stores';
 import { storeAccessReason, storeRouteReason, type StoreAction } from './core/weapon-stores';
 import { countyOpen } from './bellwether';
@@ -333,6 +333,17 @@ const archive = new ArchiveController(root, {
     }
     beginPrepared(true, false, { state: next, prefix: activated.prefix, selectionToken: activated.selectionToken });
   },
+  resume: (prefix, expectedSelection) => {
+    // Read the kept game before selecting it, so a failure leaves Continue and this session unchanged.
+    const loaded = loadCampaignAt(localStorage, WORLD, prefix);
+    if (!loaded.state) throw new Error('This game could not be read. Export it from Backups to keep a copy.');
+    const selectionToken = selectArchiveCampaign(localStorage, WORLD, prefix, expectedSelection);
+    if (separateChapter()) {
+      const target = new URL(location.href); target.search = ''; target.hash = '';
+      location.assign(target.href); return;
+    }
+    beginPrepared(true, false, { state: loaded.state, prefix: loaded.prefix, selectionToken });
+  },
   close: () => screen(ui.back()),
 });
 
@@ -565,11 +576,13 @@ function saveCheckpoint(): boolean {
     ui.clothing.confirmSaved();
     ui.workshop.confirmSaved();
     return true;
-  } catch {
+  } catch (error) {
     checkpointSavePending = true;
     ui.lottery.setPersistenceBlocked(true);
-    ui.setSaveStatus('SAVE UNAVAILABLE');
-    ui.notify('Your browser could not store this checkpoint. Keep this tab open to retain the session.', 'SAVE NOTICE', 9);
+    ui.setSaveStatus(isQuotaError(error) ? 'STORAGE FULL' : 'SAVE UNAVAILABLE');
+    ui.notify(isQuotaError(error)
+      ? 'Browser storage is full, so this checkpoint was not saved. Open Save / Load from the pause menu, export saves you want to keep, then delete some.'
+      : 'Your browser could not store this checkpoint. Keep this tab open to retain the session.', 'SAVE NOTICE', 9);
     return false;
   }
 }
@@ -684,11 +697,11 @@ function beginPrepared(continuing: boolean, yard = false, prepared?: { state: Ga
       selectedToken = getArchiveSelectionToken(localStorage);
       const loaded = readCheckpoint();
       if (getArchiveSelectionToken(localStorage) !== selectedToken) throw new Error('Continue changed while it was being read. Try again.');
-      if (!loaded.state) throw new Error('The saved checkpoint could not be read. Open Campaign Archive to recover or import a record.');
+      if (!loaded.state) throw new Error('Your autosave could not be read. Open Load Game to load a backup or another save.');
       next = loaded.state; prefix = loaded.prefix; recovered = loaded.recovered;
       if (!separateChapter()) selectedToken = selectCurrentShift(localStorage, campaignPrefix(prefix), selectedToken);
     } catch (error) {
-      ui.saveNotice(error instanceof Error ? error.message : 'Continue is unavailable. Open Campaign Archive to recover your save.');
+      ui.saveNotice(archiveErrorMessage(error));
       return;
     }
   } else {
@@ -712,7 +725,7 @@ function beginPrepared(continuing: boolean, yard = false, prepared?: { state: Ga
           selectedToken = activated.selectionToken;
           sessionOnlySave = false;
         } catch (error) {
-          ui.saveNotice((error instanceof Error ? error.message : 'The new campaign could not be prepared.') + ' Your earlier campaign data is retained. Open Campaign Archive to review or export your records.');
+          ui.saveNotice(archiveErrorMessage(error) + ' Your current game has not changed.');
           return;
         }
       }
@@ -1276,7 +1289,7 @@ function handleAction(action: string, value?: string): void {
       confirmNewUntil = performance.now() + 5000;
       const button = document.querySelector<HTMLElement>('#start-btn')!;
       button.innerHTML = `<span>${separateChapter() ? 'START A NEW GAME? CLICK AGAIN' : 'KEEP COPY &amp; START NEW GAME'}</span>${sign('reset')}`;
-      if (!separateChapter()) ui.saveNotice('Starting a new game keeps the current checkpoint under Campaign Archive → Recovery → Before new game.');
+      if (!separateChapter()) ui.saveNotice('Your current game will be backed up under Load Game → Backups.');
       setTimeout(() => { if (ui.screen === 'title') ui.setHasSave(); }, 5000);
       return;
     }

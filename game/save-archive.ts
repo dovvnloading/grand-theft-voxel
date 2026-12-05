@@ -9,8 +9,8 @@ import { FERRY_OPTIONS, STORM_BEATS, STORM_TITLES, type FerryDestination } from 
 import { END_BEATS, endMission, endTitle, isFarShore } from './regions/finale';
 import { regionAt } from './regions/world';
 import { TEST_DONE } from './siren-test';
-import { ARCHIVE_PROFILE_PREFIXES, archiveSelectionNeedsRecovery, campaignPrefix, getArchiveSelectionToken, getCurrentArchivePrefix,
-  isKnownCampaignPrefix, readArchiveSelection, selectCurrentShift, type SaveStorage } from './storage';
+import { ARCHIVE_PROFILE_PREFIXES, UNREADABLE_PREFIX, archiveSelectionNeedsRecovery, campaignPrefix, getArchiveSelectionToken, getCurrentArchivePrefix,
+  isKnownCampaignPrefix, readArchiveSelection, selectCurrentShift, storageKeys, type SaveStorage } from './storage';
 
 export const ARCHIVE_MAX_FILE_BYTES = 6 * 1024 * 1024;
 export const ARCHIVE_NAME_LIMIT = 64;
@@ -38,12 +38,17 @@ export interface ArchiveRecoveryEntry {
 export interface ArchiveActivation { prefix: string; raw: string; selectionToken: string }
 
 const SLOT_PREFIX = 'low-water:archive:slot:';
+/** Scratch key used only to prove free space; it never holds data between calls. */
+export const ARCHIVE_HEADROOM_KEY = 'low-water:archive:headroom';
+/** Just under the smallest common per-origin localStorage limit (about 5.2 million characters). */
+const ASSUMED_QUOTA = 5_000_000;
 const PROFILE_MANIFEST = 'archive-manifest';
 const PROFILE_OWNER = 'rising-tides-campaign-archive';
 const routes: readonly FerryDestination[] = ['books', 'city', 'dawn'];
 const fields = ['format', 'version', 'name', 'savedAt', 'campaign', 'ferry', 'freeRoam', 'activeMode', 'endings'];
 type Decoded = ReturnType<typeof decodeSave>;
 // Archive views never mutate decoded records. Bound repeated validation work and retained memory.
+// Sized for one refresh: eight slots, two backups and the retained campaign banks.
 const decodedCaches = new WeakMap<WorldDefinition, Map<string, Decoded>>();
 function decodedSave(raw: string, world: WorldDefinition): Decoded {
   let cache = decodedCaches.get(world);
@@ -51,13 +56,33 @@ function decodedSave(raw: string, world: WorldDefinition): Decoded {
   const hit = cache.get(raw);
   if (hit) { cache.delete(raw); cache.set(raw, hit); return hit; }
   const result = decodeSave(raw, world);
-  if (cache.size >= 16) cache.delete(cache.keys().next().value!);
+  if (cache.size >= 40) cache.delete(cache.keys().next().value!);
   cache.set(raw, result);
   return result;
 }
 function fail(message: string): never { throw new Error(message); }
 const message = (error: unknown) => error instanceof Error ? error.message : 'The saved record could not be read.';
 const bytes = (text: string) => new TextEncoder().encode(text).byteLength;
+/** Kept saves are optional; autosave is not. Before a saved record grows, make sure the live
+ * game still has room to rotate two more checkpoints afterwards. Every game on this site
+ * shares one browser quota. A store that cannot list its keys is left to the write's own
+ * quota error. */
+function reserveRoom(storage: SaveStorage, growth: number, checkpointLength: number): void {
+  if (growth <= 4096) return;
+  const keys = storageKeys(storage, '');
+  if (!keys) return;
+  const room = growth + checkpointLength * 2 + 65_536;
+  let used = 0;
+  for (const key of keys) used += key.length + (storage.getItem(key)?.length ?? 0);
+  if (used + room <= ASSUMED_QUOTA) return;
+  // Near the limit: prove the space exists. A quota error stops the operation before it writes.
+  try { storage.setItem(ARCHIVE_HEADROOM_KEY, '0'.repeat(room)); }
+  finally { storage.removeItem?.(ARCHIVE_HEADROOM_KEY); }
+}
+function liveCheckpointLength(storage: SaveStorage): number {
+  try { return storage.getItem(getCurrentArchivePrefix(storage) + '0')?.length ?? 0; } catch { return 0; }
+}
+const activeRaw = (bundle: ArchiveBundle) => bundle.activeMode === 'free-roam' ? bundle.freeRoam! : bundle.campaign;
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return fail(`${label} is not a valid record.`);
   return value as Record<string, unknown>;
@@ -119,12 +144,13 @@ function validateBundle(value: unknown, world: WorldDefinition): { bundle: Archi
   return { bundle, campaign, active: source.activeMode === 'free-roam' ? free! : campaign };
 }
 
-export function decodeArchive(raw: string, world: WorldDefinition): ArchiveBundle {
-  if (typeof raw !== 'string' || !raw.length || raw.length > ARCHIVE_MAX_FILE_BYTES || bytes(raw) > ARCHIVE_MAX_FILE_BYTES) fail('The archive is empty or larger than 6 MB. Select one campaign file exported from Saved games.');
+function parseArchive(raw: string, world: WorldDefinition): ReturnType<typeof validateBundle> {
+  if (typeof raw !== 'string' || !raw.length || raw.length > ARCHIVE_MAX_FILE_BYTES || bytes(raw) > ARCHIVE_MAX_FILE_BYTES) fail('The file is empty or larger than 6 MB. Choose a save file exported from this game.');
   let value: unknown;
-  try { value = JSON.parse(raw); } catch { return fail('This file is not readable JSON. Keep the original and choose an exported campaign archive.'); }
-  return validateBundle(value, world).bundle;
+  try { value = JSON.parse(raw); } catch { return fail('This file is not a readable save file. Keep the original and choose a file exported from this game.'); }
+  return validateBundle(value, world);
 }
+export function decodeArchive(raw: string, world: WorldDefinition): ArchiveBundle { return parseArchive(raw, world).bundle; }
 export function encodeArchive(bundle: ArchiveBundle): string {
   const raw = JSON.stringify({ format: bundle.format, version: bundle.version, name: bundle.name, savedAt: bundle.savedAt,
     campaign: bundle.campaign, ferry: bundle.ferry, freeRoam: bundle.freeRoam, activeMode: bundle.activeMode, endings: [...bundle.endings] });
@@ -209,7 +235,7 @@ function basePrefix(prefix: string): string {
   return base;
 }
 function captureFrom(storage: SaveStorage, world: WorldDefinition, prefix: string, archiveName: string, savedAt: number,
-  generation?: 0 | 1 | 2): ArchiveBundle {
+  generation?: 0 | 1 | 2): ReturnType<typeof validateBundle> {
   const base = basePrefix(prefix), read = sourceReader(storage), get = (key: string) => read.get(key);
   const campaign = latest(get, base, world);
   const activeId = get(base + 'active-free-roam');
@@ -236,13 +262,13 @@ function captureFrom(storage: SaveStorage, world: WorldDefinition, prefix: strin
     else if ([0, 1, 2].some(slot => get(sandbox + slot) !== null)) freeRoam = latest(get, sandbox, world).raw;
   }
   if (useFree && (!q?.sealed || !selected.checkpoint.regional?.sandboxFerry)) fail('The selected free-roam copy has no matching saved campaign.');
-  const bundle = validateBundle({ format: 'rising-tides-campaign', version: 1, name: archiveName, savedAt,
-    campaign: main.raw, ferry, freeRoam, activeMode: useFree ? 'free-roam' : 'campaign', endings }, world).bundle;
+  const validated = validateBundle({ format: 'rising-tides-campaign', version: 1, name: archiveName, savedAt,
+    campaign: main.raw, ferry, freeRoam, activeMode: useFree ? 'free-roam' : 'campaign', endings }, world);
   read.verify();
-  return bundle;
+  return validated;
 }
 export function captureArchive(storage: SaveStorage, world: WorldDefinition, prefix: string, archiveName: string, now = Date.now()): ArchiveBundle {
-  return captureFrom(storage, world, prefix, name(archiveName), now);
+  return captureFrom(storage, world, prefix, name(archiveName), now).bundle;
 }
 
 export function readArchiveSlot(storage: SaveStorage, world: WorldDefinition, id: ArchiveSlotId, expectedToken?: string | null): ArchiveBundle {
@@ -251,15 +277,17 @@ export function readArchiveSlot(storage: SaveStorage, world: WorldDefinition, id
   if (!raw) return fail('This saved-game slot is empty.');
   return decodeArchive(raw, world);
 }
+/** One slot, decoded once. Unreadable bytes stay listed under their original token. */
+export function readArchiveEntry(storage: SaveStorage, world: WorldDefinition, id: ArchiveSlotId): ArchiveEntry {
+  const raw = storage.getItem(slotKey(id));
+  if (!raw) return { id, name: slotName(id), status: 'empty', token: raw };
+  try {
+    const parsed = parseArchive(raw, world);
+    return { id, name: parsed.bundle.name, status: 'ready', token: raw, summary: summaryFrom(parsed.bundle, parsed.active) };
+  } catch (error) { return { id, name: slotName(id), status: 'corrupt', token: raw, error: message(error) }; }
+}
 export function listArchive(storage: SaveStorage, world: WorldDefinition): ArchiveEntry[] {
-  return ARCHIVE_SLOT_IDS.map((id): ArchiveEntry => {
-    const raw = storage.getItem(slotKey(id));
-    if (!raw) return { id, name: slotName(id), status: 'empty', token: raw };
-    try {
-      const parsed = decodeArchive(raw, world);
-      return { id, name: parsed.name, status: 'ready', token: raw, summary: summarizeArchive(parsed, world) };
-    } catch (error) { return { id, name: slotName(id), status: 'corrupt', token: raw, error: message(error) }; }
-  });
+  return ARCHIVE_SLOT_IDS.map(id => readArchiveEntry(storage, world, id));
 }
 export function saveArchiveSlot(storage: SaveStorage, world: WorldDefinition, id: ArchiveSlotId, bundle: ArchiveBundle, expectedToken: string | null): ArchiveEntry {
   const key = slotKey(id), validated = validateBundle(bundle, world), raw = encodeArchive(validated.bundle), previous = storage.getItem(key);
@@ -269,6 +297,7 @@ export function saveArchiveSlot(storage: SaveStorage, world: WorldDefinition, id
     catch { fail('This slot contains an unreadable record. Download the original, then explicitly delete the slot before reusing it.'); }
   }
   if (storage.getItem(key) !== expectedToken) fail('This saved-game slot changed while it was checked. Refresh the archive before saving.');
+  reserveRoom(storage, raw.length - (previous?.length ?? 0), Math.max(liveCheckpointLength(storage), activeRaw(validated.bundle).length));
   storage.setItem(key, raw);
   if (storage.getItem(key) !== raw) fail('The saved-game slot could not be verified. Refresh the archive and keep the current game open.');
   return { id, name: bundle.name, status: 'ready', token: raw, summary: summaryFrom(validated.bundle, validated.active) };
@@ -298,9 +327,9 @@ export function readRecoveryArchive(storage: SaveStorage, world: WorldDefinition
     const raw = storage.getItem(effective + generation);
     if (raw === null) return { id, generation, name: archiveName, status: 'empty', token: null };
     try {
-      const bundle = captureFrom(storage, world, effective, archiveName, 0, generation);
+      const captured = captureFrom(storage, world, effective, archiveName, 0, generation);
       if (storage.getItem(effective + generation) !== raw) fail('This checkpoint changed while it was read. Refresh Saved games.');
-      return { id, generation, name: archiveName, status: 'ready', token: raw, bundle, summary: summarizeArchive(bundle, world) };
+      return { id, generation, name: archiveName, status: 'ready', token: raw, bundle: captured.bundle, summary: summaryFrom(captured.bundle, captured.active) };
     } catch (error) { return { id, generation, name: archiveName, status: 'corrupt', token: raw, error: message(error) }; }
   });
 }
@@ -317,6 +346,8 @@ function clearProfile(storage: SaveStorage, prefix: string): void {
   const raw = storage.getItem(prefix + PROFILE_MANIFEST);
   if (raw === null) {
     if ([0, 1, 2].some(slot => storage.getItem(prefix + slot) !== null)) fail('An archive staging bank contains unrecognized data. Export your saves before clearing browser storage.');
+    // Leftovers of an interrupted release must not attach old ferry or ending records to the next campaign.
+    for (const key of storageKeys(storage, prefix) ?? []) storage.removeItem?.(key);
     return;
   }
   let parsed: unknown;
@@ -346,6 +377,9 @@ function clearProfile(storage: SaveStorage, prefix: string): void {
     } catch { /* The manifest still owns the bounded checkpoint keys. */ }
   }
   for (const suffix of keys) storage.removeItem!(prefix + suffix);
+  // Also release what the bank accumulated outside the manifest, such as an abandoned crossing's
+  // ferry, ending and free-roam records. The manifest goes last so an interrupted release stays reclaimable.
+  for (const key of storageKeys(storage, prefix) ?? []) if (key !== prefix + PROFILE_MANIFEST) storage.removeItem!(key);
   storage.removeItem!(prefix + PROFILE_MANIFEST);
 }
 
@@ -372,6 +406,9 @@ export function activateArchive(storage: SaveStorage, world: WorldDefinition, in
   if (bundle.activeMode === 'free-roam' && id) payload.set('active-free-roam', id);
   const manifest: ProfileManifest = { owner: PROFILE_OWNER, version: 1, keys: [...payload.keys()] };
   const manifestRaw = JSON.stringify(manifest);
+  let growth = manifestRaw.length;
+  for (const value of payload.values()) growth += value.length;
+  reserveRoom(storage, growth, activeRaw(bundle).length);
   storage.setItem(prefix + PROFILE_MANIFEST, manifestRaw);
   if (storage.getItem(prefix + PROFILE_MANIFEST) !== manifestRaw) fail('The staging record could not be verified. Your current campaign is unchanged.');
   for (const [suffix, value] of payload) {
@@ -383,4 +420,27 @@ export function activateArchive(storage: SaveStorage, world: WorldDefinition, in
   const selectionToken = selectCurrentShift(storage, prefix, expectedActiveToken, current);
   return { prefix: bundle.activeMode === 'free-roam' ? prefix + 'free-roam:' + id + ':' : prefix,
     raw: bundle.activeMode === 'free-roam' ? bundle.freeRoam! : bundle.campaign, selectionToken };
+}
+
+/** Make a game that is already kept whole on this device the Continue game again, in place.
+ * Nothing is copied or cleared, so returning to an earlier game never reclaims another bank,
+ * and a lost selection can be repaired without guessing. Reloading the current game keeps
+ * the selection unchanged. */
+export function selectArchiveCampaign(storage: SaveStorage, world: WorldDefinition, prefix: string, expectedToken: string | null): string {
+  if (basePrefix(prefix) !== prefix) fail('Unknown saved campaign source.');
+  latest(key => storage.getItem(key), prefix, world);
+  if (getArchiveSelectionToken(storage) !== expectedToken) fail('Your saves changed in another tab. Refresh and try again.');
+  let current: string | null = null;
+  try { current = archiveSelectionNeedsRecovery(storage) ? null : getCurrentArchivePrefix(storage, world); } catch { current = null; }
+  if (current === prefix && expectedToken !== null) return expectedToken;
+  return selectCurrentShift(storage, prefix, expectedToken, current === prefix ? null : current);
+}
+
+/** Checkpoints that autosave set aside because they could not be read: export or delete only. */
+export function deleteSetAsideRecord(storage: SaveStorage, key: string, expectedToken: string | null): void {
+  if (!key.startsWith(UNREADABLE_PREFIX) || !/^[0-9a-f]{1,8}(?::\d{1,2})?$/.test(key.slice(UNREADABLE_PREFIX.length))) fail('Unknown set-aside record.');
+  if (expectedToken === null || storage.getItem(key) !== expectedToken) fail('This record changed in another tab. Refresh and try again.');
+  if (!storage.removeItem) fail('This browser cannot remove the record.');
+  storage.removeItem(key);
+  if (storage.getItem(key) !== null) fail('The record could not be removed.');
 }

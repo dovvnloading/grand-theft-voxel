@@ -4,7 +4,25 @@ import { FERRY_OPTIONS, type FerryDestination } from './regions/act-vi';
 import { decodeSave, restoreSave, serializeSave } from './core/save';
 import type { GameState, WorldDefinition } from './core/types';
 
-export interface SaveStorage { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem?(key: string): void }
+export interface SaveStorage {
+  getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem?(key: string): void;
+  /** localStorage can list its keys; a store without these is never enumerated. */
+  readonly length?: number; key?(index: number): string | null;
+}
+/** Keys under a prefix, or null when the store cannot list them. */
+export function storageKeys(storage: SaveStorage, prefix: string): string[] | null {
+  if (typeof storage.key !== 'function' || typeof storage.length !== 'number') return null;
+  const keys: string[] = [];
+  for (let index = 0; index < storage.length; index++) {
+    const key = storage.key(index);
+    if (key !== null && key.startsWith(prefix)) keys.push(key);
+  }
+  return keys;
+}
+export const isQuotaError = (error: unknown): boolean => error instanceof Error
+  && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED');
+/** Autosave sets unreadable checkpoint bytes aside here instead of rotating them away. */
+export const UNREADABLE_PREFIX = 'low-water:unreadable:';
 export const SAVE_PREFIX = 'low-water:checkpoint:';
 export const CHAPTER_SAVE_PREFIX = 'low-water:chapter-m03:';
 export const MERCER_SAVE_PREFIX = 'low-water:chapter-m06:';
@@ -49,7 +67,7 @@ export function archiveSelectionNeedsRecovery(storage: SaveStorage): boolean {
 export function getCurrentArchivePrefix(storage: SaveStorage, world?: WorldDefinition): string {
   const selected = readArchiveSelection(getArchiveSelectionToken(storage));
   if (selected) return selected.prefix;
-  if (archiveSelectionNeedsRecovery(storage)) throw new Error('Continue has lost its campaign selection. Open Campaign Archive to export or recover the retained records.');
+  if (archiveSelectionNeedsRecovery(storage)) throw new Error('Continue has lost track of which game is current. Open Load Game and choose the game to continue.');
   const last = storage.getItem(LAST_SHIFT_KEY);
   const ordered = last && shiftPrefixes.includes(last) ? [last, ...shiftPrefixes.filter(prefix => prefix !== last)] : shiftPrefixes;
   if (world) for (const prefix of ordered) for (const slot of [0, 1, 2]) {
@@ -199,6 +217,14 @@ export function applyLegacyShiftMigration(state: GameState): GameState {
   }
   return state;
 }
+/** Continue's read of one campaign bank, including its selected free-roam copy. */
+export function loadCampaignAt(storage: SaveStorage, world: WorldDefinition, prefix: string): LoadedCheckpoint & { prefix: string } {
+  const loaded = loadCheckpoint(storage, world, prefix);
+  if (loaded.unavailable) return { ...loaded, prefix };
+  if (loaded.state) applyLegacyShiftMigration(loaded.state);
+  try { return loadFerryMode(storage, world, prefix, loaded); }
+  catch { return { prefix, state: null, recovered: false, corrupt: loaded.corrupt, unavailable: true }; }
+}
 /** A single Continue also resumes installations with only an older city or chapter save. */
 export function loadCurrentShift(storage: SaveStorage, world: WorldDefinition): LoadedCheckpoint & { prefix: string } {
   let selectionToken: string | null;
@@ -207,14 +233,8 @@ export function loadCurrentShift(storage: SaveStorage, world: WorldDefinition): 
   let selected: ArchiveSelection | null;
   try { selected = readArchiveSelection(selectionToken); }
   catch { return { prefix: SAVE_PREFIX, state: null, recovered: false, corrupt: true, unavailable: false }; }
-  if (selected) {
-    // An explicitly chosen campaign must never silently fall back to a different life.
-    const loaded = loadCheckpoint(storage, world, selected.prefix);
-    if (loaded.unavailable) return { ...loaded, prefix: selected.prefix };
-    if (loaded.state) applyLegacyShiftMigration(loaded.state);
-    try { return loadFerryMode(storage, world, selected.prefix, loaded); }
-    catch { return { prefix: selected.prefix, state: null, recovered: false, corrupt: loaded.corrupt, unavailable: true }; }
-  }
+  // An explicitly chosen campaign must never silently fall back to a different life.
+  if (selected) return loadCampaignAt(storage, world, selected.prefix);
   try {
     if (archiveSelectionNeedsRecovery(storage)) return { prefix: SAVE_PREFIX, state: null, recovered: false, corrupt: true, unavailable: false };
   } catch { return { prefix: SAVE_PREFIX, state: null, recovered: false, corrupt: false, unavailable: true }; }
@@ -237,7 +257,7 @@ export function loadCurrentShift(storage: SaveStorage, world: WorldDefinition): 
 function preserveUnreadable(storage: SaveStorage, raw: string): void {
   let hash = 2166136261;
   for (let i = 0; i < raw.length; i++) hash = Math.imul(hash ^ raw.charCodeAt(i), 16777619);
-  const base = 'low-water:unreadable:' + (hash >>> 0).toString(16);
+  const base = UNREADABLE_PREFIX + (hash >>> 0).toString(16);
   for (let suffix = 0; suffix < 100; suffix++) {
     const key = base + (suffix ? ':' + suffix : '');
     const existing = storage.getItem(key);

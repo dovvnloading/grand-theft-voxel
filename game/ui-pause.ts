@@ -2,7 +2,7 @@ import { sign, type Sign, interfaceArt } from './ui-art';
 import { campaignDialog } from './ui-campaign';
 
 const commands: [string, Sign, string][] = [
-  ['save-archive', 'journal', 'Campaign Archive · Save & load'],
+  ['save-archive', 'journal', 'Save / Load'],
   ['map', 'map', 'Street atlas'],
   ['pager', 'belt-pager', 'Pager · messages'],
   ['partner', 'companion', 'Ride Together · Partner'],
