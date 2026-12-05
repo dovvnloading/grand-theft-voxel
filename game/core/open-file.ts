@@ -116,13 +116,18 @@ export function openFileTransferSite(origin: Vec2, w: WorldDefinition): Omit<Ope
       const packet = roadPoint(road, finish + direction * 3.5, side * (w.roads.width / 2 + 1.5));
       if (!districtAt(start.x,start.z) || !districtAt(stop.x,stop.z) || protectedPoint(start,w,20) || protectedPoint(packet,w,18)) continue;
       if (![start,stop,packet].every(at => at.x > w.bounds.minX + 4 && at.x < w.bounds.maxX - 4 && at.z > w.bounds.minZ + 4 && at.z < w.bounds.maxZ - 4)) continue;
-      if (!clearFootSegment(packet,packet,w,.65) || !clearFootSegment(stop,packet,w,.35)) continue;
-      if (w.obstacles.some(box => vehicleObstacleContact(modelPose(T.modelId,start,heading),box,.2) || vehicleObstacleContact(modelPose(T.modelId,stop,heading),box,.2))) continue;
       candidates.push({ site: { start, stop, packet, heading, axis, line, direction }, score: gap(origin,start) + gap(origin,stop) * .12 });
     }
   }
   candidates.sort((a,b) => a.score-b.score || a.site.start.x-b.site.start.x || a.site.start.z-b.site.start.z || a.site.direction-b.site.direction);
-  const site=candidates[0]?.site; if(cache.size>=24) cache.delete(cache.keys().next().value!); cache.set(key,site);
+  // Sorting before collision checks chooses the same nearest valid site while
+  // avoiding a full world-geometry scan for every discarded road candidate.
+  const site=candidates.find(({site}) => {
+    if(!clearFootSegment(site.packet,site.packet,w,.65) || !clearFootSegment(site.stop,site.packet,w,.35)) return false;
+    const departure=modelPose(T.modelId,site.start,site.heading),arrival=modelPose(T.modelId,site.stop,site.heading);
+    return !w.obstacles.some(box=>vehicleObstacleContact(departure,box,.2) || vehicleObstacleContact(arrival,box,.2));
+  })?.site;
+  if(cache.size>=24) cache.delete(cache.keys().next().value!); cache.set(key,site);
   return site ? structuredClone(site) : undefined;
 }
 function protectedVehicle(s: GameState, id: string): boolean {
