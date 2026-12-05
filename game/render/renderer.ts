@@ -64,6 +64,7 @@ import { highActor } from '../core/high-water';
 import { rateOnFootKian, yardFloorFor } from '../retaliation-rate';
 import { StreetRacingSet } from './street-racing';
 import { RampageSet } from './rampages';
+import { createPoliceContainment } from './police-containment';
 import { createIndustrialSet } from './industrial';
 import { industrialActor, industrialOperating, industrialView } from '../core/industrial';
 import { INDUSTRIAL_CRANE } from '../industrial-world';
@@ -234,6 +235,7 @@ export class GameRenderer {
   private racingProps = new StreetRacingSet(this.scene);
   private heistProps = new HeistStreetSet(this.scene);
   private rampageProps = new RampageSet(this.scene);
+  private containmentProps = createPoliceContainment(this.scene);
   private industrialProps: ReturnType<typeof createIndustrialSet>;
   private crimeProps = createCrimeProps(this.scene, model => this.lighting.apply(model));
   private storyContacts = new Map<keyof typeof CAMPAIGN_CONTACTS, THREE.Group>();
@@ -1118,6 +1120,7 @@ export class GameRenderer {
     this.racingProps.update(state, this.focus, titleMode || !!state.yard);
     this.heistProps.update(state, this.focus, titleMode || !!state.yard, this.reducedMotion, this.camera);
     this.rampageProps.update(state, this.focus, titleMode || !!state.yard, this.reducedMotion);
+    this.containmentProps.update(state, this.focus, titleMode || !!state.yard || !!state.safehouse.inside || !!state.venue || !!state.lottery.vacation.trip, this.reducedMotion, this.reducedFlashes);
     this.industrialProps.update(industrialView(state), this.focus, this.bloodIntensity, this.reducedMotion, titleMode || !!state.yard || !!state.safehouse.inside || !!state.venue);
     this.crimeProps.update(state, titleMode || !!state.yard);
     this.updateStoryContacts(state);
@@ -1251,6 +1254,7 @@ export class GameRenderer {
   dispose(): void {
     this.clearClothingRider();
     this.coverGuidance.dispose();
+    this.containmentProps.dispose();
     this.yardSet?.dispose();
     this.fridayFreight?.dispose();
     this.vehicleLighting.dispose();

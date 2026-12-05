@@ -407,6 +407,8 @@ export interface GameState {
   yard?: import('./m11-yard').YardRehearsal;
   time: number; tick: number; seed: number; rng: number;
   vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
+  /** Physical interception equipment is transient; damaged tires persist with their car. */
+  containment: import('../police-containment').PoliceContainmentState;
   marinePeople?: MarineCastaway[];
   safehouse: import('../safehouse').SafehouseState;
   /** Local room visits are transient; checkpoints retain the clear street threshold. */
