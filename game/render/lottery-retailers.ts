@@ -252,4 +252,16 @@ function convenienceFrontage(b: CityBox, label: LocalLabel, shop: LotteryRetaile
   label('STATE OF FORTUNE', -22.7, 2.97, 20, 2.73, .24);
   label('LOTTERY / ESCAPES', -22.7, 2.55, 20, 2.73, .22);
   label('COUNTER INSIDE', -22.7, 2.19, 20, 2.73, .17);
+  // The forecourt reads as a working lot: marked bays with wheel stops, planters at the
+  // walk's edge, and a bin and bike hoops beside the door.
+  // Bays flank the centre aisle and nose in toward the shopfront; the prize handover box stays clear.
+  for (const x of [-20, -17, -14, -11, -8, -5, 5, 8, 11, 14]) b(0xd8d2bf, x, .125, 5.5, .14, .02, 5.4, 0, 0, Finish.paint);
+  for (const [from, to] of [[-20, -5], [5, 14]]) b(0xd8d2bf, (from + to) / 2, .125, 8.2, to - from + .14, .02, .14, 0, 0, Finish.paint);
+  for (const x of [-18.5, -15.5, -12.5, -9.5, -6.5, 6.5, 9.5, 12.5]) b(0xb8b2a2, x, .08, 3.3, 1.6, .14, .22, 0, 0, Finish.paving);
+  for (const side of [-1, 1]) {
+    b(0x7d6f5c, side * 13.6, .3, -3.2, 3.2, .6, 1.0, 0, 0, Finish.limestone);
+    b(0x4d6b3f, side * 13.6, .7, -3.2, 2.9, .34, .78, 0, 0, Finish.foliage);
+  }
+  b(0x3f4a47, 3.0, .48, -3.4, .62, .95, .62, 0, 0, Finish.steel);
+  for (let hoop = 0; hoop < 3; hoop++) b(C.steel, 4.4 + hoop * .75, .45, -3.4, .06, .85, .62, 0, 0, Finish.steel);
 }

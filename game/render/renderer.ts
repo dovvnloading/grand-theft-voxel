@@ -230,7 +230,7 @@ export class GameRenderer {
   private county?: ReturnType<typeof createBellwether>;
   private overpass = new ArchiveOverpassDeck();
   /** A faint ground ring keeps the on-foot lead readable on dark asphalt after sunset. */
-  private leadRing = new THREE.Mesh(new THREE.RingGeometry(.78, .9, 40).rotateX(-Math.PI / 2),
+  private leadRing = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.4, 48).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: 0xe8e4da, transparent: true, opacity: 0, depthWrite: false }));
   private homeArt = new HomeArtLibrary();
   private homeFrontage: SafehouseFrontage;
@@ -1198,7 +1198,7 @@ export class GameRenderer {
     this.leadRing.visible = ringDark > .05;
     if (this.leadRing.visible) {
       this.leadRing.position.set(this.player.position.x, this.player.position.y + .06, this.player.position.z);
-      this.leadRing.material.opacity = .5 * ringDark;
+      this.leadRing.material.opacity = .62 * ringDark;
     }
     this.playerGait = damp(this.playerGait, !railRide && !vehicle && state.player.moving ? 1 : 0, 12, dt);
     this.playerStride += dt * this.playerGait * (state.player.sprinting ? 16 : 10);
