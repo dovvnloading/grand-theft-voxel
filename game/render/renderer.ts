@@ -94,6 +94,7 @@ import { harvesterIntake } from '../core/farm-machinery';
 import { railRidePose, railTrain } from '../core/rail-transit';
 import { nearestTransitDistance, sampleTransitPose, TRANSIT_RAIL_HEIGHT } from '../rail-transit';
 import { TrainFleet } from './trains';
+import { TrafficControlSet } from './traffic-controls';
 
 interface Pose { x: number; z: number; heading: number; altitude?: number }
 interface Particle { position: THREE.Vector3; velocity: THREE.Vector3; life: number; maxLife: number; size: number; color: THREE.Color }
@@ -214,6 +215,7 @@ export class GameRenderer {
   private marineWaterfront: THREE.Group;
   private farShorePresentation = false;
   private trains: TrainFleet;
+  private trafficControls: TrafficControlSet;
   private readonly vehicleSuspension = new VehicleSuspension();
   private particlePool: Particle[] = [];
   private particleMesh: THREE.InstancedMesh;
@@ -283,6 +285,7 @@ export class GameRenderer {
     this.homeFrontage = new SafehouseFrontage(this.scene,this.homeArt);
     this.venueFrontages = new VenueFrontages(this.scene);
     this.lighting = new CityLighting(this.scene, this.renderer, this.surfaceUniforms);
+    this.trafficControls = new TrafficControlSet(this.scene, root => this.lighting.apply(root));
     this.workshopFrontage = new WorkshopFrontage(this.scene, model => this.lighting.apply(model));
     this.trains = new TrainFleet(this.scene, model => this.lighting.apply(model));
     this.industrialProps = createIndustrialSet(this.scene, model => this.lighting.apply(model));
@@ -827,6 +830,7 @@ export class GameRenderer {
   render(state: GameState, input: GameInput, dt: number, alpha: number, titleMode: boolean, paused: boolean, climate: ClimateFrame = climateAt(state.time, true)): void {
     this.renderer.info.reset();
     if (paused) dt = 0;
+    this.trafficControls.root.visible = titleMode || !state.venue && !state.safehouse.inside && !state.lottery?.vacation.trip;
     this.coverGuidance.update(state, !titleMode && !paused);
     const railExterior = titleMode || this.railwayExterior(state);
     this.trains.setVisible(railExterior && !!state.rail);
@@ -1106,6 +1110,7 @@ export class GameRenderer {
     frameSun(this.sun, this.camera, this.focus, this.surfaceUniforms);
     this.lightNearestStreetLamp(displayedPosition);
     this.vehicleLighting.update(state, this.actors, displayedPosition, playableWorld(state,WORLD), dt, this.quality, titleMode);
+    this.trafficControls.update(playableWorld(state, WORLD), state.time, this.groundViewBounds(), !!state.yard || !!yardFloor || farShore);
     if (railExterior && state.rail) this.trains.update(state.rail, displayedPosition, state.time, alpha,
       { quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.helicopterEffects.update(state, this.actors, playableWorld(state,WORLD), view, dt, this.reducedMotion, this.quality, titleMode, this.camera);
@@ -1262,6 +1267,7 @@ export class GameRenderer {
     this.helicopterEffects.dispose();
     this.watercraftEffects.dispose();
     this.trains.dispose();
+    this.trafficControls.dispose();
     this.marineWaterfront.traverse(object => {
       if (object instanceof THREE.Mesh) for (const material of Array.isArray(object.material) ? object.material : [object.material])
         (material as THREE.MeshStandardMaterial).map?.dispose();

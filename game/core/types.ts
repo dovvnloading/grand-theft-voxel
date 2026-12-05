@@ -407,6 +407,8 @@ export interface GameState {
   yard?: import('./m11-yard').YardRehearsal;
   time: number; tick: number; seed: number; rng: number;
   vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
+  /** Civil road enforcement is separate from violent-crime wanted state and is never a vehicle save field. */
+  trafficLaw?: import('./traffic-law').TrafficLawState;
   /** Physical interception equipment is transient; damaged tires persist with their car. */
   containment: import('../police-containment').PoliceContainmentState;
   marinePeople?: MarineCastaway[];
