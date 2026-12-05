@@ -105,7 +105,10 @@ import { vehicleAppearanceSeed } from '../vehicle-paint';
 import { countyBedLoad } from '../county-businesses';
 import { WEAPONS, weaponDefinition } from '../weapon-catalog';
 import { isDetailedWeapon, WeaponPresentation } from './weapon-presentation';
-import type { GameEvent, GameState, GameInput, NpcState, Vec2, VehicleState } from '../core/types';
+import type { Collider, GameEvent, GameState, GameInput, NpcState, Vec2, VehicleState } from '../core/types';
+import { rayVehicle } from '../core/combat';
+import { vehicleScreensSight } from '../core/street-senses';
+import { worldCollisionIndex } from '../navigation';
 import { MARR_CAR } from '../m05-content';
 import { activePosition } from '../core/simulation';
 import { harvesterIntake } from '../core/farm-machinery';
@@ -175,11 +178,21 @@ function dressDonatedParts(mesh: THREE.Group, look: string): void {
   if (filler) add(0xb7aaa0, -side, .67, -l * .335, .036, .2, l * .1, 0, .95);
 }
 
-/** Match the simulation's opaque footprint rule so awareness never paints through cover. */
-function sightDistance(x: number, z: number, dx: number, dz: number, limit: number, state: GameState): number {
+/** The cover a guard cone can meet: indexed static boxes and the vehicles that screen ground sight, gathered once per cone. */
+function sightCover(x: number, z: number, range: number, state: GameState): { boxes: Collider[]; cars: VehicleState[] } {
+  return { boxes: worldCollisionIndex(WORLD).query(x - range, z - range, x + range, z + range).filter(box => box.height >= 1.6),
+    cars: state.vehicles.filter(car => vehicleScreensSight(car) && Math.abs(car.x - x) < range + 8 && Math.abs(car.z - z) < range + 8) };
+}
+
+/** Match the AI's sight rule (#100): static cover, vehicles that screen ground sight, and smoke. */
+function sightDistance(x: number, z: number, dx: number, dz: number, limit: number, state: GameState,
+  cover = sightCover(x, z, limit, state)): number {
   let closest = limit;
-  for (const obstacle of WORLD.obstacles) {
-    if (obstacle.height < 1.6) continue;
+  for (const car of cover.cars) {
+    const hit = rayVehicle({ x, z }, dx, dz, car, closest);
+    if (hit) closest = Math.max(0, hit.distance - .08);
+  }
+  for (const obstacle of cover.boxes) {
     let near = 0, far = closest;
     const minX = obstacle.x - obstacle.width / 2, maxX = obstacle.x + obstacle.width / 2;
     const minZ = obstacle.z - obstacle.depth / 2, maxZ = obstacle.z + obstacle.depth / 2;
@@ -730,9 +743,10 @@ export class GameRenderer {
         view.cone.material.color.setHex(alert ? 0xf0855c : 0xd6d5df); view.cone.material.opacity = .07 + actor.awareness * .08;
         const data = view.cone.geometry.attributes.position as THREE.BufferAttribute;
         data.setXYZ(0, 0, 0, 0);
+        const cover = sightCover(x, z, M03_ENCOUNTER.guardSightRange, state);
         for (let i = 0; i <= CONE_SEGMENTS; i++) {
           const angle = heading - M03_ENCOUNTER.guardHalfAngle + i / CONE_SEGMENTS * M03_ENCOUNTER.guardHalfAngle * 2;
-          const dx = Math.sin(angle), dz = -Math.cos(angle), length = sightDistance(x, z, dx, dz, M03_ENCOUNTER.guardSightRange, state);
+          const dx = Math.sin(angle), dz = -Math.cos(angle), length = sightDistance(x, z, dx, dz, M03_ENCOUNTER.guardSightRange, state, cover);
           data.setXYZ(i + 1, dx * length, 0, dz * length);
         }
         data.needsUpdate = true;
