@@ -1,7 +1,8 @@
 import { WEAPON_CATALOG, WEAPON_ORDER, WEAPONS, type FirearmId, type WeaponId, type WeaponDefinition } from '../weapon-catalog';
 import { resolveVehicleModel, vehicleSpec } from '../vehicle-catalog';
 import { worldCollisionIndex } from '../navigation';
-import { extinguishVehicleFire, repairVehicleDamage } from './vehicle-damage';
+import { extinguishVehicleFire, repairVehicleDamage, vehicleNeedsRepair } from './vehicle-damage';
+import { vehicleComponentAimLine } from './vehicle-component-targeting';
 import { clearWeaponLock, createWeaponLock, guideRocket, seekerLineOfSight, stepWeaponLock, type WeaponLock } from './weapon-targeting';
 import { animalAimLine, animalBody, animalTargets, clearAnimalContact, emitAnimalDamage, isAnimalTarget, projectileCoverHeight, rayAnimal, type AnimalTarget } from './animal-targeting';
 import { clearAnimalInjury } from './animal-injuries';
@@ -59,7 +60,7 @@ export interface CombatNoise {
 export interface CombatHooks {
   damageNpc(ped: NpcState, damage: number, dx: number, dz: number, strength: number, source?: DamageSource): void;
   damageCivilian(ped: GameState['crowd'][number], damage: number, dx: number, dz: number, strength: number, source?: DamageSource): void;
-  damageVehicle(car: VehicleState, damage: number, dx: number, dz: number, source?: DamageSource): void;
+  damageVehicle(car: VehicleState, damage: number, dx: number, dz: number, source?: DamageSource, hit?: Vec2 & { y?: number }): void;
   noise(position: Vec2, radius: number, incident?: CombatNoise): void;
   firearmTrace?(weapon: FirearmId, from: Vec2 & { y?: number }, to: Vec2 & { y?: number }): void;
 }
@@ -523,11 +524,11 @@ function useItem(s: GameState, weapon: WeaponDefinition, world: WorldDefinition,
   }
   else if (weapon.effect === 'armor' && s.combat.armor < 100) { s.combat.armor = Math.min(100, s.combat.armor + weapon.damage); changed = true; }
   else if (weapon.effect === 'repair') {
-    const car = s.vehicles.filter(car => car.health > 0 && car.health < 100 && (car.flight?.altitude ?? 0) < .35 && Math.hypot(car.x - s.player.x, car.z - s.player.z) <= weapon.range
+    const car = s.vehicles.filter(car => car.health > 0 && vehicleNeedsRepair(car) && (car.flight?.altitude ?? 0) < .35 && Math.hypot(car.x - s.player.x, car.z - s.player.z) <= weapon.range
       && !coverBlocks(s.player, car, world) && Math.abs(car.speed) < 1 && Math.hypot(car.vx, car.vz) < 1)
       .sort((a, b) => Math.hypot(a.x - s.player.x, a.z - s.player.z) - Math.hypot(b.x - s.player.x, b.z - s.player.z))[0];
     if (car) { const before = car.health; car.health = Math.min(100, car.health + weapon.damage);
-      repairVehicleDamage(car, car.health - before); position = car; changed = true; }
+      repairVehicleDamage(car, Math.max(car.health - before, weapon.damage)); position = car; changed = true; }
   } else if (weapon.effect === 'extinguish') {
     const direction = aim(s);
     const inSpray = (p: Vec2) => {
@@ -587,7 +588,7 @@ function equip(s: GameState, next: WeaponId, emit: CombatEmit): void {
   emit('combat', 'weapon_changed', { text: next === 'unarmed' ? 'Unarmed' : WEAPONS[next].name });
 }
 
-interface AggregatedHit { hit: ShotTrace; damage: number; dx: number; dz: number; pellets: number }
+interface AggregatedHit { hit: ShotTrace; hitY: number; damage: number; dx: number; dz: number; pellets: number }
 function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: CombatHooks, pointerDistance?: number): void {
   const combat = s.combat;
   if (combat.equipped === 'unarmed' || !combatOwns(combat, combat.equipped)) return;
@@ -636,7 +637,8 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
   const aimX = aimLength > EPSILON ? s.foot.aimX / aimLength : Math.sin(s.player.heading);
   const aimZ = aimLength > EPSILON ? s.foot.aimZ / aimLength : -Math.cos(s.player.heading);
   const origin = { x: s.player.x, z: s.player.z };
-  const pitch = animalAimLine(s, world, origin, aimX, aimZ, weapon.range, PROJECTILE_HEIGHT, pointerDistance);
+  const pitch = vehicleComponentAimLine(s, world, origin, aimX, aimZ, weapon.range, PROJECTILE_HEIGHT, pointerDistance,
+    animalAimLine(s, world, origin, aimX, aimZ, weapon.range, PROJECTILE_HEIGHT, pointerDistance));
   s.player.heading = Math.atan2(aimX, -aimZ);
   const hits = new Map<string, AggregatedHit>();
   const movement = s.player.moving ? 1 : 0;
@@ -678,16 +680,18 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
           : hit.kind === 'vehicle' ? 'metal' : hit.kind === 'world' ? 'concrete' : 'none' },
     });
     if (hit.kind === 'none') continue;
-    const key = `${hit.kind}:${hit.id}`;
+    // People aggregate pellets around their immunity windows. Vehicle parts
+    // keep the individual contact so a spread cannot all damage its first tire.
+    const key = `${hit.kind}:${hit.id}${hit.kind === 'vehicle' ? `:${pellet}` : ''}`;
     const existing = hits.get(key);
     // Scatter loses effectiveness at its outer range; each victim receives one
     // aggregated hit, so actor immunity windows cannot swallow later pellets.
     const falloff = weapon.pellets > 1 ? 1 - .65 * Math.min(1, hit.distance / weapon.range) : 1 - .2 * Math.min(1, hit.distance / weapon.range);
     const damage = (hit.kind === 'vehicle' ? weapon.vehicleDamage : weapon.damage) * falloff;
     if (existing) { existing.damage += damage; existing.dx += dx; existing.dz += dz; existing.pellets++; }
-    else hits.set(key, { hit, damage, dx, dz, pellets: 1 });
+    else hits.set(key, { hit, hitY, damage, dx, dz, pellets: 1 });
   }
-  for (const { hit, damage, dx, dz, pellets } of hits.values()) {
+  for (const { hit, hitY, damage, dx, dz, pellets } of hits.values()) {
     const directionLength = Math.hypot(dx, dz), directionX = dx / directionLength, directionZ = dz / directionLength;
     const strength = Math.min(1, weapon.impactStrength * (1 + (pellets - 1) * .12));
     const source: DamageSource = weapon.effect === 'stun' ? 'electric' : weapon.effect === 'burn' ? 'fire' : 'firearm';
@@ -703,7 +707,7 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
       if (emitAnimalDamage(s, hit.id, damage, source, emit, 'player', { x: directionX, z: directionZ })) combat.hitMarker = .18;
     } else if (hit.kind === 'vehicle' || hit.kind === 'world') {
       const before = hit.kind === 'vehicle' ? hit.target.health : 0;
-      if (hit.kind === 'vehicle' && before > 0) hooks.damageVehicle(hit.target, damage, directionX, directionZ, source);
+      if (hit.kind === 'vehicle' && before > 0) hooks.damageVehicle(hit.target, damage, directionX, directionZ, source, { x: hit.x, z: hit.z, y: hitY });
       emit('combat', 'damage_impact', {
         x: hit.x, z: hit.z,
         impact: { source, targetId: hit.id, targetKind: hit.kind, instigatorId: 'player',

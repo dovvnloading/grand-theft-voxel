@@ -2,6 +2,7 @@ import { HELIPADS } from '../helicopter-content';
 import { resolveVehicleModel, vehicleDefinition } from '../vehicle-catalog';
 import { rectangleContact } from './vehicle-footprint';
 import { worldCollisionIndex } from '../navigation';
+import { stepVehicleWear, vehicleDamageHandling } from './vehicle-damage';
 import type { Collider, GameEvent, GameInput, GameState, HelicopterState, Vec2, VehicleState, ViewBounds, WorldDefinition } from './types';
 
 export const FLIGHT_CEILING = 112;
@@ -133,6 +134,8 @@ function surfaceHeights(car: VehicleState, world: WorldDefinition, fromAltitude:
 export function stepHelicopter(state: GameState, car: VehicleState, input: GameInput, dt: number,
   world: WorldDefinition, hooks: HelicopterHooks): void {
   const h = ensureHelicopter(car), spec = resolveVehicleModel(car).spec;
+  stepVehicleWear(car, dt, { throttle: input.throttle, brake: 0, handbrake: false, offroad: false, lateralSpeed: 0 });
+  const condition = vehicleDamageHandling(car, state.time);
   car.previous = { x: car.x, z: car.z, heading: car.heading };
   h.previousAltitude = h.altitude;
   car.damageCooldown = Math.max(0, car.damageCooldown - dt);
@@ -147,6 +150,7 @@ export function stepHelicopter(state: GameState, car: VehicleState, input: GameI
   h.supportHeight = surfaceHeights(car, world, h.altitude).support;
   const clearance = h.altitude - h.supportHeight;
   let desiredVertical = lift * (lift >= 0 ? 9 : 7);
+  if (desiredVertical > 0) desiredVertical *= condition.acceleration;
   if (lift < 0 && clearance < 8 && running) desiredVertical = Math.max(desiredVertical, -2.4 - clearance * .22);
   if (h.altitude > FLIGHT_CEILING - 8 && desiredVertical > 0) desiredVertical *= clamp((FLIGHT_CEILING - h.altitude) / 8, 0, 1);
   if (ready) h.verticalSpeed = damp(h.verticalSpeed, desiredVertical, 3.5, dt);
@@ -169,7 +173,7 @@ export function stepHelicopter(state: GameState, car: VehicleState, input: GameI
   // Reverse input brakes existing momentum. It must not instantly replace the
   // aircraft's forward speed with the lower reverse-flight limit.
   const reverseLimited = pitch < 0 && forwardSpeed <= -spec.reverseSpeed;
-  const thrust = !h.grounded && ready && !reverseLimited ? pitch * spec.acceleration * (.55 + Math.min(1, car.health / 65) * .45) : 0;
+  const thrust = !h.grounded && ready && !reverseLimited ? pitch * spec.acceleration * condition.acceleration * (.55 + Math.min(1, car.health / 65) * .45) : 0;
   car.vx += fx * thrust * dt; car.vz += fz * thrust * dt;
   const drag = h.grounded ? 8 : input.handbrake ? 3.6 : .26;
   car.vx *= Math.exp(-drag * dt); car.vz *= Math.exp(-drag * dt);

@@ -1038,6 +1038,14 @@ function handleEvent(event: GameEvent): void {
     audio.play('alert');
     radioPriority = 3;
   }
+  if (event.key.startsWith('vehicle_tire_')) {
+    audio.vehicleDamageEvent(event, activeVehicle(state) ?? state.player, state.player.vehicleId ?? undefined);
+    if (event.text && event.ref === state.player.vehicleId) {
+      ui.notify(event.text, 'VEHICLE DAMAGE', event.key.endsWith('puncture') ? 4 : 6);
+      radioPriority = 2;
+    }
+    return;
+  }
   if (event.key.startsWith('neighbor_')) {
     if (event.text) ui.notify(event.text, event.speaker ?? 'ON THE STREET', 5);
     const performance = neighborPerformance(state, event);
@@ -1601,6 +1609,7 @@ function frame(now: number): void {
     snowCover: surfaceLevel(climate, current.time, 'snow'), thunder: stormPulse(climate, current.time, 1.8),
     horn: !!vehicle && !vehicle.flight && started && (input.horn || !!current.yard && current.time < yardHornUntil),
     engineRevs: driving?.revs, engineRunning: driving?.running, tireSlip: driving?.tireSlip,
+    vehicleDamage: vehicle && driving ? { ...driving.condition, id: vehicle.id, time: current.time } : undefined,
     driving: vehicle && driving ? { id: vehicle.id, body: resolveVehicleModel(vehicle).visual.body, gear: driving.gear,
       steering: vehicle.steering, glassStress: vehicle.damage
         ? Math.max(vehicle.damage.front * .85, vehicle.damage.rear * .85, vehicle.damage.left * .95, vehicle.damage.right * .95)

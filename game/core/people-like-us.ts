@@ -7,6 +7,7 @@ import { fight, setFightingStyle } from './night-combat';
 import { applyPlayerDamage, hasCombatStatus } from './combat';
 import { clearFootSegment } from './foot-navigation';
 import { vehicleExitPositions } from './vehicle-footprint';
+import { repairVehicleDamage, vehicleNeedsRepair } from './vehicle-damage';
 import { streetLineOfSight } from './street-senses';
 import type { GameState, NpcState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
 import type { NightView, NightPropView } from './night-work';
@@ -138,7 +139,7 @@ function neighborhoodService(s:GameState,w:WorldDefinition) {
     const cost=s.story.mercer==='moved'?12:0;
     return {id:'meal',cost,prompt:cost?'Mercer’s hot plate · $12':'Mercer’s hot plate · on the house'} as const;
   }
-  if (car && car.health<98 && Math.abs(car.speed)<2.2 && s.rewardLedger.includes('m07_pay') && near('garage',9)) {
+  if (car && vehicleNeedsRepair(car) && Math.abs(car.speed)<2.2 && s.rewardLedger.includes('m07_pay') && near('garage',9)) {
     const cost=s.story.first==='kit'?10:30;
     return {id:'repair',cost,prompt:'Reva’s garage · $'+cost} as const;
   }
@@ -187,7 +188,7 @@ export function useStory(s:GameState,w:WorldDefinition,h:Hooks):boolean {
     if(s.player.cash<service.cost) { h.emit('mission','story_note',{text:'You need $'+service.cost+' for this stop.'}); return true; }
     if (service.id==='archive') { archivePlayed.set(s,s.time+15);h.emit('dialogue','m10_match');return true; }
     s.player.cash-=service.cost;
-    if (service.id==='repair' && car) car.health=100; else s.player.health=100;
+    if (service.id==='repair' && car) {car.health=100;repairVehicleDamage(car);} else s.player.health=100;
     h.checkpoint();h.emit('mission','story_checkpoint');h.emit('mission','story_service',{ref:service.id,text:service.id==='repair'?'Reva hands back the garage keys. Vehicle repaired.':'Kofi slides a hot plate across the counter. Health restored.'});
     return true;
   }

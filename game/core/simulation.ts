@@ -67,7 +67,8 @@ import { districtAt } from '../city-content';
 import { canSpawnVehicle, defaultVehicleModel, resolveVehicleModel, selectVehicleModel, vehicleCandidates, vehicleDefinition, vehicleSpec, type VehicleDefinition, type VehicleSpawnContext } from '../vehicle-catalog';
 import { civilianPaint } from '../vehicle-paint';
 import { distanceToVehicle, maxVehicleRadius, pointVehicleContact, vehicleBounds, vehicleContact, vehicleExitPositions, vehicleObstacleContact, vehicleObstacleCorrections, type VehiclePose } from './vehicle-footprint';
-import { ensureVehicleDamage, extinguishVehicleFire, recordVehicleDamage, repairVehicleDamage, stepVehicleThermals } from './vehicle-damage';
+import { ensureVehicleDamage, extinguishVehicleFire, recordVehicleDamage, repairVehicleDamage, stepVehicleThermals,
+  stepVehicleWear, vehicleDamageHandling, vehicleWheelLayout, vehicleWheelAtContact, vehicleNeedsRepair, type VehicleDamageTransition } from './vehicle-damage';
 import { activeProtagonist, freshProtagonists, protagonistSwitchReason, rememberProtagonist } from '../protagonists';
 import { createRareState, interactRare, leaveRareActivity, rareAvailable, rareInteractionPrompt, rareObjective, recordRareVehicleDamage, rememberRareWreck, restoreRareActors, snapshotRare, stepRareDirector } from './rare-events';
 import type { RareDirectorHooks } from '../rare-types';
@@ -97,7 +98,7 @@ const snapshotVehicle = (car: VehicleState, minimumHealth = 0): VehicleSnapshot 
   if (car.damage && car.health > car.damage.lastHealth) repairVehicleDamage(car, car.health - car.damage.lastHealth);
   const health = car.health <= 0 ? 0 : Math.max(minimumHealth, car.health);
   return { id: car.id, kind: car.kind, modelId: resolveVehicleModel(car).id, x: car.x, z: car.z, heading: car.heading, health, color: car.color,
-    ...(car.damage ? { damage: { ...car.damage, lastHealth: health } } : {}),
+    ...(car.damage ? { damage: { ...structuredClone(car.damage), lastHealth: health } } : {}),
     ...(car.flight ? { flight: { altitude: car.flight.altitude, claimed: car.flight.claimed } } : {}) };
 };
 function random(s: Pick<GameState, 'rng'>) { s.rng = (Math.imul(1664525, s.rng) + 1013904223) >>> 0; return s.rng / 4294967296; }
@@ -119,7 +120,7 @@ function vehicle(id: string, kind: VehicleKind, role: VehicleRole, p: Vec2, head
 }
 function restoreVehicle(car: VehicleState, snapshot: VehicleSnapshot): void {
   const model = resolveVehicleModel(snapshot);
-  Object.assign(car, snapshot, { modelId: model.id, name: model.name, damage: snapshot.damage ? { ...snapshot.damage } : undefined,
+  Object.assign(car, snapshot, { modelId: model.id, name: model.name, damage: snapshot.damage ? structuredClone(snapshot.damage) : undefined,
     traffic: undefined, flight: undefined,
     previous: { x: snapshot.x, z: snapshot.z, heading: snapshot.heading } });
   if (isHelicopter(car)) {
@@ -1032,7 +1033,7 @@ function campaignInteraction(s: GameState, w: WorldDefinition): { action: Campai
   }
   const courtesy = courtesyInteraction(s, w);
   if (courtesy) ({ action, prompt } = courtesy);
-  if (!action && c.workshopUnlocked && car && car.health < 98 && near(p, CAMPAIGN_LOCATIONS.workshop, 10)) {
+  if (!action && c.workshopUnlocked && car && vehicleNeedsRepair(car) && near(p, CAMPAIGN_LOCATIONS.workshop, 10)) {
     action = 'workshop'; prompt = `Tess’s repair · $${Math.min(35, s.player.cash)}`;
   }
   if (!action) return null;
@@ -1093,7 +1094,7 @@ function performCampaignInteraction(s: GameState, w: WorldDefinition): boolean {
       performCourtesy(s, interaction.action, courtesyHooks(s, w)); break;
     case 'workshop': {
       recordCityVehicleDamage(s); recordBusinessVehicleDamage(s);
-      const cost = Math.min(35, s.player.cash); s.player.cash -= cost; car!.health = 100; s.player.health = 100; clearAnimalInjury(s);
+      const cost = Math.min(35, s.player.cash); s.player.cash -= cost; car!.health = 100; repairVehicleDamage(car!); s.player.health = 100; clearAnimalInjury(s);
       captureCheckpoint(s, w); emit(s, 'repair', 'workshop_repaired', { value: cost }); break;
     }
   }
@@ -1244,14 +1245,44 @@ function resolvePlayerContacts(s: GameState, from: Vec2, w: WorldDefinition, ind
   }
 }
 
-function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: number, z: number, dx: number, dz: number, scrape = false, collisionSurface?: VehicleCollisionSurface) {
+function vehicleComponentEvents(s: GameState, car: VehicleState, changes: readonly VehicleDamageTransition[]): void {
+  if (!changes.length) return;
+  const layout = vehicleWheelLayout(car), c = Math.cos(car.heading), n = Math.sin(car.heading);
+  for (const change of changes) {
+    const index = layout.findIndex(wheel => wheel.id === change.wheelId), wheel = layout[index];
+    if (!wheel) continue;
+    const name = change.wheelId.replaceAll('-', ' ');
+    const text = change.kind === 'blowout' ? `${name} tire blew out. Ease off and countersteer.`
+      : change.kind === 'shred' ? `${name} tire lost its rubber. The rim is grinding on the road.`
+      : change.kind === 'flat' ? `${name} tire is flat. Stop for repairs.`
+      : `${name} tire is losing pressure.`;
+    emit(s, 'vehicle', `vehicle_tire_${change.kind}`, { ref: car.id, value: index,
+      x: car.x + c * wheel.x - n * wheel.z, z: car.z + n * wheel.x + c * wheel.z,
+      ...(car.id === s.player.vehicleId ? { text: text[0].toUpperCase() + text.slice(1) } : {}) });
+  }
+}
+
+/** Approximate the contact patch on the struck face, preserving which corner
+ * meets a narrow obstacle or the other car. The footprint remains authoritative. */
+function vehicleImpactPoint(car: VehicleState, other: Vec2, nx: number, nz: number): Vec2 {
+  const spec = vehicleSpec(car), c = Math.cos(car.heading), n = Math.sin(car.heading);
+  const dx = other.x - car.x, dz = other.z - car.z;
+  let x = clamp(dx * c + dz * n, -spec.width / 2, spec.width / 2);
+  let z = clamp(-dx * n + dz * c, -spec.length / 2, spec.length / 2);
+  const localX = nx * c + nz * n, localZ = -nx * n + nz * c;
+  if (Math.abs(localX) > Math.abs(localZ)) x = -Math.sign(localX) * spec.width / 2;
+  else z = -Math.sign(localZ || 1) * spec.length / 2;
+  return { x: car.x + c * x - n * z, z: car.z + n * x + c * z };
+}
+
+function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: number, z: number, dx: number, dz: number, scrape = false, collisionSurface?: VehicleCollisionSurface, contact?: Vec2) {
   if (impulse < 3.5 || car.damageCooldown > 0 || car.health <= 0) return;
   if (car.id === MARR_CAR) { alarmCourtesy(s); return; }
   const damage = Math.min(48, (impulse - 3) * 1.75 + (impulse - 3) ** 2 * .018) / resolveVehicleModel(car).damageResistance;
   const before = car.health;
   ensureVehicleDamage(car);
   car.health = Math.max(0, car.health - damage); car.damageCooldown = 0.45;
-  recordVehicleDamage(car, before - car.health, dx, dz, 'vehicle');
+  vehicleComponentEvents(s, car, recordVehicleDamage(car, before - car.health, dx, dz, 'vehicle', contact));
   const length = Math.hypot(dx, dz) || 1;
   emit(s, 'combat', 'damage_impact', { x, z, ...(car.flight ? { y: car.flight.altitude + 1 } : {}), impact: { source: 'vehicle', targetId: car.id, targetKind: 'vehicle',
     directionX: dx / length, directionZ: dz / length, damage: before - car.health, fatal: car.health <= 0, strength: Math.min(1, impulse / 24) } });
@@ -1277,13 +1308,15 @@ function finishVehicleDamage(s: GameState, car: VehicleState, before: number): v
 }
 function awaitingVehicleBlast(car: VehicleState): boolean { return !!car.damage?.burning && !car.damage.exploded; }
 
-function damageVehicleByWeapon(s: GameState, car: VehicleState, damage: number, dx = car.x - s.player.x, dz = car.z - s.player.z, source: DamageSource = 'firearm'): void {
+function damageVehicleByWeapon(s: GameState, car: VehicleState, damage: number, dx = car.x - s.player.x, dz = car.z - s.player.z, source: DamageSource = 'firearm', hit?: Vec2 & { y?: number }): void {
   if (car.health <= 0 || !Number.isFinite(damage) || damage <= 0) return;
   if (car.id === MARR_CAR) { alarmCourtesy(s); return; }
   const before = car.health;
   ensureVehicleDamage(car);
-  car.health = Math.max(0, car.health - damage / resolveVehicleModel(car).damageResistance);
-  recordVehicleDamage(car, before - car.health, dx, dz, source);
+  const componentAmount = damage / resolveVehicleModel(car).damageResistance;
+  const tireHit = source === 'firearm' && !!hit && vehicleWheelAtContact(car, hit) >= 0;
+  car.health = Math.max(0, car.health - componentAmount * (tireHit ? .08 : 1));
+  vehicleComponentEvents(s, car, recordVehicleDamage(car, tireHit ? componentAmount : before - car.health, dx, dz, source, hit));
   // Ballistic cadence is independent of the chassis collision cooldown.
   finishVehicleDamage(s, car, before);
 }
@@ -1294,6 +1327,7 @@ function explodeVehicle(s: GameState, car: VehicleState, w: WorldDefinition): vo
   const damage = ensureVehicleDamage(car); if (damage.exploded) return;
   damage.exploded = true; damage.heat = 1; damage.burning = true;
   const before = car.health; car.health = 0; damage.lastHealth = 0;
+  vehicleComponentEvents(s, car, recordVehicleDamage(car, 90, 0, 0, 'explosion'));
   damage.front = Math.max(.9, damage.front); damage.rear = Math.max(.72, damage.rear);
   damage.left = Math.max(.78, damage.left); damage.right = Math.max(.78, damage.right);
   car.vx *= .15; car.vz *= .15; car.speed = Math.hypot(car.vx, car.vz); car.siren = false;
@@ -1490,11 +1524,12 @@ function roadsideMaterial(collider: Collider): VehicleCollisionSurface | undefin
 }
 
 function resolveVehicleWorld(car: VehicleState, w: WorldDefinition, index: WorldCollisionIndex): {
-  moved: boolean; clear: boolean; impulse: number; surface?: VehicleCollisionSurface;
+  moved: boolean; clear: boolean; impulse: number; surface?: VehicleCollisionSurface; point?: Vec2;
 } {
   const beforeX = car.x, beforeZ = car.z, beforeHeading = car.heading;
   let impulse = constrainVehicleToWorld(car, w);
   let surface: VehicleCollisionSurface | undefined;
+  let point: Vec2 | undefined;
   let clearPose = false;
   for (let pass = 0; pass < 6; pass++) {
     const bounds = vehicleBounds(car);
@@ -1509,7 +1544,7 @@ function resolveVehicleWorld(car: VehicleState, w: WorldDefinition, index: World
       car.x += hit.nx * hit.depth; car.z += hit.nz * hit.depth; corrected = true;
       const inward = car.vx * hit.nx + car.vz * hit.nz;
       if (inward < 0) {
-        if (-inward > impulse) { impulse = -inward; surface = roadsideMaterial(box); }
+        if (-inward > impulse) { impulse = -inward; surface = roadsideMaterial(box); point = vehicleImpactPoint(car, box, hit.nx, hit.nz); }
         car.vx -= hit.nx * inward * 1.12; car.vz -= hit.nz * inward * 1.12;
         car.vx *= .86; car.vz *= .86;
       }
@@ -1519,7 +1554,7 @@ function resolveVehicleWorld(car: VehicleState, w: WorldDefinition, index: World
       break;
     }
     const boundary = constrainVehicleToWorld(car, w);
-    if (boundary > impulse) { impulse = boundary; surface = undefined; }
+    if (boundary > impulse) { impulse = boundary; surface = undefined; point = undefined; }
     if (!corrected) break;
   }
   // Sequential constraints can disagree in a narrow corner. Restore the last
@@ -1529,38 +1564,46 @@ function resolveVehicleWorld(car: VehicleState, w: WorldDefinition, index: World
     const previous = { kind: car.kind, modelId: car.modelId, ...car.previous };
     if (clearVehicleWorld(previous, w, index)) {
       const unresolved = Math.hypot(car.vx, car.vz);
-      if (unresolved > impulse) { impulse = unresolved; surface = undefined; }
+      if (unresolved > impulse) { impulse = unresolved; surface = undefined; point = undefined; }
       car.x = previous.x; car.z = previous.z; car.heading = previous.heading; car.vx = 0; car.vz = 0;
       clearPose = true;
     }
   }
   return { moved: Math.abs(car.x - beforeX) + Math.abs(car.z - beforeZ) + Math.abs(car.heading - beforeHeading) > 1e-7,
-    clear: clearPose, impulse, surface };
+    clear: clearPose, impulse, surface, point };
 }
 function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: number, w: WorldDefinition, index: WorldCollisionIndex, spec = vehicleSpec(car)) {
   if (isHelicopter(car)) { stepHelicopter(s, car, input, dt, w, helicopterHooks(s, w)); return true; }
   car.previous.x = car.x; car.previous.z = car.z; car.previous.heading = car.heading; car.damageCooldown = Math.max(0, car.damageCooldown - dt);
   const throttle = car.health > 0 ? clamp(input.throttle, -1, 1) : 0, steering = clamp(input.steer, -1, 1);
   const fx = Math.sin(car.heading), fz = -Math.cos(car.heading), forward = car.vx * fx + car.vz * fz;
-  const enginePower = .36 + .64 * clamp(car.health / 42, 0, 1);
-  let acceleration = 0;
-  if (throttle > 0) acceleration = spec.acceleration * enginePower * throttle * (1 - 0.38 * Math.min(1, Math.max(0, forward) / spec.topSpeed) ** 2);
-  else if (throttle < 0) acceleration = forward > 1.3 ? -spec.brakeForce * -throttle : spec.acceleration * enginePower * 0.65 * throttle;
-  acceleration -= Math.sign(forward) * (0.45 + Math.abs(forward) * 0.022 + forward * forward * 0.004);
-  const brake = clamp(input.brake, 0, 1);
-  if (brake > 0) acceleration -= Math.sign(forward) * Math.min(Math.abs(forward) / dt, spec.brakeForce * brake);
-  if (car.health <= 0) acceleration -= Math.sign(forward) * Math.min(Math.abs(forward) / dt, 5);
-  car.vx += fx * acceleration * dt; car.vz += fz * acceleration * dt;
-  car.steering += (steering - car.steering) * Math.min(1, 12 * dt);
-  car.heading += car.steering * spec.turnRate * (car.id === TEST_CAR && s.campaign.testSport ? 1.14 : 1) * clamp(forward / 6.5, -1, 1) / (1 + Math.abs(forward) / spec.topSpeed * 0.55) * dt * (input.handbrake ? 1.28 : 1);
-  car.heading = Math.atan2(Math.sin(car.heading), Math.cos(car.heading));
-  const nx = Math.sin(car.heading), nz = -Math.cos(car.heading), rx = -nz, rz = nx;
-  let longitudinal = car.vx * nx + car.vz * nz, lateral = car.vx * rx + car.vz * rz;
   const onWeighbridge = Math.abs(car.x + 200) <= 32 && Math.abs(car.z - 40) <= 32;
   const rural = car.x > COUNTY_EDGE && isCountyWorld(w) ? countyDrivingSurface(car) : null;
   const offroad = rural ? rural !== 'paved' : !onWeighbridge && !w.roads.vertical.some(x => Math.abs(car.x - x) < w.roads.width / 2) && !w.roads.horizontal.some(z => Math.abs(car.z - z) < w.roads.width / 2);
-  lateral *= Math.exp(-(input.handbrake ? 1.45 : spec.grip * (car.id === TEST_CAR ? (s.campaign.testSport ? 1.05 : 1.25) : 1)) * (offroad ? 0.83 : 1) * dt);
+  const brake = clamp(input.brake, 0, 1);
+  vehicleComponentEvents(s, car, stepVehicleWear(car, dt, { throttle, brake, handbrake: input.handbrake, offroad,
+    lateralSpeed: car.vx * -fz + car.vz * fx }));
+  const condition = vehicleDamageHandling(car, s.time);
+  const enginePower = (.36 + .64 * clamp(car.health / 42, 0, 1)) * condition.acceleration;
+  let acceleration = 0;
+  if (throttle > 0) acceleration = spec.acceleration * enginePower * throttle * (1 - 0.38 * Math.min(1, Math.max(0, forward) / spec.topSpeed) ** 2);
+  else if (throttle < 0) acceleration = forward > 1.3 ? -spec.brakeForce * condition.braking * -throttle : spec.acceleration * enginePower * 0.65 * throttle;
+  acceleration -= Math.sign(forward) * (0.45 + Math.abs(forward) * 0.022 + forward * forward * 0.004);
+  acceleration -= Math.sign(forward) * (1 - condition.topSpeed) * Math.min(8, Math.abs(forward) * .28);
+  if (brake > 0) acceleration -= Math.sign(forward) * Math.min(Math.abs(forward) / dt, spec.brakeForce * condition.braking * brake);
+  if (car.health <= 0) acceleration -= Math.sign(forward) * Math.min(Math.abs(forward) / dt, 5);
+  car.vx += fx * acceleration * dt; car.vz += fz * acceleration * dt;
+  car.steering += (steering - car.steering) * Math.min(1, 12 * dt);
+  car.heading += car.steering * spec.turnRate * (.4 + condition.grip * .6) * (car.id === TEST_CAR && s.campaign.testSport ? 1.14 : 1) * clamp(forward / 6.5, -1, 1) / (1 + Math.abs(forward) / spec.topSpeed * 0.55) * dt * (input.handbrake ? 1.28 : 1);
+  car.heading += (condition.pull + condition.wobble) * clamp(forward / 12, -1, 1) * dt;
+  car.heading = Math.atan2(Math.sin(car.heading), Math.cos(car.heading));
+  const nx = Math.sin(car.heading), nz = -Math.cos(car.heading), rx = -nz, rz = nx;
+  let longitudinal = car.vx * nx + car.vz * nz, lateral = car.vx * rx + car.vz * rz;
+  lateral *= Math.exp(-(input.handbrake ? 1.45 : spec.grip * (car.id === TEST_CAR ? (s.campaign.testSport ? 1.05 : 1.25) : 1)) * condition.grip * (offroad ? 0.83 : 1) * dt);
   longitudinal = clamp(longitudinal, -spec.reverseSpeed, spec.topSpeed * (car.health < 20 ? 0.7 : 1));
+  // A tire failure slows the car through rolling resistance; it never snaps velocity to a lower cap.
+  const damagedLimit = (longitudinal < 0 ? spec.reverseSpeed : spec.topSpeed) * condition.topSpeed;
+  if (Math.abs(longitudinal) > damagedLimit) longitudinal -= Math.sign(longitudinal) * (Math.abs(longitudinal) - damagedLimit) * Math.min(1, dt * .65);
   if (rural === 'field' || rural === 'gravel') longitudinal *= Math.exp(-(rural === 'field' ? .34 : .085) * dt);
   if (input.handbrake) longitudinal *= Math.exp(-0.5 * dt);
   if (!car.driver && Math.abs(throttle) < 0.01) longitudinal *= Math.exp(-0.8 * dt);
@@ -1570,7 +1613,7 @@ function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: num
   if (!poweringLift && Math.abs(car.vx) + Math.abs(car.vz) < .025) { car.vx = 0; car.vz = 0; }
   car.x += car.vx * dt; car.z += car.vz * dt;
   const preImpactX = car.vx, preImpactZ = car.vz, contact = resolveVehicleWorld(car, w, index);
-  damageVehicle(s, car, contact.impulse, car.x, car.z, car.vx - preImpactX, car.vz - preImpactZ, false, contact.surface); car.speed = Math.hypot(car.vx, car.vz);
+  damageVehicle(s, car, contact.impulse, contact.point?.x ?? car.x, contact.point?.z ?? car.z, car.vx - preImpactX, car.vz - preImpactZ, false, contact.surface, contact.point); car.speed = Math.hypot(car.vx, car.vz);
   car.wheelSpin += longitudinal * dt / 0.36; car.brakeLight = brake > 0.1 || throttle < -0.1 || input.handbrake;
   return contact.clear;
 }
@@ -1609,8 +1652,9 @@ function resolveVehiclePairs(s: GameState, w: WorldDefinition, index: WorldColli
           streetRaceCollision(s, a, b, best.nx, best.nz, -closing, racingHooks(s, w));
           a.vx += best.nx * impulse * ia; a.vz += best.nz * impulse * ia; b.vx -= best.nx * impulse * ib; b.vz -= best.nz * impulse * ib;
           if (a.id === s.player.vehicleId || b.id === s.player.vehicleId) recordWitnessedCollision(s, -closing, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, w);
-          damageVehicle(s, a, impulse * ia, a.x, a.z, best.nx, best.nz, glancing);
-          damageVehicle(s, b, impulse * ib, b.x, b.z, -best.nx, -best.nz, glancing);
+          const aPoint = vehicleImpactPoint(a, b, best.nx, best.nz), bPoint = vehicleImpactPoint(b, a, -best.nx, -best.nz);
+          damageVehicle(s, a, impulse * ia, aPoint.x, aPoint.z, best.nx, best.nz, glancing, undefined, aPoint);
+          damageVehicle(s, b, impulse * ib, bPoint.x, bPoint.z, -best.nx, -best.nz, glancing, undefined, bPoint);
         }
       }
     }
@@ -1626,7 +1670,7 @@ function resolveVehiclePairs(s: GameState, w: WorldDefinition, index: WorldColli
       }
       const preImpactX = car.vx, preImpactZ = car.vz, repair = resolveVehicleWorld(car, w, index); corrected ||= repair.moved;
       if (repair.clear) clearVehiclePoses.add(car);
-      if (repair.impulse > 0) damageVehicle(s, car, repair.impulse, car.x, car.z, car.vx - preImpactX, car.vz - preImpactZ, false, repair.surface);
+      if (repair.impulse > 0) damageVehicle(s, car, repair.impulse, repair.point?.x ?? car.x, repair.point?.z ?? car.z, car.vx - preImpactX, car.vz - preImpactZ, false, repair.surface, repair.point);
     }
     if (!corrected) break;
   }
@@ -1994,7 +2038,7 @@ function interactHome(s: GameState, w: WorldDefinition): boolean {
     case 'drive': {
       const saved = h.garage!;
       const car = vehicle(saved.id, saved.kind, 'parked', HOME.bay, Math.PI, saved.modelId);
-      Object.assign(car, { color: saved.color, health: saved.health, damage: saved.damage ? { ...saved.damage } : undefined });
+      Object.assign(car, { color: saved.color, health: saved.health, damage: saved.damage ? structuredClone(saved.damage) : undefined });
       const apron = Math.max(HOME.bay.z, -11.5 + vehicleSpec(car).length / 2 + .75);
       const exits = [apron, apron + 2.8, apron + 5.6];
       if (s.vehicles.length >= vehiclePopulationLimit(w) || !exits.some(z => {
@@ -2080,7 +2124,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   if (s.sideJob.active && car?.id === s.sideJob.carId && near(p, w.locations.yard, 10) && car.speed < 3.5) return s.wanted.phase === 'clear' ? sideJobIsFreight(s) ? 'Hand over the freight' : 'Hand over the repo' : 'Lose the tail before handover';
   if (car) {
     if (car.speed > 8) return 'Slow down to exit';
-    if (near(p, w.locations.repair, 10) && car.speed < 3.5 && s.wanted.phase === 'clear' && car.health < 98) return s.mission.completed || s.city.freeRoam ? `Repair vehicle · $${Math.min(yardRepairRate(s), s.player.cash)}` : 'Repair vehicle · on the house';
+    if (near(p, w.locations.repair, 10) && car.speed < 3.5 && s.wanted.phase === 'clear' && vehicleNeedsRepair(car)) return s.mission.completed || s.city.freeRoam ? `Repair vehicle · $${Math.min(yardRepairRate(s), s.player.cash)}` : 'Repair vehicle · on the house';
     return 'Exit vehicle';
   }
   if (atAmmoLocker(s, w)) {
@@ -2163,9 +2207,9 @@ export function interact(s: GameState, w: WorldDefinition) {
     car.role = 'parked'; car.vx = 0; car.vz = 0; car.speed = 0; ensureSideVehicle(s, w); captureCheckpoint(s, w); emit(s, 'mission', 'courier_completed', { value: payout }); return;
   }
   if (car) {
-    if (near(p, w.locations.repair, 10) && car.speed < 3.5 && s.wanted.phase === 'clear' && car.health < 98) {
+    if (near(p, w.locations.repair, 10) && car.speed < 3.5 && s.wanted.phase === 'clear' && vehicleNeedsRepair(car)) {
       recordCityVehicleDamage(s); recordBusinessVehicleDamage(s);
-      const cost = s.mission.completed || s.city.freeRoam ? Math.min(yardRepairRate(s), s.player.cash) : 0; s.player.cash -= cost; car.health = 100; s.player.health = 100; clearAnimalInjury(s);
+      const cost = s.mission.completed || s.city.freeRoam ? Math.min(yardRepairRate(s), s.player.cash) : 0; s.player.cash -= cost; car.health = 100; repairVehicleDamage(car); s.player.health = 100; clearAnimalInjury(s);
       captureCheckpoint(s, w); emit(s, 'repair', 'vehicle_repaired', { value: cost }); return;
     }
     exitVehicle(s, w); return;
@@ -2265,6 +2309,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     for (const car of s.yard.street) {
       if (!car.driver && car.speed === 0) {
         Object.assign(car.previous, {x: car.x, z: car.z, heading: car.heading});
+        if (car.damage) vehicleComponentEvents(s, car, stepVehicleWear(car, dt, { throttle: 0, brake: 0, handbrake: false, offroad: false, lateralSpeed: 0 }));
         clear.add(car); continue;
       }
       const controls = car.driver === 'traffic' ? aiInput(s, car, dt, w) : EMPTY_INPUT;
@@ -2381,9 +2426,9 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
   const weaponNoise = (p: Vec2, radius: number, gun = true) => { streetRaceGunfire(s, p, racingHooks(s, physical), gun); streetWitness(s,p,physical,combatEmit); panicCrowd(s,p,radius,physical); alertActorsToNoise(s,p,radius,combatEmit,physical); recordWitnessedViolence(s,p,physical,true,radius,gun); frightenTraffic(s,p,radius,physical,'player'); signalAnimalNoise(s,p,radius); };
   // Only the player's weapon callbacks attribute a hit to the player. The shared
   // damage helper also handles NPC fire and vehicle blasts with other sources.
-  const playerWeaponHit = (car: VehicleState, amount: number, dx?: number, dz?: number, source?: DamageSource) => {
+  const playerWeaponHit = (car: VehicleState, amount: number, dx?: number, dz?: number, source?: DamageSource, hit?: Vec2 & { y?: number }) => {
     const before = car.health;
-    damageVehicleByWeapon(s, car, amount, dx, dz, source);
+    damageVehicleByWeapon(s, car, amount, dx, dz, source, hit);
     if (car.health < before) streetRaceImpact(s, { id: s.eventSerial, type: 'combat', key: 'damage_impact', x: car.x, z: car.z,
       impact: { source: source ?? 'firearm', targetId: car.id, targetKind: 'vehicle', instigatorId: 'player',
         directionX: dx ?? 0, directionZ: dz ?? 0, damage: before - car.health, fatal: car.health <= 0, strength: Math.min(1, amount / 40) } }, racingHooks(s, physical));
@@ -2417,7 +2462,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
   else if (input.equip) s.combat.equipped = 'unarmed';
   stepFootActions(s, input, dt, physical, combatEmit);
   stepArsenal(s, input, dt, physical, { sizes: VEHICLE_SPECS, emit: combatEmit,
-    hitCar: (car, amount, dx, dz, source) => playerWeaponHit(car, amount, dx, dz, source), report: () => weaponNoise(activePosition(s), 48, isStreetFirearm(s.arsenal.equipped)),
+    hitCar: (car, amount, dx, dz, source, hit) => playerWeaponHit(car, amount, dx, dz, source, hit), report: () => weaponNoise(activePosition(s), 48, isStreetFirearm(s.arsenal.equipped)),
     firearmTrace: (weapon, from, to) => { if (isStreetFirearm(weapon)) firearmTrace(from, to); },
   });
   const catalogBefore = s.combat.equipped;
@@ -2452,6 +2497,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     }
     if (!car.driver && Math.abs(car.vx) + Math.abs(car.vz) < .025) {
       car.previous = { x: car.x, z: car.z, heading: car.heading }; car.speed = 0;
+      if (car.damage) vehicleComponentEvents(s, car, stepVehicleWear(car, dt, { throttle: 0, brake: 0, handbrake: false, offroad: false, lateralSpeed: 0 }));
       car.damageCooldown = Math.max(0, car.damageCooldown - dt); continue;
     }
     const clearPose = integrateCar(s, car, hasCombatStatus(s, car.id, 'stun') ? { ...EMPTY_INPUT, brake: 1, handbrake: true }

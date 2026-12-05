@@ -718,10 +718,10 @@ export class GameUI {
     const warning = !vehicle ? animalWarning || injuryWarning : vehicle.damage?.burning ? flight ? 'ENGINE FIRE · LAND NOW' : 'ENGINE FIRE · GET OUT'
       : vehicle.health <= 0 ? 'VEHICLE DISABLED'
         : (vehicle.damage?.heat ?? 0) >= .65 ? 'ENGINE OVERHEATING'
-          : vehicle.health < 25 ? 'ENGINE DAMAGE · REPAIR NEEDED' : injuryWarning;
+          : vehicle.health < 25 ? 'ENGINE DAMAGE · REPAIR NEEDED' : driving?.condition.warning || injuryWarning;
     this.refs['vehicle-warning'].hidden = !warning;
     if (this.refs['vehicle-warning'].textContent !== warning) this.refs['vehicle-warning'].textContent = warning;
-    this.refs['vehicle-cluster'].classList.toggle('vehicle-danger', !!vehicle?.damage?.burning || !!animalThreat);
+    this.refs['vehicle-cluster'].classList.toggle('vehicle-danger', !!vehicle?.damage?.burning || !!animalThreat || !!driving?.condition.blownMask);
     this.refs['vehicle-name'].textContent = vehicle?.name ?? (kianOnFoot ? 'KIAN' : 'MARA VENN');
     let roadCondition:string=conditions[climate.weather].road;
     if(vehicle && ruralBank){

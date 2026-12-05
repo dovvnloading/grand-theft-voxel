@@ -22,7 +22,19 @@ export interface VehicleSpec {
   grip: number; turnRate: number; brakeForce: number; mass: number;
   width: number; length: number; color: number;
 }
-/** Persistent bodywork and thermal state. All panel values and heat are normalized. */
+export type VehicleWheelId = 'front-left' | 'front-right' | 'middle-left' | 'middle-right'
+  | 'rear-left' | 'rear-right' | 'front' | 'rear';
+/** Per-wheel condition: one is sound/full; temperature alone is zero when cold. */
+export interface VehicleWheelDamage {
+  id: VehicleWheelId;
+  integrity: number; pressure: number; tread: number; temperature: number;
+  rubber: number; rim: number; suspension: number;
+  punctured: boolean; blown: boolean;
+}
+export interface VehicleLampDamage {
+  frontLeft: number; frontRight: number; rearLeft: number; rearRight: number;
+}
+/** Persistent bodywork and thermal state. Panel damage and heat are normalized. */
 export interface VehicleDamageState {
   front: number; rear: number; left: number; right: number;
   heat: number; burning: boolean; fireTime: number; exploded: boolean;
@@ -30,6 +42,14 @@ export interface VehicleDamageState {
   suppression: number;
   /** Tracks repairs performed by older service/mission code. */
   lastHealth: number;
+  /** Additive fields keep older saves and authored scenes valid. */
+  wheels?: VehicleWheelDamage[];
+  lamps?: VehicleLampDamage;
+  /** Mechanical integrity is separate from the shell's global health. */
+  engine?: number;
+  grime?: number;
+  /** Lifetime distance in metres, retained by a workshop repair. */
+  odometer?: number;
 }
 /** Helicopter skids are measured above the same world-zero as collider heights. */
 export interface HelicopterState {

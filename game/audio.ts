@@ -24,6 +24,7 @@ import { WEAPONS as STREET_WEAPONS, type Equipment as StreetEquipment } from './
 import { arsenalWeaponMechanism, weaponMechanism } from './render/weapon-presentation';
 import { reloadMilestones } from './weapon-feedback';
 import type { WeaponLock } from './core/weapon-targeting';
+import type { VehicleConditionFeedback } from './vehicle-feedback';
 
 /**
  * Web Audio mixing and procedural sound for LOW WATER. Continuous voices are
@@ -38,7 +39,7 @@ export type AudioCue = 'pager' | 'impact' | 'reward' | 'interact' | 'repair' | '
   | 'gunshot' | 'automatic' | 'scattergun' | 'reload' | 'empty' | 'body-impact' | 'metal-impact' | 'concrete-impact' | 'explosion'
   | 'precision-shot' | 'heavy-shot' | 'suppressed-shot' | 'electric' | 'flame' | 'throw' | 'heal' | 'armor' | 'spray' | 'launch'
   | 'bullet-hit' | 'bike-mount' | 'wreck' | 'draw' | 'holster' | 'ready' | 'busted' | 'down' | 'fail' | 'cash'
-  | 'yard-latch' | 'yard-land';
+  | 'yard-latch' | 'yard-land' | 'tire-pop' | 'tire-air' | 'lamp-break';
 export type InterfaceCue = 'ui-move' | 'ui-select' | 'ui-back';
 const RECORDED: Partial<Record<AudioCue, CityFoley>> = {
   pager: 'pager', swing: 'swing', hit: 'hit', dodge: 'dodge', alert: 'alert', repair: 'repair', door: 'door', ignition: 'ignition',
@@ -98,6 +99,8 @@ export interface AudioFrame {
   engineRevs?: number;
   engineRunning?: boolean;
   tireSlip?: number;
+  /** The driven vehicle's physical tire state; clock/id changes reset transient history. */
+  vehicleDamage?: VehicleConditionFeedback & { id: string; time: number };
   engineFamily?: EngineFamily;
   driving?: DrivingSound;
   emergency?: Partial<Record<EmergencyTone, Vec2>>;
@@ -220,6 +223,12 @@ export class AudioEngine {
   private surfGain?: GainNode;
   private surfFoam?: GainNode;
   private tireGain: GainNode | null = null;
+  private rimGrindGain?: GainNode;
+  private rimRingGain?: GainNode;
+  private rimRing?: OscillatorNode;
+  private nextTireFlap = 0;
+  private vehicleDamageAudio?: { id: string; time: number; puncturedMask: number; blownMask: number; lampMask: number };
+  private lastVehicleDamageEvent = -1;
   private nextVehicleCrackle = 0;
   private siren: OscillatorNode | null = null;
   private sirenHarmony: OscillatorNode | null = null;
@@ -479,6 +488,7 @@ export class AudioEngine {
       const slide = (frame.wet ?? .9) >= .38 ? 'car-slip-sustain-wet' : 'car-slip-sustain-dry';
       this.target(this.tireGain.gain, tireSlip > .28 && city?.ready(slide) ? 0 : clamp(tireSlip, 0, 1) * .075, .055);
     }
+    this.updateVehicleDamageAudio(frame, now);
     if (frame.vehicleFire && listener && this.enabled && !frame.paused && this.effects && now >= this.nextVehicleCrackle && !city?.ready('car-fire') && !city?.ready('wpn-flame')) {
       const distance = Math.hypot(frame.vehicleFire.x - listener.x, frame.vehicleFire.z - listener.z);
       const level = Math.max(0, 1 - distance / 50) ** 2 * clamp(frame.vehicleFire.intensity, 0, 1);
@@ -605,6 +615,26 @@ export class AudioEngine {
         this.noiseHit(now, 0.19, 0.23, 510, 'lowpass', this.effects);
         this.tone(63, now, 0.21, 0.15, 'sine', this.effects, 28);
         break;
+      case 'tire-pop': {
+        const level = clamp(options.strength ?? 1, 0, 1);
+        this.noiseHit(now, .045, .22 * level, 2200, 'highpass', this.effects, .002);
+        this.tone(112, now, .16, .16 * level, 'sine', this.effects, 31);
+        this.noiseHit(now + .025, .48, .085 * level, 2100, 'bandpass', this.effects, .018);
+        break;
+      }
+      case 'tire-air': {
+        const level = clamp(options.strength ?? 1, 0, 1);
+        this.noiseHit(now, .62, .055 * level, 3600, 'highpass', this.effects, .035);
+        break;
+      }
+      case 'lamp-break': {
+        const level = clamp(options.strength ?? 1, 0, 1);
+        this.noiseHit(now, .04, .075 * level, 4900, 'highpass', this.effects, .002);
+        this.tone(2850, now + .018, .09, .023 * level, 'sine', this.effects, 1700);
+        this.tone(4230, now + .044, .075, .016 * level, 'triangle', this.effects, 2700);
+        this.noiseHit(now + .09, .12, .025 * level, 6100, 'bandpass', this.effects);
+        break;
+      }
       case 'swing':
         this.noiseHit(now, .13, .075, 1450, 'bandpass', this.effects);
         break;
@@ -1006,6 +1036,55 @@ export class AudioEngine {
 
   vehicleShutdown(family: EngineFamily, at?: Vec2): void {
     this.streetFoley(family === 'delivery-diesel' || family === 'heavy-diesel' ? 'shutdown-diesel' : 'shutdown-petrol', .05, at);
+  }
+
+  /** Nearby traffic uses authoritative receipts; the occupied car uses its state below. */
+  vehicleDamageEvent(event: GameEvent, listener: Vec2, drivenVehicleId?: string | null): void {
+    if (!event.key.startsWith('vehicle_tire_') || event.id === this.lastVehicleDamageEvent) return;
+    this.lastVehicleDamageEvent = event.id;
+    if (event.ref === drivenVehicleId || event.x === undefined || event.z === undefined) return;
+    const distance = Math.hypot(event.x - listener.x, event.z - listener.z);
+    const strength = clamp(1 - distance / 46, 0, 1) ** 2;
+    if (strength < .015) return;
+    if (event.key === 'vehicle_tire_blowout') this.play('tire-pop', distance / 343, { x: event.x, z: event.z }, { strength });
+    else if (event.key === 'vehicle_tire_puncture') this.play('tire-air', distance / 343, { x: event.x, z: event.z }, { strength });
+  }
+
+  private updateVehicleDamageAudio(frame: AudioFrame, now: number): void {
+    const damage = frame.vehicleDamage;
+    const audible = this.enabled && !frame.paused && frame.inVehicle && !frame.helicopter && !frame.indoors;
+    const previous = this.vehicleDamageAudio;
+    // Never replay a puncture when entering an already damaged car or restoring a save.
+    const continuous = audible && damage && previous?.id === damage.id
+      && damage.time >= previous.time && damage.time - previous.time < .5;
+    if (continuous) {
+      if (damage.blownMask & ~previous.blownMask) this.play('tire-pop');
+      else if (damage.puncturedMask & ~previous.puncturedMask) this.play('tire-air');
+      if (damage.lampMask & ~previous.lampMask) this.play('lamp-break');
+    }
+    this.vehicleDamageAudio = damage && audible ? { id: damage.id, time: damage.time,
+      puncturedMask: damage.puncturedMask, blownMask: damage.blownMask, lampMask: damage.lampMask } : undefined;
+    const flap = audible ? clamp(damage?.tireFlap ?? 0, 0, 1) : 0;
+    const hz = audible ? clamp(damage?.wheelHz ?? 0, 0, 24) : 0;
+    const surface = frame.x !== undefined && frame.z !== undefined ? surfaceAt({ x: frame.x, z: frame.z }) : 'asphalt';
+    const scrape = audible ? clamp(damage?.rimScrape ?? 0, 0, 1)
+      * (surface === 'gravel' ? .18 : 1) * (1 - clamp(frame.wet ?? 0, 0, 1) * .28) : 0;
+    if (this.vehicle && scrape > .01 && !this.rimGrindGain) {
+      // Two continuous voices for the whole occupied car, irrespective of failed wheel count.
+      this.rimGrindGain = this.loopNoise(this.vehicle, 0, 2300, 'bandpass', 1.2);
+      this.rimRingGain = this.keep(this.context!.createGain()); this.rimRingGain.gain.value = 0;
+      this.rimRingGain.connect(this.vehicle);
+      this.rimRing = this.loopTone('triangle', 710, this.rimRingGain, 1);
+    }
+    if (this.rimGrindGain) this.target(this.rimGrindGain.gain, scrape * .075, .065);
+    if (this.rimRingGain) this.target(this.rimRingGain.gain, scrape * (.012 + .004 * Math.sin(now * 17)), .035);
+    if (this.rimRing) this.target(this.rimRing.frequency, 520 + hz * 29 + Math.sin(now * 23) * 35, .035);
+    if (flap > .015 && hz > .35 && this.vehicle && now >= this.nextTireFlap) {
+      // A flattened carcass strikes once per revolution; no catch-up burst after a stalled frame.
+      this.noiseHit(now, .048, flap * .065, 540, 'lowpass', this.vehicle, .002);
+      this.tone(91 + hz * 2, now, .065, flap * .032, 'triangle', this.vehicle, 43);
+      this.nextTireFlap = now + 1 / clamp(hz, .6, 16);
+    } else if (flap <= .015) this.nextTireFlap = now;
   }
 
   /** Collision feedback scaled by the simulation impulse. */
