@@ -10,9 +10,11 @@ import { poseCharacterHeldWeapon } from './weapon-grip';
 export { poseCharacterHeldWeapon } from './weapon-grip';
 import { addRegionalVehicleDetails, hasRegionalVehicleDetails } from './regional-vehicle-details';
 import { buildFarmVehicle } from './farm-vehicles';
+import { buildPoliceVehicle, dressPoliceCharacter, policeUniformPalette } from './police-vehicles';
+import type { PoliceAgency } from '../police-fleet';
 import { createHelicopterMesh, poseHelicopter } from './helicopters';
 import { createWatercraftMesh, poseWatercraft } from './watercraft';
-import type { HelicopterState, MarineState } from '../core/types';
+import type { HelicopterState, MarineState, PoliceCrewState } from '../core/types';
 import { vehicleLampStrength } from '../core/vehicle-damage';
 import { createLampDamageVisuals, createWheelDamageVisuals, poseLampDamage, poseWheelDamage, ribbedVehicleLens,
   VEHICLE_SURFACE, type LampDamageVisuals, type WheelDamageVisuals, type VisibleVehicleDamage } from './vehicle-damage-visuals';
@@ -28,6 +30,7 @@ interface VehicleRig {
   chassis: THREE.Group;
   suspensionInverse: THREE.Quaternion;
   rider?: THREE.Bone;
+  policeCrew?: { seat: number; bone: THREE.Bone }[];
   forkCarriage?: THREE.Bone;
   headerReel?: THREE.Bone;
   headerAuger?: THREE.Bone;
@@ -62,6 +65,7 @@ export interface VehiclePoseState {
   vx?: number; vz?: number; heading?: number;
   flight?: HelicopterState;
   marine?: MarineState;
+  policeCrew?: PoliceCrewState;
   damage?: VisibleVehicleDamage;
 }
 
@@ -167,6 +171,11 @@ export function poseVehicle(model: THREE.Group, state: VehiclePoseState, time: n
   for (const [index, wheel] of rig.wheels.entries()) wheel.rotation.set(-((state.wheelSpin * .36 / rig.wheelRadii[index]) % (Math.PI * 2)),
     wheel.name === 'wheel-front' ? -state.steering * .48 : wheel.name === 'wheel-rear-steer' ? state.steering * .48 : 0, 0, 'YXZ');
   if (rig.rider) rig.rider.scale.setScalar(state.driver ? 1 : 0);
+  if (rig.policeCrew) for (const seat of rig.policeCrew) {
+    const member = state.policeCrew?.members.find(member => member.seat === seat.seat);
+    seat.bone.scale.setScalar(member?.state === 'aboard' && member.health > 0 && !state.damage?.exploded
+      && !(seat.seat === 0 && state.driver === 'player') ? 1 : 0);
+  }
   const health = state.health ?? 100;
   if (rig.headerReel) {
     const elapsed = Math.max(0, Math.min(.1, time - (rig.machineryTime ?? time)));
@@ -1253,9 +1262,14 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   };
   const farm = buildFarmVehicle({ group: g, modelId: definition.id, width: w, length: l, height: h,
     materials: { paint, darker, accent, trim, rubber, cabin, glass, headlight, brakeLamp, amber }, box });
+  const police = buildPoliceVehicle({ group: g, definition,
+    materials: { paint, darker, accent, trim, rubber, cabin, glass, headlight, brakeLamp, amber }, box });
   if (farm) {
     wheelPivots.push(...farm.wheelPivots); wheelRadii.push(...farm.wheelRadii);
     riderPivot = farm.riderPivot; roofY = farm.roofY; roofZ = farm.roofZ;
+  } else if (police) {
+    wheelPivots.push(...police.wheelPivots); wheelRadii.push(...police.wheelRadii);
+    roofY = police.roofY; roofZ = police.roofZ;
   } else if (twoWheels) {
     // Exposed engine, saddle, fork and handlebars give bikes a narrow silhouette.
     part(trim, 0, .57, 0, w * .22, .18, l * .57);
@@ -1673,7 +1687,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     }
     if(bedLoad!=='tools')for(const end of [-1,1])part(trim,0,floor+(bedLoad==='sawlogs'?.86:.54),centre+end*span*.29,w*.77,.06,.078);
   }
-  if (!farm && !twoWheels && visual.livery !== 'none') {
+  if (!farm && !police && !twoWheels && visual.livery !== 'none') {
     if (!industrial) for (const side of [-1, 1]) {
       const x = side * w * .478;
       const y = visual.body === 'bus' ? h * .44 : deck - .03;
@@ -1704,24 +1718,24 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     for (const side of [-1, 1]) part(trim, side * w * .3, deck + .16, l * .39, .07, .25, .12);
     part(darker, 0, deck + .3, l * .39, w * .91, .11, l * .07);
   }
-  if (visual.roof === 'rack') {
+  if (!police && visual.roof === 'rack') {
     for (const side of [-1, 1]) part(trim, side * w * .3, roofY + .08, roofZ, .065, .12, l * .34);
     for (const z of [-1, 1]) part(trim, 0, roofY + .14, roofZ + z * l * .13, w * .66, .07, .08);
-  } else if (visual.roof === 'taxi') {
+  } else if (!police && visual.roof === 'taxi') {
     part(rubber, 0, roofY + .06, roofZ, w * .45, .08, .35);
     part(accent, 0, roofY + .19, roofZ, w * .38, .2, .26);
-  } else if (visual.roof === 'ladder' && style !== 'fire-engine') ladder(roofY + .13, roofZ, l * .61);
-  else if (visual.roof === 'spare') {
+  } else if (!police && visual.roof === 'ladder' && style !== 'fire-engine') ladder(roofY + .13, roofZ, l * .61);
+  else if (!police && visual.roof === 'spare') {
     part(rubber, 0, roofY + .16, roofZ + l * .12, w * .4, .24, w * .4);
     part(trim, 0, roofY + .29, roofZ + l * .12, w * .22, .035, w * .22);
   }
   addRegionalVehicleDetails({ definition, part, paint, darker, accent, trim, rubber, cabin, glass, brakeLamp,
     deck, roofY, roofZ, bedLoad });
   // Lamps keep a fixed material budget, independent of fleet size or voxel count.
-  const lampY = farm?.headlightY ?? (twoWheels ? 1.06 : style === 'tank' ? h * .58 : style === 'tractor' ? 1.3
+  const lampY = farm?.headlightY ?? police?.headlightY ?? (twoWheels ? 1.06 : style === 'tank' ? h * .58 : style === 'tractor' ? 1.3
     : style === 'forklift' ? h * .7 : style === 'loader' ? h * .65 : deck - .06);
   // Fit the bike lenses to their housing faces, with a small overlap at the mount.
-  const lampFront = farm?.headlightFront ?? (bikeHeadlightMount
+  const lampFront = farm?.headlightFront ?? police?.headlightFront ?? (bikeHeadlightMount
     ? -bikeHeadlightMount.position.z + bikeHeadlightMount.scale.z / 2 + .02
     : l * (style === 'tank' ? .435 : style === 'tractor' ? .455 : style === 'forklift' ? .055 : style === 'loader' ? .035 : .5) - (industrial ? 0 : .025));
   const brakeY = bikeBrakeMount?.position.y ?? deck - .07;
@@ -1729,15 +1743,15 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     ? bikeBrakeMount.position.z + bikeBrakeMount.scale.z / 2 + .02
     : l * (industrial ? .44 : .5) - .025;
   const lampWidth = industrial ? .16 : twoWheels ? w * .36 : w * .21;
-  const lampSide = farm?.headlightSide ?? (industrial ? w * .25 : w * .33);
-  for (const side of (farm ? [] : twoWheels ? [0] : [-1, 1])) {
+  const lampSide = farm?.headlightSide ?? police?.headlightSide ?? (industrial ? w * .25 : w * .33);
+  for (const side of (farm || police ? [] : twoWheels ? [0] : [-1, 1])) {
     if (industrial) part(rubber, side * lampSide, lampY, -lampFront + .03, .25, .26, .13);
     part(headlight, side * lampSide, lampY, -lampFront - (industrial ? .045 : 0), lampWidth, industrial ? .14 : .19, .06, side > 0 ? 'headlight-right' : 'headlight');
     part(brakeLamp, side * w * (industrial ? .27 : .34), brakeY, brakeZ,
       industrial ? .15 : lampWidth, .17, .055, 'brake-light');
     if (style !== 'forklift') part(amber, side * w * .45, twoWheels ? .95 : deck - .13, -l * (industrial ? .22 : .38), .06, .1, .13, 'side-marker');
   }
-  if (!twoWheels && !industrial) {
+  if (!police && !twoWheels && !industrial) {
     for (const end of [1, -1]) part(white, 0, radius * 1.23, end * (l / 2 + (end > 0 ? .025 : .03)), Math.min(.5, w * .3), .15, .025);
     if (!heavy) part(trim, -w * .3, radius * .78, l / 2 - .02, .09, .08, .16);
   }
@@ -1746,11 +1760,13 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     const blueColor = visual.lightbar === 'red-blue' ? 0x3caaff : redColor;
     const red = new THREE.MeshStandardMaterial({ color: redColor, emissive: redColor, emissiveIntensity: .5 });
     const blue = new THREE.MeshStandardMaterial({ color: blueColor, emissive: blueColor, emissiveIntensity: .5 });
-    const barWidth = w * (twoWheels ? .7 : .63);
-    const barBaseY = roofY + (style === 'forklift' ? .045 : .1);
-    part(rubber, 0, barBaseY, roofZ, barWidth, .1, .27);
-    const left = part(red, -barWidth * .32, barBaseY + .14, roofZ, barWidth * .34, .18, .25, 'siren-red');
-    const right = part(blue, barWidth * .32, barBaseY + .14, roofZ, barWidth * .34, .18, .25, 'siren-blue');
+    const unmarked = definition.id === 'detective-unmarked';
+    const barWidth = w * (unmarked ? .36 : twoWheels ? .7 : .63);
+    const barBaseY = unmarked ? h * .64 : roofY + (style === 'forklift' ? .045 : .1);
+    const barZ = unmarked ? -l * .19 : roofZ;
+    part(rubber, 0, barBaseY, barZ, barWidth, .1, .27);
+    const left = part(red, -barWidth * .32, barBaseY + .14, barZ, barWidth * .34, .18, .25, 'siren-red');
+    const right = part(blue, barWidth * .32, barBaseY + .14, barZ, barWidth * .34, .18, .25, 'siren-blue');
     g.userData.sirenRed = left; g.userData.sirenBlue = right;
   }
   Object.assign(g.userData, { kind, modelId: definition.id, color: color ?? spec.color, length: l, width: w, height: h, visualBody: style, lightbar: visual.lightbar, headlightY: lampY, headlightFront: lampFront, headlightSide: twoWheels ? 0 : lampSide });
@@ -1789,20 +1805,28 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   if (farm?.headerReel) pivots.push(farm.headerReel);
   if (farm?.headerAuger) pivots.push(farm.headerAuger);
   if (riderPivot) pivots.push(riderPivot);
+  if (police) pivots.push(...police.crewPivots);
   const bones = bakeModel(g, new Set(['siren-red', 'siren-blue', 'headlight', 'headlight-right']), pivots);
   const forkCarriage = carriagePivot ? bones.find(bone => bone.name === carriagePivot.name) : undefined;
   const headerReel = farm?.headerReel ? bones.find(bone => bone.name === farm.headerReel!.name) : undefined;
   const headerAuger = farm?.headerAuger ? bones.find(bone => bone.name === farm.headerAuger!.name) : undefined;
   if ((operator==='kian'||modelId==='quay-forklift') && forkCarriage) paintYardTines(forkCarriage, l);
   const lampMaterial = (name: string): THREE.MeshStandardMaterial | undefined => (g.getObjectByName(name) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined)?.material;
-  const rider = riderPivot ? bones.at(-1) : undefined;
+  const rider = riderPivot ? bones.find(bone => bone.name === riderPivot.name) : undefined;
   if (rider) rider.scale.setScalar(0);
+  const policeCrew = police?.crewPivots.map(pivot => ({ seat: Number(pivot.name.slice('police-crew-'.length)),
+    bone: bones.find(bone => bone.name === pivot.name)! }));
+  policeCrew?.forEach(seat => seat.bone.scale.setScalar(0));
   const headlights = ['headlight', 'headlight-right'].map(name => g.getObjectByName(name))
     .filter((lamp): lamp is THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> => lamp instanceof THREE.Mesh);
   const body = g.getObjectByName('voxel-body') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-  body.material.roughness = finish.roughness; body.material.metalness = finish.metalness;
+  const fieldVehicle = police && (g.userData.policeAgency === 'military' || g.userData.policeAgency === 'swat');
+  body.material.roughness = fieldVehicle ? .76 : finish.roughness; body.material.metalness = fieldVehicle ? .12 : finish.metalness;
   const glassMesh = g.getObjectByName('vehicle-glass') as VehicleRig['glass'];
   glassMesh?.material.color.setHex(glassTint);
+  if (police && glassMesh) {
+    glassMesh.material.transparent = true; glassMesh.material.opacity = .43; glassMesh.material.depthWrite = false;
+  }
   const chassis = new THREE.Group(); chassis.name = 'sprung-chassis';
   for (const child of [...g.children]) chassis.add(child);
   g.add(chassis);
@@ -1812,7 +1836,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   const brakeMesh = g.getObjectByName('brake-light') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   const lensDamage = [...headlights.map(mesh => createLampDamageVisuals(mesh, true)), createLampDamageVisuals(brakeMesh, false)];
   poseWheelDamage(wheelDamage, undefined, 0, 0, 0);
-  g.userData.vehicleRig = { wheels, wheelRadii, wheelOrigins, wheelDamage, lensDamage, chassis, suspensionInverse: new THREE.Quaternion(), rider, forkCarriage, headerReel, headerAuger, brake: lampMaterial('brake-light')!, marker: lampMaterial('side-marker'), red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
+  g.userData.vehicleRig = { wheels, wheelRadii, wheelOrigins, wheelDamage, lensDamage, chassis, suspensionInverse: new THREE.Quaternion(), rider, policeCrew, forkCarriage, headerReel, headerAuger, brake: lampMaterial('brake-light')!, marker: lampMaterial('side-marker'), red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
     headlights, lamps: headlights.map(mesh => ({ mesh, position: mesh.position.clone(), rotation: mesh.rotation.clone() })),
     glass: glassMesh, glassColor: glassTint, body: body.geometry, original: wheelDamage.original, damageKey: '' } satisfies VehicleRig;
   return g;
@@ -2433,11 +2457,13 @@ function articulateCharacterArms(pivots: THREE.Group[]): void {
 }
 
 /** Identity is explicit: legacy contacts also use the default costume variant. */
-export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' | 'officer' | 'patrol' | 'worker' | 'civilian' = 'mara', wardrobe?: StreetWardrobe, skinTone = 0xc59a7d, outfit?: ClothingOutfit, identity?: 'mara' | 'kian'): THREE.Group {
+export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' | 'officer' | 'patrol' | 'worker' | 'civilian' = 'mara', wardrobe?: StreetWardrobe, skinTone = 0xc59a7d, outfit?: ClothingOutfit, identity?: 'mara' | 'kian', policeAgency?: PoliceAgency): THREE.Group {
   const g = new THREE.Group(); g.name = 'character';
   const maraFit = identity === 'mara' ? maraGarmentFit(outfit) : undefined;
-  const cloth = new THREE.MeshStandardMaterial({ color: outfit?.colors.top ?? color, roughness: 0.92 });
-  const trousers = new THREE.MeshStandardMaterial({ color: outfit?.colors.trousers ?? (maraFit ? 0x2a3337 : 0x273b40), roughness: 0.9 });
+  const uniformAgency = variant === 'patrol' ? policeAgency ?? 'city' : undefined;
+  const uniform = uniformAgency ? policeUniformPalette(uniformAgency) : undefined;
+  const cloth = new THREE.MeshStandardMaterial({ color: uniform?.shirt ?? outfit?.colors.top ?? color, roughness: 0.92 });
+  const trousers = new THREE.MeshStandardMaterial({ color: uniform?.trousers ?? outfit?.colors.trousers ?? (maraFit ? 0x2a3337 : 0x273b40), roughness: 0.9 });
   const footwear = outfit || maraFit ? new THREE.MeshStandardMaterial({ color: outfit?.colors.shoes ?? 0x302c29, roughness: .8 }) : rubber;
   const sleeve = outfit && ['utility', 'varsity', 'pinafore', 'slip-dress', 'waistcoat'].includes(outfit.silhouette)
     ? new THREE.MeshStandardMaterial({ color: outfit.colors.trim, roughness: .9 }) : cloth;
@@ -2516,14 +2542,7 @@ export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' 
     box(g, badge, -.19, 1.3, -.27, .13, .16, .035);
     box(g, badge, 0, .84, -.235, .13, .09, .045);
   } else if (variant === 'patrol') {
-    const navy = new THREE.MeshStandardMaterial({ color: 0x253c56, roughness: .86 });
-    const silver = new THREE.MeshStandardMaterial({ color: 0xa0bacb, roughness: .65 });
-    box(g, navy, 0, 1.13, 0, .72, .66, .46);
-    box(g, navy, 0, 2.04, -.01, .6, .21, .55);
-    box(g, navy, 0, 1.98, -.31, .58, .06, .24);
-    box(g, silver, -.21, 1.33, -.245, .13, .16, .03);
-    box(g, silver, 0, 1.28, .24, .44, .105, .025);
-    box(g, silver, 0, 2.04, -.29, .16, .09, .025);
+    dressPoliceCharacter(g, uniformAgency!, pivots, box);
   } else if (variant === 'officer') {
     // Blue Room plain clothes: a rain coat over a municipal-blue shirt, the badge on the belt.
     const coat = new THREE.MeshStandardMaterial({ color, roughness: .86 });

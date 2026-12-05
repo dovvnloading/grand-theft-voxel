@@ -73,6 +73,7 @@ import { courtesyDebrief, courtesyTalking } from './core/mission05';
 import { ARREST_HOLD } from './core/police-pursuit';
 import { MARINE_ARREST_HOLD } from './core/marine-traffic';
 import { responseProfile } from './core/police-response';
+import { groundPoliceAssignments } from './core/police-dispatch';
 import { CITY_SERVICES, CITY_FINDS, cityContract } from './city-activities';
 import { PROLOGUE_STAGES, type DialogueLine } from './content';
 import { findStreetRoute, routeDistance } from './navigation';
@@ -915,13 +916,20 @@ export class GameUI {
     const airSupport = state.vehicles.some(car => car.role === 'police' && car.driver === 'police' && car.health > 0 && car.flight && !car.flight.retiring);
     const marineSupport = onWater && state.vehicles.some(car => car.driver === 'police' && car.siren && car.health > 0 && isWatercraft(car) && !car.marine?.retiring);
     const marineContact = contact && state.vehicles.some(car => car.id === state.wanted.arrestingOfficerId && isWatercraft(car));
+    const groundAssignments = groundPoliceAssignments(state);
+    const groundAgencies = new Set(groundAssignments.map(unit => unit.agency));
+    const groundAgency = groundAgencies.has('military') ? 'MILITARY POLICE' : groundAgencies.has('swat') ? 'SWAT' :
+      groundAgencies.has('county') && !groundAgencies.has('city') ? 'COUNTY SHERIFF' : 'PATROL';
+    const deploying = groundAssignments.find(unit => unit.car?.policeCrew?.mode === 'deploying' &&
+      unit.car.policeCrew.members.length > 1 && Math.hypot(unit.car.x - position.x, unit.car.z - position.z) < 70);
     this.refs.wanted.classList.toggle('active', phase !== 'clear');
     this.refs.wanted.classList.toggle('searching', phase === 'search' || phase === 'cooldown');
     this.refs['wanted-status'].textContent = arrest ? state.recoveryReason === 'taken' ? 'TAKEN' : 'BUSTED' :
       contact ? marineContact ? 'PATROL BOARDING' : 'OFFICER IN REACH' : responsePending ? 'REPORT RECEIVED' :
-      ({ clear: 'NO ACTIVE PURSUIT', alert: marineSupport ? 'MARINE PATROL RESPONDING' : 'PATROL RESPONDING', pursuit: marineSupport ? airSupport ? 'AIR & MARINE PURSUIT' : 'MARINE PURSUIT' : airSupport ? 'AIR & GROUND PURSUIT' : footPursuit ? 'FOOT PURSUIT' : 'ACTIVE PURSUIT', search: 'SEARCHING LAST SEEN AREA', cooldown: 'LOSING THE TAIL' })[phase];
+      ({ clear: 'NO ACTIVE PURSUIT', alert: marineSupport ? 'MARINE PATROL RESPONDING' : `${groundAgency} RESPONDING`, pursuit: marineSupport ? airSupport ? 'AIR & MARINE PURSUIT' : 'MARINE PURSUIT' : airSupport ? 'AIR & GROUND PURSUIT' : groundAgency !== 'PATROL' ? `${groundAgency} PURSUIT` : footPursuit ? 'FOOT PURSUIT' : 'ACTIVE PURSUIT', search: 'SEARCHING LAST SEEN AREA', cooldown: 'LOSING THE TAIL' })[phase];
     this.refs['wanted-detail'].textContent = arrest ? 'RETURNING TO CHECKPOINT' : contact ? marine ? 'POWER AWAY FROM THE PATROL' : swimming ? 'SWIM OUT OF REACH' : vehicle ? 'DRIVE TO BREAK AWAY' : 'MOVE OUT OF REACH' :
       officerAiming ? 'OFFICER AIMING · GET TO COVER' : phase === 'clear' ? 'KEEP THE NIGHT QUIET' :
+      deploying ? `${deploying.agency === 'military' ? 'MP' : 'SWAT'} TEAM DEPLOYING · BREAK CONTACT` :
       phase === 'pursuit' ? airSupport ? 'AIR SUPPORT · BREAK VISUAL CONTACT' : 'BREAK THEIR LINE OF SIGHT' :
       responsePending ? `RESPONSE PENDING · ${Math.ceil(dispatchRemaining)} SEC` : phase === 'alert' ? 'BREAK SIGHTLINES BEFORE THEY ARRIVE' : `${Math.max(0, Math.ceil(state.wanted.timer))} SEC / STAY OUT OF SIGHT`;
     const duration = phase === 'search' ? state.wanted.searchDuration ?? responseProfile(state.wanted.tier).searchDuration

@@ -431,7 +431,7 @@ export class GameRenderer {
     const outfit = crimeLook?.variant ?? (industrial ? industrial.behavior === 'local' ? 'worker' : 'guard' : dockWatch ? 'guard' : docker ? 'worker' : patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian');
     const costume = rare ? rareAppearance(rare.event,rare.name) : cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
     const storyLook = (actor.id.startsWith('story-') || actor.id.startsWith('hw-rider-')) && cast ? storyCostume(cast.name) : undefined;
-    const body = createCharacterMesh(crime?.color ?? storyLook?.[0] ?? cast?.color ?? (docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin);
+    const body = createCharacterMesh(crime?.color ?? storyLook?.[0] ?? cast?.color ?? (docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin, undefined, undefined, actor.pursuit?.agency);
     if (rare) dressRareActor(body, rare.event, actor.id);
     group.add(body);
     const color = actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER;
@@ -784,9 +784,12 @@ export class GameRenderer {
       const scale = .78, length = mesh.userData.length as number;
       this.ridingCharacter.scale.setScalar(scale);
       const vessel = watercraftProfile(vehicle.modelId);
+      const driverSeat = mesh.userData.driverSeat as { x: number; y: number; z: number } | undefined;
       if (vessel) this.ridingCharacter.position.set(vessel.helm[0], vessel.helm[1] - .78 * scale, vessel.helm[2]);
+      else if (driverSeat) this.ridingCharacter.position.set(driverSeat.x, driverSeat.y - .78 * scale, driverSeat.z);
       else this.ridingCharacter.position.set(0, .99 - .78 * scale, length * .025);
-      if (!vessel) poseCharacterRiding(this.ridingCharacter, length, mesh.userData.visualBody === 'scooter');
+      if (driverSeat) poseCharacterHelm(this.ridingCharacter, false, 0);
+      else if (!vessel) poseCharacterRiding(this.ridingCharacter, length, mesh.userData.visualBody === 'scooter');
     }
     applyBodyShape(this.ridingCharacter, bodyShape(state, lead));
     const vessel = watercraftProfile(vehicle.modelId);
@@ -849,7 +852,8 @@ export class GameRenderer {
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     const railRide = !titleMode && railExterior ? railRidePose(state, alpha) : undefined;
     const ridingTrain = railRide ? railTrain(state) : undefined;
-    const ridingBike = !!vehicle && !(farShore && vehicle.marine) && ['motorcycle', 'scooter', 'watercraft'].includes(resolveVehicleModel(vehicle).visual.body);
+    const ridingBike = !!vehicle && !(farShore && vehicle.marine) && (['motorcycle', 'scooter', 'watercraft'].includes(resolveVehicleModel(vehicle).visual.body)
+      || vehicle.modelId === 'garrison-jeep' || vehicle.modelId === 'garrison-recon');
     if (!ridingBike || this.ridingVehicleId && this.ridingVehicleId !== vehicle?.id) this.clearClothingRider();
     const pos = activePosition(state);
     this.actRooms.update(pos,!titleMode&&!state.yard);
