@@ -40,9 +40,11 @@ Primary precipitation caps are 22,000 rain streaks and 18,000 snowflakes. The cl
 
 No tests, assertions, CI jobs or workflow triggers were added. Verification uses existing repository checks and manual rehearsal.
 
-The production build and source archive packaging succeeded after integrating `main` at `10ee4e2`, including the concurrent police-fleet and personal-garage/workshop changes. The selected existing audio, city audio, climate, climate rendering, lighting, storage, vehicle effects, vehicle feedback and Bellwether suites passed **52/52** cases. The existing fleet road and traffic checks passed **4/4** on that integrated revision.
+The production build and source archive packaging succeeded after integrating `main` at `10ee4e2`, including the concurrent police-fleet and personal-garage/workshop changes. The selected existing audio, city audio, climate, climate rendering, lighting, storage, vehicle effects, vehicle feedback and Bellwether suites passed **52/52** cases. The existing fleet road and traffic checks passed **4/4** on that integrated revision. The targeted patrol-yard case below also passed, for **57 distinct passing selected cases**. This is not a claim that every repository test passes.
 
-The initial simulation run passed **35/36** cases. Its one failure, “a responding patrol reaches the yard through the west gate instead of its southern fence,” was reproduced against untouched base `1c164ee`; that same case **passes after integration with the newer `main`**. Two roof silhouette uniqueness/coverage failures in the broader rendering suites were likewise reproduced against the untouched base. Those architecture findings do not originate in the storm changes.
+The initial simulation failure, “a responding patrol reaches the yard through the west gate instead of its southern fence,” was reproduced against untouched base `1c164ee`; that same case **passes after integration with the newer `main`**. Two roof silhouette uniqueness/coverage failures in the broader rendering suites were likewise reproduced against the untouched base. Those architecture findings do not originate in the storm changes.
+
+The feature was merged in [PR #155](https://github.com/dovvnloading/grand-theft-voxel/pull/155). Its TypeScript PR job passed, and the production build and GitHub Pages deployment at merge commit `0e460a7` both [completed successfully](https://github.com/dovvnloading/grand-theft-voxel/actions/runs/47468952624). The live review below used the [public game](https://dovvnloading.github.io/grand-theft-voxel/) in its separate `?chapter=m11` save namespace.
 
 ### Manual driving rehearsal
 
@@ -57,4 +59,36 @@ One Crown Envoy used the same starting speed, inputs and isolated paved area for
 
 Blizzard braking produced 1.281 m of lateral wind drift. Moderate braking recovered all four cars from the turn without damage. In a blizzard, 25% throttle moved away successfully, stopped normally, and 40% reverse moved backward with the expected reversed steering response.
 
-The local managed preview relay was unavailable. The connected browser successfully rendered the public game; final visual verification follows the repository's GitHub Pages deployment.
+### Live visual and driving review
+
+The deployed game was reviewed at normal gameplay zoom in a visible connected browser, at a 1913 × 854 viewport. Both severe forecasts rendered in Breakwater at night. High graphics showed slanted rain layers, disturbed wet highlights, street-light scattering and visible vehicle silhouettes. Blizzard scenes showed snow-covered roofs and pavements, exposed darker road patches, drifting visibility banks, varied flakes, continuous curved tire tracks and powder behind traffic. Inspection of the captured frames found no blocking sheet edges, sorting failures or abrupt density seams.
+
+![Superstorm on High graphics, captured from the public game](severe-weather-images/superstorm-high.jpg)
+
+![Blizzard on High graphics, captured from the public game](severe-weather-images/blizzard-high.jpg)
+
+Live driving in a Bramble 4×4 exercised acceleration, braking and reverse on snow. The HUD showed `ICE & SNOW · BRAKE EARLY`; the vehicle accelerated slowly, stopped and reversed while retaining 100% condition. Superstorm driving showed standing water, tire spray and the crosswind warning. These observations complement the controlled simulation measurements above; the screenshots alone do not measure stopping distances.
+
+![Blizzard driving on Performance graphics, showing tire tracks and the road warning](severe-weather-images/blizzard-driving.jpg)
+
+![Superstorm driving on Performance graphics, showing rain and the crosswind warning](severe-weather-images/superstorm-driving.jpg)
+
+Performance graphics rendered both severe forecasts. Reduced motion removed animated precipitation and airborne spray while preserving the snowy landscape, ice and tire paths. Reduced flashes was also exercised independently with motion enabled. The final browser log contained no runtime errors. It did contain Three.js FXAA shader warnings about derivatives in a varying loop and a potentially uninitialized `f_ApplyFXAA`; no weather-shader compilation error was reported.
+
+The original season, forecast, graphics and accessibility preferences were restored after the review. The temporary map route was cleared. The game was left paused.
+
+### Performance observations and coverage limits
+
+The game's existing 60-second Performance capture was run on the deployed feature. Every sample was visible and focused, with no paused frames. The first two samples used the same stationary street view on High; the third used a wider vehicle view at another position, so its draw counts and frame times are not a controlled graphics-preset comparison.
+
+| Capture | Duration | Mean FPS | Median frame time | 95th percentile frame time | Mean game work | 95th percentile game work |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| High, superstorm | 60.1 s | 4.5 | 133.5 ms | 533.4 ms | 37.7 ms | 48.0 ms |
+| High, clear, same view | 60.1 s | 3.8 | 166.7 ms | 533.4 ms | 38.2 ms | 47.4 ms |
+| Performance, superstorm, vehicle view | 60.4 s | 3.1 | 500.1 ms | 549.9 ms | 37.5 ms | 49.9 ms |
+
+Frame delivery was poor in this browser in clear weather as well as severe rain. These are comparisons within the new build, not measurements of the original branch against the feature. The capture does not establish target-hardware performance, identify the bottleneck or validate a smooth-frame-rate claim.
+
+Renderer resource counts remained at 460 geometries / 114 textures throughout the High superstorm capture, and 521 / 122 throughout the Performance superstorm capture. The clear capture increased from 460 / 114 to 466 / 115 while additional vehicle assets appeared. Peak draw calls were 288, 285 and 129 respectively. These short samples establish bounded counts during the observed storm intervals, not a long-duration memory-leak certification.
+
+County weather materials were reviewed against the installed Three.js shader chunks and covered by the existing Bellwether and climate checks. The story-gated rural ground and road variants were not visited in this live review, so their browser compilation and appearance remain unverified here. Audio integration passed the existing audio checks and source review; this session did not include an audible listening review. Lightning behavior was source- and test-reviewed, but a complete discharge sequence was not captured as visual evidence.
