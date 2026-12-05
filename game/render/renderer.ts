@@ -1005,8 +1005,10 @@ export class GameRenderer {
     const equipment = arsenalWeapon !== 'unarmed' || inCustody || railRide ? undefined : weaponDefinition(state.combat.equipped);
     const armed = arsenalWeapon !== 'unarmed' || !!equipment;
     const heldCover = !vehicle && !railRide && !inCustody && !playerStunned && state.player.health > 0 ? state.foot.cover : undefined;
-    const coverPose = heldCover ? { low: heldCover.low, exposure: heldCover.exposure, peekSide: heldCover.peekSide,
-      weaponLift: Math.max(0, Math.min(1.9, heldCover.surface.height + .35) - 1.25) * heldCover.exposure } : undefined;
+    const coverLean = heldCover ? (heldCover.peek.x - heldCover.anchor.x) * Math.cos(state.player.heading)
+      + (heldCover.peek.z - heldCover.anchor.z) * Math.sin(state.player.heading) : 0;
+    const coverPose = heldCover ? { low: heldCover.low, exposure: heldCover.exposure, peekSide: Math.sign(coverLean),
+      weaponLift: Math.max(0, heldCover.surface.height + .35 - 1.25) * heldCover.exposure } : undefined;
     const actionDuration = equipment?.mode === 'melee' ? Math.max(.22, Math.min(.5, equipment.interval * .65)) : equipment?.mode === 'utility' ? .55 : .32;
     const equipmentAction = this.reducedMotion || !equipment ? 0 : Math.min(1, state.combat.actionTimer / actionDuration);
     if (arsenalWeapon !== 'unarmed') {

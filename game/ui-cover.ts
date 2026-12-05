@@ -48,7 +48,7 @@ export function updateCoverUI(refs: Record<string, HTMLElement>, state: GameStat
   const exposure = cover ? clamp(cover.exposure, 0, 1) : 0;
   const status = !cover ? 'available' : cover.blocked ? 'blocked' : exposure > .12 ? 'exposed' : 'secured';
   const label = !cover ? 'TAKE COVER' : cover.blocked ? 'NO FIRING LINE' : exposure > .12 ? 'EXPOSED' : 'IN COVER';
-  const detail = !cover ? candidate?.surface.kind === 'vehicle' ? 'Hold · stationary vehicle' : 'Hold · solid wall'
+  const detail = !cover ? candidate?.surface.kind === 'vehicle' ? 'Hold · stationary vehicle' : 'Hold · solid cover'
     : reloading ? 'Reloading · staying low'
       : cover.blocked ? cover.low ? 'Slide along cover to clear the shot' : 'Slide to a corner to clear the shot'
         : exposure > .12 ? 'Release aim and fire to tuck in'

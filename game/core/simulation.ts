@@ -540,8 +540,6 @@ function canCaptureCheckpoint(s: GameState): boolean {
 
 export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   if (!canCaptureCheckpoint(s)||retainGetawayCheckpoint(s)) return;
-  validatePlayerCover(s, input);
-  if ((railRiding(s) || industrialOperating(s) || holdsMercerJack(s)) && (s.foot.cover || s.foot.coverCandidate)) releasePlayerCover(s);
   syncAnimalInjury(s, activeProtagonist(s));
   const car = activeVehicle(s), crown = s.vehicles.find(v => v.id === 'crown');
   const starter = s.vehicles.find(v => v.id === 'starter');
@@ -3028,6 +3026,8 @@ function dispatchObjective(s:GameState,w:WorldDefinition):Objective {
  * vehicle rehearsals on their original dry baseline without reading UI settings. */
 export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds, climate?: ClimateFrame) {
   if (!Number.isFinite(dt) || dt <= 0) return;
+  validatePlayerCover(s, input);
+  if ((railRiding(s) || industrialOperating(s) || holdsMercerJack(s)) && (s.foot.cover || s.foot.coverCandidate)) releasePlayerCover(s);
   syncAnimalInjury(s, activeProtagonist(s));
   const before = nutritionFrame(s);
   const wasRailRiding = railRiding(s);

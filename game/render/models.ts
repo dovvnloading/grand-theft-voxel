@@ -275,6 +275,7 @@ export function poseCharacter(model: THREE.Group, phase: number, amount: number,
   if (!rig) return;
   model.userData.weaponPoseInterrupted = false;
   model.userData.coverWeaponLift = 0;
+  model.userData.coverAimBlend = 1;
   const blend = THREE.MathUtils.clamp(amount, 0, 1);
   const stride = Math.sin(phase) * blend * (sprinting ? .75 : .52);
   for (const limb of [rig.leftArm, rig.rightArm, rig.leftLeg, rig.rightLeg,
@@ -379,6 +380,7 @@ export function poseCharacterAction(model: THREE.Group, action: {
     rig.leftArm.rotation.x += .24 * (1 - exposed);
     rig.rightArm.rotation.x += .24 * (1 - exposed);
     model.userData.coverWeaponLift = action.cover.low ? action.cover.weaponLift ?? 0 : 0;
+    model.userData.coverAimBlend = exposed;
   } else if (action.sneaking) {
     rig.root.position.y -= .18; rig.root.rotation.x -= .16;
     rig.leftArm.rotation.x += .28; rig.rightArm.rotation.x += .28;

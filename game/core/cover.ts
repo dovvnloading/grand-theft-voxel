@@ -1,6 +1,7 @@
 import { worldCollisionIndex } from '../navigation';
 import { resolveVehicleModel, vehicleSpec } from '../vehicle-catalog';
 import { WEAPONS } from '../weapon-catalog';
+import { WEAPONS as ARSENAL_WEAPONS } from '../arsenal';
 import { clearFootSegment, FOOT_RADIUS } from './foot-navigation';
 import type { GameEvent, GameEventType, GameInput, GameState, Vec2, VehicleState, WorldDefinition } from './types';
 
@@ -143,17 +144,22 @@ export function incomingFireHeights(s: GameState, origin: Vec2, range: number, s
   return { height: startHeight, endHeight: !s.player.vehicleId && s.foot.cover?.low
     ? startHeight + (playerTargetHeight(s) - startHeight) * range / Math.max(.5, gap(origin, s.player)) : startHeight };
 }
-export function coverAimLine(s: GameState, dx: number, dz: number, range: number, pointerDistance?: number) {
-  const height = playerFireHeight(s);
-  if (!s.foot.cover?.low) return { range, endHeight: height, slope: 0 };
+function lowCoverAimLine(s: GameState, origin: Vec2, dx: number, dz: number, range: number, height: number, pointerDistance?: number) {
   let targetDistance = Number.isFinite(pointerDistance) && pointerDistance! > 2 ? pointerDistance! : Math.min(22, range);
   for (const target of [...s.peds, ...s.crowd]) {
     if (target.health <= 0 || 'mode' in target && ['riding', 'safe', 'downed'].includes(target.mode)) continue;
-    const ox = target.x - s.player.x, oz = target.z - s.player.z, along = ox * dx + oz * dz;
+    const ox = target.x - origin.x, oz = target.z - origin.z, along = ox * dx + oz * dz;
     if (along > 2 && along < targetDistance && Math.abs(ox * dz - oz * dx) < .65) targetDistance = along;
   }
   const slope = (1.25 - height) / clamp(targetDistance, 2, range);
-  return { range, endHeight: height + slope * range, slope };
+  // A missed descending shot ends at the ground, never below the city's solids.
+  const groundedRange = slope < 0 ? Math.min(range, Math.max(0, (height - .025) / -slope)) : range;
+  return { range: groundedRange, endHeight: height + slope * groundedRange, slope };
+}
+export function coverAimLine(s: GameState, dx: number, dz: number, range: number, pointerDistance?: number) {
+  const height = playerFireHeight(s);
+  return s.foot.cover?.low ? lowCoverAimLine(s, s.player, dx, dz, range, height, pointerDistance)
+    : { range, endHeight: height, slope: 0 };
 }
 export function coverCanFire(s: GameState): boolean {
   const cover = s.foot.cover;
@@ -227,9 +233,18 @@ export function stepPlayerCover(s: GameState, input: GameInput, dt: number, w: W
     canPeek = canPeek && coverPathClear(s, w, cover.anchor, peek);
   }
   const height = cover.low ? surface.height + .35 : 1.25;
-  const distance = Math.min(3, Number.isFinite(input.aimDistance) ? Math.max(.8, input.aimDistance!) : 3);
-  const end = { x: peek.x + aim.x * distance, z: peek.z + aim.z * distance };
-  canPeek = canPeek && clearCoverSight(s, peek, end, w, height, height);
+  const range = s.arsenal.equipped !== 'unarmed' ? ARSENAL_WEAPONS[s.arsenal.equipped].range : WEAPONS[s.combat.equipped].range;
+  // Check across the entire supporting obstacle, including a long vehicle roof.
+  const reach = cover.low ? Math.max(3, gap(peek, surface.owner)
+    + Math.hypot(gap(surface.center, surface.owner), surface.halfLength) + .1) : 3;
+  const clearMuzzle = (origin: Vec2, muzzleHeight: number) => {
+    const pitch = cover.low ? lowCoverAimLine(s, origin, aim.x, aim.z, range, muzzleHeight, input.aimDistance)
+      : { range, slope: 0 };
+    const distance = Math.min(reach, pitch.range);
+    const end = { x: origin.x + aim.x * distance, z: origin.z + aim.z * distance };
+    return clearCoverSight(s, origin, end, w, muzzleHeight, muzzleHeight + pitch.slope * distance);
+  };
+  canPeek = canPeek && clearMuzzle(peek, height);
   cover.peekSide = side; cover.blocked = wantPeek && !canPeek;
   // Retraction follows the previous lean path instead of teleporting to the wall.
   if (wantPeek && canPeek || cover.exposure < .01) cover.peek = peek;
@@ -243,6 +258,8 @@ export function stepPlayerCover(s: GameState, input: GameInput, dt: number, w: W
   if (!coverPathClear(s, w, s.player, destination)) { releasePlayerCover(s); return; }
   const moved = gap(s.player, destination);
   s.player.x = destination.x; s.player.z = destination.z; cover.exposure = nextExposure;
+  // Rising animation may not spend ammunition until the current muzzle clears.
+  cover.blocked = wantPeek && (!canPeek || !clearMuzzle(s.player, playerFireHeight(s)));
   s.player.moving = moved > .002; s.player.sprinting = false;
   s.player.heading = wantPeek && canPeek ? Math.atan2(aim.x, -aim.z) : Math.atan2(-surface.normal.x, surface.normal.z);
 }

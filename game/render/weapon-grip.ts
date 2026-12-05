@@ -155,7 +155,7 @@ export function poseCharacterHeldWeapon(model: THREE.Group, mount: THREE.Group,
   const definition = weaponDefinition(pose.weapon as WeaponId);
   const mode = definition?.mode, melee = mode === 'melee', thrown = mode === 'throwable' || pose.grip === 'thrown';
   const utility = mode === 'utility', oneHanded = pose.grip === 'one-hand', heavy = pose.grip === 'heavy';
-  const aim = clamp(pose.aim), lower = clamp(pose.reload), draw = 1 - clamp(pose.equip);
+  const aim = clamp(pose.aim) * clamp(model.userData.coverAimBlend ?? 1), lower = clamp(pose.reload), draw = 1 - clamp(pose.equip);
   const kick = clamp(pose.recoil, -.12, 1.4), action = clamp(pose.action) * (1 - lower) * (1 - draw);
   let supportWeight = heavy || !oneHanded && !thrown ? 1 : aim;
   if (melee || thrown || utility) supportWeight = sockets.support ? 1 : 0;
