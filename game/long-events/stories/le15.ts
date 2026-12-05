@@ -61,7 +61,7 @@ export const LE15_SCRIPT: Script = {
   'le15.v1.clear': [notice('Dev', "Not with anybody on the bed. Everyone off, then strap it.")],
   'le15.v1.set': [notice('The flatbed', 'Straps over the boxes, never the trunks. The load is set.')],
   'le15.v1.brush': [notice('Orchard Lane', 'Leaves brush the cab frame, then settle.')],
-  'le15.v1.snag': [notice('Orchard Lane', 'Too fast underneath: a branch catches and cracks.'), l('Dev', "That was a branch. Slower.")],
+  'le15.v1.snag': [notice('Orchard Lane', 'Too fast underneath: a branch catches and cracks.'), notice('Dev', "That was a branch. Slower.")],
   'le15.v1.brace-hit': [notice('Orchard Lane', "The braced branch takes the wind face-on and the old split opens a finger's width."),
     notice('Dev', "That's the brace. I told you which way it rides.")],
   'le15.v1.trial-turn': [notice('Salt Lane corner', 'Turn round here and bring them home the same careful way.')],
@@ -83,7 +83,7 @@ export const LE15_SCRIPT: Script = {
   'le15.v2.reload': [notice('The flatbed', 'Pip loads what is leaving, last stop first.')],
   'le15.v2.turned': [notice('The yard', 'A loaded turn up to the lane bend and back to the bay. The load sits right.')],
   // ── Chapter 3 ──
-  'le15.v3.recap': [l('Dev', "Right. What's going is on, last stop at the front. Nothing leaves this yard that wasn't agreed.")],
+  'le15.v3.recap': [l('Dev', "Right. What's going on, last stop at the front. Nothing leaves this yard that wasn't agreed.")],
   'le15.v3.set': [notice('The flatbed', 'Straps over the boxes. The load is set.')],
   'le15.v3.drive-odile': [notice('Kiln Bank', "Up Orchard Lane, along Salt Lane, and down Kiln Lane to Odile Senn's garden.")],
   'le15.v3.drive-display': [notice('East Allotments', 'Up Orchard Lane, east along Mill Road, then Drove Lane and the Garden track to the public bed.')],

@@ -1,6 +1,6 @@
 # Long events: dialogue and future VO preparation
 
-**Status:** writing and production brief. LE01–LE07 are recorded and play in game; LE08–LE15 are unrecorded. See [Recording status](#recording-status).
+**Status:** writing and production brief. LE01–LE15 are recorded and play in game. See [Recording status](#recording-status).
 
 **Scope:** LE01–LE15, exactly three playable chapters each, targeting 30–45 minutes of active play per story.
 
@@ -84,7 +84,16 @@ Record coherent exchanges together and short reactions separately. Later manifes
 | LE05 — The Car That Couldn't Fail | 78 of 78 | 78 files | In game |
 | LE06 — Right of Way | 79 of 79 | 79 files | In game |
 | LE07 — The People's Property | 51 of 51 | 51 files | In game |
-| LE08–LE15 | 0 of 137 | — | Not recorded; see budget below |
+| LE08 — An Honest Accident | 14 of 14 | 14 files | In game |
+| LE09 — A Place at the Table | 17 of 17 | 17 files | In game |
+| LE10 — A Monument to Nobody | 20 of 20 | 20 files | In game |
+| LE11 — All Clear | 24 of 24 | 24 files | In game |
+| LE12 — The Jackpot Nobody Wanted | 16 of 16 | 16 files | In game |
+| LE13 — The Light on Salt Lane | 14 of 14 | 14 files | In game |
+| LE14 — Everybody Gets a Stop | 14 of 14 | 14 files | In game |
+| LE15 — The Orchard on the Back of a Truck | 17 of 17 | 17 files | In game |
+
+**LE08–LE15 recording (5 December 2026).** Recorded by hand in the ElevenLabs Text to Speech page, one tab, with auto-tag pressed for every take. Conversations were generated in Dialogue mode as one take per chapter group. From LE15 v3 on, cues that are not a conversation (single lines, separate endings, interruptions) were generated one cue per take. The tagged text of every take is in `takes.json`, except the five LE08 takes, whose `sent` field shows the script. `le08.end.grp01` keeps only its second variation. The LE15 recap line read "What's going is on"; the recording says "What's going on" and the script now matches.
 
 **Method.** Eleven v4 in Dialogue mode. LE01 and the first half of LE02 were recorded one cue per generation. From the second half of LE02 on, each generation performs a run of consecutive cues from one chapter (at most 14 turns and about 900 script characters) as one conversation, and the mastering script cuts it into cue files at the pauses between cues. Auto-tag was pressed for every cue. The recorder then compared the letters of each line with the script and kept the tags only when the words were unchanged; after two failed attempts it generated the cue from the untagged script (three LE01 cues). The recorder re-checks each turn's text and voice ID in the editor before generating, against the [cast](../23-character-voice-cast.md#long-events--le01le15). Both variations of every generation are kept in `artifacts/audio/raw/elevenlabs/vo-long-events/` (gitignored), with the tagged text in `takes.json`.
 
@@ -96,7 +105,7 @@ Record coherent exchanges together and short reactions separately. Later manifes
 
 **Cut (5 December 2026).** Before any LE08–LE15 recording, their voiced cues went from 633 to 512, and their spoken text from about 53,400 to 45,000 characters. These lines were removed: lines that only acknowledge a step the player has just done; per-character colour reactions that change nothing; Mara repeating a minor choice the player has just picked; and second lines of an exchange that add colour only. Spoken return codas, which play on a later visit, are now captions and will not be recorded. Openings, instructions, choice framing, consent answers, outcome lines, endings and shared interruptions stay voiced. Every removed cue is a silent no-op in `say()`; no event step waits on a line. LE01–LE07 were already recorded and are unchanged.
 
-**Second cut (5 December 2026).** LE08–LE15 now voice only the story spine: the invitation, each chapter's opening, the line that reveals the problem, the lines that put each decision to the player, one ending per outcome, and the `leave` and `violence` interruptions. Retry hints the game needs after a failed step are captions only. Everything else spoken was removed. Voiced cues went from 512 to 137 and spoken text to about 15,200 characters.
+**Second cut (5 December 2026).** LE08–LE15 now voice only the story spine: the invitation, each chapter's opening, the line that reveals the problem, the lines that put each decision to the player, one ending per outcome, and the `leave` and `violence` interruptions. Retry hints the game needs after a failed step are captions only. Everything else spoken was removed. Voiced cues went from 512 to 137 and spoken text to about 15,200 characters. The LE15 orchard snag then became a caption, leaving 136.
 
 ## LE01 — The Funeral Tax
 
