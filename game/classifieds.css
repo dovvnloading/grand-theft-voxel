@@ -156,7 +156,8 @@
 .register-findings dd[data-tone="fault"] { color:var(--rg-red); }
 .register-findings dd[data-tone="fault"]::before { background:var(--rg-red); }
 .register-findings dd[data-tone="lie"] { color:var(--rg-red); font-weight:700; }
-.register-findings dd[data-tone="lie"]::before { content:"✕"; width:auto; height:auto; top:0; left:0; background:none; font:700 12px/1.4 Arial,sans-serif; }
+.register-findings dd[data-tone="lie"]::before { display:none; }
+.register-findings dd[data-tone="lie"] .ui-sign { position:absolute; left:-2px; top:2px; width:13px; height:13px; }
 
 /* The price guide is set like the paper's own valuation table. */
 .register-guide-box { border:1px solid var(--rg-ink); background:#fbfaf7; }
@@ -182,7 +183,8 @@
 .register-checklist { border-top:2px solid var(--rg-rule); }
 .register-checklist li { display:grid; grid-template-columns:20px minmax(0,1fr) auto; align-items:center; gap:10px; min-height:38px; padding:5px 0; border-bottom:1px solid var(--rg-hair); font:14px/1.3 var(--rg-serif); }
 .register-check { position:relative; width:16px; height:16px; border:1.5px solid var(--rg-ink); background:#fbfaf7; }
-.register-checklist li[data-done="true"] .register-check::after { content:"✓"; position:absolute; left:1px; top:-9px; color:var(--rg-red); font:700 21px/1 var(--rg-hand); transform:rotate(-6deg); }
+.register-checklist li[data-done="true"] .register-check { background:none; border-color:transparent; }
+.register-check .ui-sign { position:absolute; inset:-2px; width:18px; height:18px; color:var(--rg-red); }
 .register-checklist li[data-done="true"]>span:nth-child(2) { color:var(--rg-soft); }
 .register-checklist small { font:italic 11.5px/1.3 var(--rg-serif); color:var(--rg-faint); text-align:right; max-width:190px; }
 .register-checklist li[data-done="true"] small { font:700 8.5px/1 Arial,sans-serif; font-style:normal; letter-spacing:.14em; text-transform:uppercase; color:var(--rg-red); }

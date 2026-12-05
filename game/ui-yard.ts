@@ -1,3 +1,4 @@
+import { sign } from './ui-art';
 import { type Bindings, keyLabel } from './input';
 import { vehicleSpec } from './vehicle-catalog';
 import { WORLD } from './world';
@@ -6,16 +7,16 @@ import { canCallYardCrew, type YardRehearsal } from './core/m11-yard';
 import type { Vec2, VehicleState } from './core/types';
 
 export const yardControls = `<div id="yard-controls" class="yard-controls" hidden>
-  <div class="yard-readouts"><span id="yard-signal"></span><span id="yard-freight"></span></div>
+  <div class="yard-readouts"><span>${sign('field-barrier')}<span id="yard-signal"></span></span><span>${sign('yard-load')}<span id="yard-freight"></span></span></div>
   <div class="yard-actions">
-    <button data-action="yard-switch" id="yard-switch"><kbd id="yard-switch-key">E</kbd><span id="yard-other"></span></button>
-    <button data-action="yard-call" id="yard-call"><kbd id="yard-call-key">Q</kbd>Call Kian</button>
-    <button data-action="yard-crew" id="yard-crew"><kbd id="yard-horn-key">H</kbd>Call dockers</button>
-    <button data-action="yard-restart" id="yard-again"><kbd id="yard-retry-key">E</kbd>Run yard again</button>
-    <button data-action="quit" id="yard-back">Main menu</button>
+    <button data-action="yard-switch" id="yard-switch">${sign('ride-seat')}<kbd id="yard-switch-key">E</kbd><span id="yard-other"></span></button>
+    <button data-action="yard-call" id="yard-call">${sign('radio')}<kbd id="yard-call-key">Q</kbd>Call Kian</button>
+    <button data-action="yard-crew" id="yard-crew">${sign('yard-horn')}<kbd id="yard-horn-key">H</kbd>Call dockers</button>
+    <button data-action="yard-restart" id="yard-again">${sign('reset')}<kbd id="yard-retry-key">E</kbd>Run yard again</button>
+    <button data-action="quit" id="yard-back">${sign('left')}Main menu</button>
   </div>
   <div id="yard-forks"><div class="yard-lift-scale"><span id="yard-height">FORKS 0 CM</span><meter id="yard-meter" min="0" max="1.42" value="0" aria-label="Fork height in metres"></meter></div>
-    <div class="yard-lift-controls"><button data-drive="yard-raise" aria-label="Hold to raise forks">▲ Raise</button><button data-drive="yard-lower" aria-label="Hold to lower forks">▼ Lower</button><small id="yard-lift-keys"></small></div>
+    <div class="yard-lift-controls"><button data-drive="yard-raise" aria-label="Hold to raise forks">${sign('fork-up')} Raise</button><button data-drive="yard-lower" aria-label="Hold to lower forks">${sign('fork-down')} Lower</button><small id="yard-lift-keys"></small></div>
   </div></div>`;
 
 export function updateYardControls(refs: Record<string, HTMLElement>, y: YardRehearsal, bindings: Bindings, pad: boolean) {

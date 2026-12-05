@@ -403,6 +403,7 @@ export class GameUI {
   updatePerformance(snapshot: ReturnType<PerformanceCapture['snapshot']>): void { updatePerformanceView(this.root, snapshot); }
   updateCaptureProgress(progress: PerformanceProgress): void { updatePerformanceHud(this.root, progress); }
   missionBanner(label: string, title: string, detail = '', missionId = ''): void {
+    setSign(this.refs['mission-banner-mark'], missionId === 'M11' ? 'yard-load' : 'city-edition');
     this.refs['mission-banner-label'].textContent = label;
     this.refs['mission-banner-title'].textContent = title;
     this.refs['mission-banner-detail'].textContent = detail;
@@ -498,7 +499,7 @@ export class GameUI {
       button.setAttribute('aria-pressed', String(enabled));
       button.setAttribute('aria-label', enabled ? 'Turn radio off' : 'Turn radio on');
     }
-    this.refs['radio-dial-power'].textContent = enabled ? 'Switch off' : 'Switch on';
+    this.refs['radio-dial-power-label'].textContent = enabled ? 'Switch off' : 'Switch on';
     this.refs['radio-caption'].hidden = !caption;
     this.refs['radio-caption-station'].textContent = `${station.name} / ${station.frequency} ${station.band}`;
     this.refs['radio-caption-text'].textContent = caption ?? '';
@@ -715,7 +716,8 @@ export class GameUI {
     this.refs['hint-hover-key'].textContent = gamepad ? 'L3' : binding('sprint');
     this.refs['touch-flight-actions'].hidden = !inHelicopter;
     const brakeButton = this.root.querySelector<HTMLElement>('[data-drive="brake"]')!;
-    brakeButton.textContent = inHelicopter ? 'HOVER' : inWatercraft ? 'BRAKE' : inVehicle ? 'H.BRAKE' : swimming ? 'SWIM+' : 'SPRINT';
+    setSign(this.refs['touch-brake-sign'], inHelicopter ? 'air-hover' : inWatercraft ? 'anchor' : inVehicle ? 'field-brake' : swimming ? 'swim-fast' : 'foot-sprint');
+    this.refs['touch-brake-label'].textContent = inHelicopter ? 'HOVER' : inWatercraft ? 'BRAKE' : inVehicle ? 'H.BRAKE' : swimming ? 'SWIM+' : 'SPRINT';
     brakeButton.setAttribute('aria-label', inHelicopter ? 'Hold to brake into a hover' : inWatercraft ? 'Hold the water brake' : inVehicle ? 'Hold handbrake' : swimming ? 'Hold to swim faster' : 'Hold to sprint');
   }
 
@@ -1104,7 +1106,8 @@ export class GameUI {
       const at = project(partner.x, partner.z, 3.3), tag = this.refs['yard-partner'];
       tag.hidden = !at.visible || !!yard.outcome || this.screen !== 'game';
       tag.dataset.lead = partner === yard.truck ? 'mara' : 'kian';
-      tag.textContent = partner === yard.truck ? (partner.speed > .2 ? 'MARA · ROLLING' : 'MARA · HOLDING')
+      setSign(this.refs['yard-partner-mark'], partner === yard.truck ? 'yard-load' : 'fork-up');
+      this.refs['yard-partner-label'].textContent = partner === yard.truck ? (partner.speed > .2 ? 'MARA · ROLLING' : 'MARA · HOLDING')
         : (yard.order ? 'KIAN · ON THE LIFT' : 'KIAN · READY');
       tag.style.transform = 'translate(' + at.x + 'px,' + (at.y - 4) + 'px) translate(-50%, -100%)';
       this.refs['district'].textContent = this.refs['map-district'].textContent = 'CROWN SERVICE YARD';
@@ -1278,7 +1281,7 @@ export class GameUI {
     const objective = objectiveFor(state, WORLD);
     const partnerBrief = !!objective.partner && !this.helipadWaypoint;
     const chapterBrief = !!objective.chapter && !this.helipadWaypoint;
-    const art = chapterBrief ? 'menus/encounter-journal' : partnerBrief ? 'menus/ride-together' : state.safehouse.inside ? 'menus/cabinet' : state.mission.stage === 'offer' ? 'payphone' : 'ledger';
+    const art = state.yard && !this.helipadWaypoint ? 'menus/yard-docket' : chapterBrief ? 'menus/encounter-journal' : partnerBrief ? 'menus/ride-together' : state.safehouse.inside ? 'menus/cabinet' : state.mission.stage === 'offer' ? 'payphone' : 'ledger';
     const missionArt = this.refs['pause-art'] as HTMLImageElement;
     missionArt.classList.toggle('partner-shot', partnerBrief);
     missionArt.classList.toggle('chapter-shot', chapterBrief);

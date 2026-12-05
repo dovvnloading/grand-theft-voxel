@@ -61,8 +61,29 @@ const chapterNames = [
   'chapter-lantern', 'chapter-coach', 'chapter-orchard', 'chapter-notebook',
 ] as const;
 
+const fieldNames = [
+  'field-use', 'field-brake', 'field-dodge', 'field-cycle',
+  'field-refill', 'field-strike', 'field-rise', 'field-descend',
+  'fork-up', 'fork-down', 'yard-horn', 'yard-load',
+  'field-barrier', 'field-observe', 'field-report', 'shift-clock',
+] as const;
+
+const activityNames = [
+  'pool-cue', 'pool-rack', 'pool-place', 'pool-pocket',
+  'pool-guide', 'pool-stake', 'race-time', 'race-grid',
+  'race-podium', 'race-gate', 'road-capture', 'road-stop',
+  'road-report', 'work-ticket', 'city-edition', 'work-receipt',
+] as const;
+
+const deskNames = [
+  'swim-fast', 'foot-sprint', 'air-hover', 'radio-power',
+  'signal-stop', 'signal-wait', 'signal-go', 'stop-junction',
+  'caption-size', 'reduced-motion', 'steady-light', 'picture-detail',
+  'rail-request', 'case-verified', 'case-disputed', 'rail-platform',
+] as const;
+
 export type Sign = typeof signNames[number] | typeof cityNames[number] | typeof serviceNames[number] | typeof surveyNames[number] | typeof partnerNames[number]
-  | typeof archiveNames[number] | typeof streetFileNames[number] | typeof chapterNames[number];
+  | typeof archiveNames[number] | typeof streetFileNames[number] | typeof chapterNames[number] | typeof fieldNames[number] | typeof activityNames[number] | typeof deskNames[number];
 export const interfaceArt = (name: string) => (import.meta.env?.BASE_URL ?? './') + 'interface/' + name;
 
 interface SignPlate { file: string; cell: number; rows: number; }
@@ -72,6 +93,8 @@ for (const [names, file] of [
   [serviceNames, 'display/motor-and-city-signs.webp'], [surveyNames, 'display/survey-signs.webp'],
   [partnerNames, 'display/ride-together-signs.webp'], [archiveNames, 'display/save-signs.webp'],
   [streetFileNames, 'display/street-file-signs.webp'], [chapterNames, 'display/chapter-signs.webp'],
+  [fieldNames, 'display/field-controls.webp'], [activityNames, 'display/activity-signs.webp'],
+  [deskNames, 'display/desk-signs.webp'],
 ] as const) {
   names.forEach((name, cell) => plates.set(name, { file, cell, rows: names.length / 4 }));
 }

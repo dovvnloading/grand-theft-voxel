@@ -1,16 +1,17 @@
-/* Bundled with the recovery entry, including when the game itself cannot start. */
-body:has(.save-opening) { margin: 0; background: #19181d; }
-.save-opening { box-sizing: border-box; display: grid; min-height: 100dvh; place-items: center; padding: 16px; background: #1c1b21; color: #27252c; font: 15px/1.5 Arial,sans-serif; }
-.save-opening-card { width: min(490px,100%); overflow: hidden; border: 1px solid #827d87; border-top: 3px solid #ee6f82; background: #efedf0; }
-.save-opening-card header { position: relative; display: flex; align-items: end; min-height: 96px; padding: 12px 20px; isolation: isolate; background: #211f25; }
-.save-opening-card header img { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.save-opening-card header::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg,#19181df5,#19181d16); }
-.save-opening-card header span { color: #f3edf0; font: bold 11px/1.3 'Courier New',monospace; text-transform: uppercase; letter-spacing: .08em; }
-.save-opening-card section { padding: 18px 20px 21px; }
-.save-opening-card h1 { margin: 0; font: bold 25px/1.15 Georgia,serif; }
-.save-opening-card p { margin: 10px 0; }
-.save-opening-card nav { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.save-opening-card button,.save-opening-card a { display: inline-flex; align-items: center; min-height: 40px; font: bold 12px/1.3 'Courier New',monospace; }
-.save-opening-card button { border: 1px solid #27252c; padding: 5px 12px; background: #27252c; color: #efedf0; cursor: pointer; }
-.save-opening-card a { color: #962a44; }
-.save-opening-card :is(a,button):focus-visible { outline: 2px solid #962a44; outline-offset: 2px; }
+/* The loading and retry editions stay available before the application styles arrive. */
+body:has(.viewer-opening) { margin: 0; background: #19181d; }
+.viewer-opening { box-sizing: border-box; display: grid; min-height: 100dvh; place-items: center; padding: 16px; background: #1c1b21; color: #27252c; font: 15px/1.5 Arial,sans-serif; }
+.viewer-opening-card { width: min(490px,100%); overflow: hidden; border: 1px solid #827d87; border-top: 3px solid #ee6f82; background: #efedf0; }
+.viewer-opening-card header { position: relative; display: flex; align-items: end; gap: 10px; min-height: 96px; padding: 12px 20px; isolation: isolate; background: #211f25; }
+.viewer-opening-card .opening-art { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.viewer-opening-card header::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg,#19181df5,#19181d16); }
+.viewer-opening-card .opening-seal { width: 27px; height: 27px; object-fit: contain; align-self: end; }
+.viewer-opening-card header span { align-self: end; padding-bottom: 4px; color: #f3edf0; font: bold 11px/1.3 'Courier New',monospace; text-transform: uppercase; letter-spacing: .08em; }
+.viewer-opening-card section { padding: 18px 20px 21px; }
+.viewer-opening-card h1 { margin: 0; font: bold 25px/1.15 Georgia,serif; }
+.viewer-opening-card p { margin: 10px 0; }
+.viewer-opening-card nav { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.viewer-opening-card button,.viewer-opening-card a { display: inline-flex; align-items: center; min-height: 44px; font: bold 12px/1.3 'Courier New',monospace; }
+.viewer-opening-card button { border: 1px solid #27252c; padding: 5px 12px; background: #27252c; color: #efedf0; cursor: pointer; }
+.viewer-opening-card a { color: #962a44; }
+.viewer-opening-card :is(a,button):focus-visible { outline: 2px solid #962a44; outline-offset: 2px; }

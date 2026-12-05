@@ -1,4 +1,4 @@
-import { sign } from './ui-art';
+import { setSign } from './ui-art';
 import type { GameState } from './core/types';
 import { districtAt } from './city-content';
 import { districtIn } from './regions/atlas';
@@ -35,6 +35,7 @@ export class PoliceHuntUI {
   private readonly wanted: HTMLElement;
   private readonly contact: HTMLElement;
   private readonly age: HTMLElement;
+  private readonly mark: HTMLElement;
   private readonly place: HTMLElement;
   private readonly tactic: HTMLElement;
   private readonly compactTactic: HTMLElement;
@@ -45,9 +46,10 @@ export class PoliceHuntUI {
   constructor(root: HTMLElement) {
     this.wanted = root.querySelector<HTMLElement>('#wanted')!;
     this.card.className = 'hunt-readout'; this.card.hidden = true;
-    this.card.innerHTML = `<div class="hunt-contact">${sign('witness')}<strong></strong><span></span></div>
+    this.card.innerHTML = `<div class="hunt-contact"><i class="hunt-source-mark" aria-hidden="true"></i><strong></strong><span></span></div>
       <span class="hunt-place"></span><p class="hunt-tactic"></p><p class="hunt-compact-tactic" aria-hidden="true"></p>`;
     this.contact = this.card.querySelector<HTMLElement>('.hunt-contact strong')!;
+    this.mark = this.card.querySelector('.hunt-source-mark')!;
     this.age = this.card.querySelector<HTMLElement>('.hunt-contact span')!;
     this.place = this.card.querySelector<HTMLElement>('.hunt-place')!;
     this.tactic = this.card.querySelector<HTMLElement>('.hunt-tactic')!;
@@ -71,6 +73,7 @@ export class PoliceHuntUI {
       setText(this.announcement, ''); return;
     }
     this.card.dataset.stage = view.stage;
+    setSign(this.mark, view.contact ? 'field-observe' : 'field-report');
     setText(this.contact, contactLabel(view));
     // A local sighting can precede its radio report. Never relabel old shared
     // evidence as live simply because one officer currently has visual contact.

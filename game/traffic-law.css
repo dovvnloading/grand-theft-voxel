@@ -23,7 +23,7 @@
 .traffic-stop-actions button { flex: 1; min-height: 44px; padding: 7px 9px; background: #e6dbe017; border: 1px solid #e6dbe057; color: #e3f1f8; font: 700 11px/1.4 var(--typewriter, monospace); cursor: pointer; }
 .traffic-stop-actions [data-action="traffic_refuse"] { flex: 0 1 94px; color: #d9c8bd; border-color: #cdb8aa4a; background: #cdb8aa09; }
 .traffic-stop-actions button:hover { background: #e6dbe02e; }
-.traffic-stop-actions button:focus-visible { outline: 2px solid #f2e3b4; outline-offset: 3px; }
+.traffic-stop-actions button:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
 .traffic-stop-help { margin: 8px 0 0; color: #bfc8ca; font-size: 9px; line-height: 1.5; }
 .traffic-stop-timer { height: 3px; margin-top: 10px; background: #e6dbe01c; }
 .traffic-stop-timer i { display: block; height: 100%; background: var(--traffic-accent); }
@@ -41,7 +41,7 @@
 .traffic-control-readout strong { font-size: 9px; letter-spacing: .04em; color: #c6d6db; }
 .traffic-control-readout small { font-size: 7px; letter-spacing: .02em; color: #b7bdbf; }
 .traffic-road-status[data-control="red"] strong, .traffic-road-status[data-control="stop"] strong { color: #ffb1a5; }
-.traffic-road-status[data-control="amber"] strong { color: #f1d18b; }
+.traffic-road-status[data-control="amber"] strong { color: var(--accent); }
 .traffic-road-status[data-control="green"] strong { color: #a8ddb5; }
 .traffic-road-status.over-limit .traffic-speed-sign { border-color: #efaf8e; color: #ffd2b9; background: #9e372923; }
 @media (max-width: 600px) {

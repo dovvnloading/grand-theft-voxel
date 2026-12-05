@@ -21,7 +21,8 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
     ? project(marked.at.x,marked.at.z,2) : undefined;
   marker.hidden = !markerAt?.visible;
   if (marked && markerAt?.visible) {
-    if (marker.textContent !== marked.text) marker.textContent = marked.text;
+    const label = refs['neighbor-mark-label'];
+    if (label.textContent !== marked.text) label.textContent = marked.text;
     marker.style.transform = 'translate(' + markerAt.x + 'px,' + (markerAt.y-12) + 'px) translate(-50%,-100%)';
   }
   const active = state.campaign.workerRecruited || state.campaign.stage === 'm03_reach_worker';
@@ -114,7 +115,8 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
   });
   const actionLabel = street ? 'FIRE' : weaponActionLabel(weapon);
   refs['attack-label'].textContent = actionLabel;
-  refs['touch-attack'].textContent = actionLabel;
+  refs['touch-attack-label'].textContent = actionLabel;
+  setSign(refs['touch-attack-sign'], street ? 'aim' : weapon?.mode === 'utility' ? 'utility' : weapon?.mode === 'melee' || !weapon ? 'field-strike' : 'aim');
   refs['dodge-key'].textContent = gamepad ? 'B' : key('handbrake');
   const busy = street ? arsenal.cooldown > 0 || arsenal.reloadLeft > 0
     : weapon ? combat.cooldown > 0 || combat.reloadTimer > 0 || ammo?.magazine === 0 : state.foot.attackCooldown > 0;

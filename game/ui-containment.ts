@@ -1,6 +1,7 @@
 import type { GameState, Vec2 } from './core/types';
 import { containmentStripEnd, type ContainmentBlock } from './police-containment';
 import { resolveVehicleModel } from './vehicle-catalog';
+import { paintSign, sign } from './ui-art';
 import './containment.css';
 
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -45,8 +46,8 @@ export class ContainmentUI {
     this.bottomCenter = root.querySelector<HTMLElement>('.bottom-center')!;
     this.card.className = 'containment-card'; this.card.hidden = true;
     this.card.setAttribute('aria-label', 'Nearby police containment');
-    this.card.innerHTML = `<div class="containment-heading"><span class="containment-symbol" aria-hidden="true"><svg viewBox="0 0 24 20" fill="none"><path d="M3 7h18v6H3zM5 13v5m14-5v5M7 7l-4 6m10-6-4 6m10-6-4 6M7 3v2m10-2v2"/></svg></span><strong class="containment-label"></strong><span class="containment-range"></span></div>
-      <div class="containment-route"><span class="containment-bearing" aria-hidden="true">↑</span><span class="containment-direction"></span><span class="containment-detail"></span></div>`;
+    this.card.innerHTML = `<div class="containment-heading"><span class="containment-symbol" aria-hidden="true">${sign('field-barrier')}</span><strong class="containment-label"></strong><span class="containment-range"></span></div>
+      <div class="containment-route"><span class="containment-bearing" aria-hidden="true">${sign('continue-straight')}</span><span class="containment-direction"></span><span class="containment-detail"></span></div>`;
     this.label = this.card.querySelector<HTMLElement>('.containment-label')!;
     this.range = this.card.querySelector<HTMLElement>('.containment-range')!;
     this.direction = this.card.querySelector<HTMLElement>('.containment-direction')!;
@@ -153,11 +154,10 @@ export function drawContainmentMap(ctx: CanvasRenderingContext2D, state: GameSta
     const badge = (full ? 6 : 7) * symbolScale;
     ctx.fillStyle = '#292326'; ctx.strokeStyle = ink; ctx.lineWidth = 1.4 * symbolScale;
     ctx.beginPath(); ctx.moveTo(sx, sz - badge); ctx.lineTo(sx + badge, sz); ctx.lineTo(sx, sz + badge); ctx.lineTo(sx - badge, sz); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = ink; ctx.font = `700 ${Math.round(9 * symbolScale)}px monospace`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(armed ? '!' : '×', sx, sz + .25);
+    paintSign(ctx, armed ? 'alert' : 'field-barrier', sx, sz, badge * 1.65, ink, null);
     if (full) {
       const label = `${armed ? 'SPIKES' : 'ROADBLOCK'} · GAP ${gapDirection(block)}`;
-      ctx.font = `700 ${Math.round(9 * symbolScale)}px monospace`; ctx.textAlign = 'left';
+      ctx.font = `700 ${Math.round(9 * symbolScale)}px monospace`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       const width = ctx.measureText(label).width;
       const preferred = sx + 11 * symbolScale;
       const left = Math.max(5, Math.min(ctx.canvas.width - width - 5,
