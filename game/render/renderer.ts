@@ -28,8 +28,9 @@ import { Atmosphere } from './atmosphere';
 import { streetLighting } from './street-lighting';
 import { CityLighting, frameSun } from './city-lighting';
 import { HorizonOcclusionPass } from './horizon-occlusion';
-import { climateAt, climateLevel, surfaceLevel, windAt, type ClimateFrame } from '../climate';
+import { climateAt, climateLevel, stormGust, surfaceLevel, windAt, type ClimateFrame } from '../climate';
 import { WeatherTracks } from './weather-tracks';
+import { WeatherWakes } from './weather-wakes';
 import { roadWaterDepth } from './weather-surfaces';
 import { createStreetLife } from './street-life';
 import { createAnimals } from './animals';
@@ -197,6 +198,7 @@ export class GameRenderer {
   private atmosphere: Atmosphere;
   private readonly surfaceUniforms = cityUniforms();
   private readonly tracks = new WeatherTracks(this.surfaceUniforms);
+  private readonly weatherWakes = new WeatherWakes(this.surfaceUniforms);
   private readonly reflectedRay = new THREE.Vector4();
   private strikeArc: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private vehicleLighting: VehicleLighting;
@@ -265,6 +267,7 @@ export class GameRenderer {
     this.city = createCity(this.scene, this.surfaceUniforms);
     this.atmosphere = new Atmosphere(this.scene, this.sun, this.surfaceUniforms, this.city.trees);
     this.scene.add(this.tracks.mesh);
+    this.scene.add(this.weatherWakes.mesh);
     this.scene.add(this.overpass.root);
     this.homeFrontage = new SafehouseFrontage(this.scene,this.homeArt);
     this.venueFrontages = new VenueFrontages(this.scene);
@@ -292,7 +295,7 @@ export class GameRenderer {
     this.occlusion = new HorizonOcclusionPass(this.camera);
     this.composer.addPass(this.occlusion);
     this.grading = new ShaderPass(streetLighting);
-    for (const key of ['uCloudNoise', 'uCloudOffset', 'uHarborSky', 'uWeatherMap', 'uWeatherBounds', 'uRain'] as const)
+    for (const key of ['uCloudNoise', 'uCloudOffset', 'uHarborSky', 'uWeatherMap', 'uWeatherBounds', 'uRain', 'uStorm', 'uBlizzard'] as const)
       this.grading.uniforms[key] = this.surfaceUniforms[key];
     this.grading.uniforms.tVisibility.value = this.occlusion.target.texture;
     this.grading.uniforms.uDistrictLight.value = this.surfaceUniforms.uDistrictLight.value;
@@ -869,11 +872,12 @@ export class GameRenderer {
       summer:climate.season==='summer',closingAge:charterClosingAge(state.regional,state.time),
       still:this.reducedMotion,casesReady:state.regional?.beat==='cases',
     });
-    if (!titleMode && !this.county && (pos.x>COUNTY_EDGE-140 || [COUNTY.municipal,COUNTY.switchyard].some(p=>Math.hypot(p.x-pos.x,p.z-pos.z)<110))) this.county=createBellwether(this.scene,map=>{this.grading.uniforms.countyReflectance.value=map;});
+    if (!titleMode && !this.county && (pos.x>COUNTY_EDGE-140 || [COUNTY.municipal,COUNTY.switchyard].some(p=>Math.hypot(p.x-pos.x,p.z-pos.z)<110))) this.county=createBellwether(this.scene,map=>{this.grading.uniforms.countyReflectance.value=map;},this.surfaceUniforms);
     this.county?.update(state,!!input.horn,this.reducedMotion ? 0 : windAt(climate,state.time),climate.season);
     const speed = vehicle ? Math.abs(vehicle.speed) : ridingTrain?.speed ?? 0;
     const wetSurface = surfaceLevel(climate, state.time, 'wet'), snowSurface = surfaceLevel(climate, state.time, 'snow');
     this.tracks.begin(state.time, wetSurface, snowSurface);
+    this.weatherWakes.begin(state.time, wetSurface, snowSurface, windAt(climate, state.time), this.quality === 'low', this.reducedMotion || titleMode);
     const view = this.groundViewBounds();
     const alive = new Set<string>();
     for (const entity of state.vehicles) {
@@ -926,16 +930,7 @@ export class GameRenderer {
         const axle = single ? 0 : Math.max(.24, width / 2 - .15);
         const x = mesh.position.x - rightZ * rear, z = mesh.position.z + rightX * rear;
         this.tracks.contact(entity.id, x, z, heading, axle);
-        const velocity = Math.abs(entity.speed), spray = Math.max(wetSurface * wetSurface, snowSurface);
-        if (!this.reducedMotion && velocity > 6 && Math.random() < dt * Math.min(21, velocity * .7) * spray
-            * (entity === vehicle ? 1 : .34) * (this.quality === 'low' ? .4 : 1)) {
-          const side = Math.random() < .5 ? -1 : 1, kick = side * (1.4 + velocity * .09);
-          if (this.particlePool.length < 180) this.particlePool.push({
-            position: new THREE.Vector3(x + rightX * axle * side, .21, z + rightZ * axle * side),
-            velocity: new THREE.Vector3(rightX * kick + entity.vx * .15, 1.1 + Math.random() * 1.2, rightZ * kick + entity.vz * .15),
-            color: new THREE.Color(snowSurface > .4 ? 0xccd8dd : 0x849eaa), size: .060 + Math.random() * .085,
-            life: .48, maxLife: .48 });
-        }
+        this.weatherWakes.contact(entity.id, x, z, heading, axle, entity.vx, entity.vz, Math.abs(entity.speed), entity === vehicle);
       }
       mesh.rotation.x = 0; mesh.rotation.z = 0;
       if (applyVehicleWorkshop(mesh, entity)) this.lighting.apply(mesh);
@@ -947,6 +942,7 @@ export class GameRenderer {
       if (!entity.flight && !entity.marine) this.vehicleSuspension.update(mesh, entity, dt, this.reducedMotion);
       if (entity.id === MARR_CAR) this.dressMarrCar(mesh, entity, state.campaign.courtesy === 'paged', dt);
     }
+    this.weatherWakes.end();
     for (const [id, mesh] of this.actors) if (!alive.has(id)) {
       if (this.ridingVehicle === mesh) this.clearClothingRider();
       this.scene.remove(mesh); disposeModel(mesh); this.actors.delete(id);
@@ -1131,6 +1127,8 @@ export class GameRenderer {
     const u = this.grading.uniforms, c = this.camera, axis = c.matrixWorld.elements;
     u.tDepth.value = this.composer.readBuffer.depthTexture;
     u.airDensity.value = this.atmosphere.mist;
+    u.stormFocus.value.copy(this.focus);
+    u.weatherGust.value = this.reducedMotion ? .35 : stormGust(climate, state.time);
     u.toEye.value.set(axis[8], axis[9], axis[10]);
     u.clipToWorld.value.multiplyMatrices(c.matrixWorld, c.projectionMatrixInverse);
     if (this.quality === 'high') {
@@ -1245,6 +1243,7 @@ export class GameRenderer {
     this.vacationIsland?.dispose();
     this.resizeObserver.disconnect(); this.county?.dispose(); this.regionalStreets.dispose();this.actRooms.dispose();this.stormSites.dispose();this.recoveryLane.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
     this.scene.remove(this.tracks.mesh); this.tracks.dispose();
+    this.scene.remove(this.weatherWakes.mesh); this.weatherWakes.dispose();
     this.violenceEffects.dispose();
     this.vehicleEffects.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();

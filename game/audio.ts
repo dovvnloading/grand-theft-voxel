@@ -98,6 +98,10 @@ export interface AudioFrame {
   wet?: number;
   snowCover?: number;
   thunder?: number;
+  /** The same front/gust envelope used by the road simulation and atmosphere. */
+  storm?: number;
+  blizzard?: number;
+  gust?: number;
   /** Listener and city context for the recorded street layers. */
   x?: number;
   z?: number;
@@ -245,6 +249,9 @@ export class AudioEngine {
   private roadGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
   private windGain: GainNode | null = null;
+  private stormBody?: GainNode;
+  private stormAir?: GainNode;
+  private snowGrain?: GainNode;
   private surfGain?: GainNode;
   private surfFoam?: GainNode;
   private tireGain: GainNode | null = null;
@@ -493,6 +500,7 @@ export class AudioEngine {
       engineRevs: frame.engineRevs, engineRunning: roadVehicle && frame.engineRunning, tireSlip: roadVehicle ? frame.tireSlip : 0, engineFamily: frame.engineFamily, driving: roadVehicle ? frame.driving : undefined, emergency: frame.emergency,
       sidewalkDensity: frame.sidewalkDensity, vehicleFire: frame.vehicleFire,
       speed: roadVehicle ? speed : 0, throttle: roadVehicle ? throttle : 0, handbrake: roadVehicle && frame.handbrake, braking: roadVehicle ? frame.braking : 0, puddle: roadVehicle ? frame.puddle : 0, horn: roadVehicle && frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,
+      storm: frame.storm, blizzard: frame.blizzard, gust: frame.gust,
       pursuit: frame.pursuit, patrol: frame.patrol, traffic: frame.traffic ?? [], station: frame.station, radioOn: !!frame.radioOn, speaking,
       flame: this.flame, spray: this.spray, panic: frame.panic, musician: frame.musician,
       crowd: frame.crowd, sidewalk: frame.sidewalk, dialogueBusy: frame.dialogueBusy || this.racing.busy,
@@ -519,6 +527,19 @@ export class AudioEngine {
     if (this.roadGain) this.target(this.roadGain.gain, recordedRoad ? 0 : .002 + Math.min(speed, 45) * (.00043 + .00042 * (frame.wet ?? .9)), .15);
     if (this.rainGain) this.target(this.rainGain.gain, recordedRain ? 0 : (frame.rain ?? .62) * .088, .65);
     if (this.windGain) this.target(this.windGain.gain, .010 + (frame.wind ?? .46) * .053, .9);
+    // A low pressure bed, a separate stereo gust and granular blowing snow
+    // breathe with the visible fronts. Three lazy voices, never one per flake.
+    const severe = frame.indoors || frame.vacation ? 0 : clamp(frame.storm ?? 0, 0, 1);
+    const whiteout = severe * clamp(frame.blizzard ?? 0, 0, 1);
+    const gust = clamp(frame.gust ?? .5, 0, 1), cabin = frame.inVehicle ? .57 : 1;
+    if (severe > .01 && this.ambience) {
+      this.stormBody ??= this.loopNoise(this.ambience, 0, 190, 'lowpass', .65, -.32);
+      this.stormAir ??= this.loopNoise(this.ambience, 0, 1150, 'bandpass', .68, .43);
+      this.snowGrain ??= this.loopNoise(this.ambience, 0, 4400, 'highpass', .45, -.55);
+    }
+    if (this.stormBody) this.target(this.stormBody.gain, severe * (.025 + .057 * gust) * cabin, .48);
+    if (this.stormAir) this.target(this.stormAir.gain, severe * (.012 + .049 * gust * gust) * cabin, .26);
+    if (this.snowGrain) this.target(this.snowGrain.gain, whiteout * (.008 + .024 * gust) * cabin, .32);
     if (frame.vacation && this.ambience) {
       this.surfGain ??= this.loopNoise(this.ambience, 0, 720, 'lowpass', .7, -.35);
       this.surfFoam ??= this.loopNoise(this.ambience, 0, 1800, 'bandpass', .45, .42);
