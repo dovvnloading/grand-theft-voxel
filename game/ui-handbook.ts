@@ -59,8 +59,12 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
       <dt><kbd data-binding="locker">L</kbd> / SHIFT+1–8</dt><dd>Street weapon locker: inspect supply leads or draw a street weapon you have found. 0 holsters everything. Mercer P9 and Quay M12 can also fire from a car with click or R3.</dd>
       <dt><kbd data-binding="reload">X</kbd></dt><dd>Reload from your reserve. Restock on foot at the yard repair bay for $35 when the heat is clear.</dd>
       <dt><kbd data-binding="handbrake">SPACE</kbd></dt><dd>Dodge in your movement direction. Wait for the ready indicator between dodges.</dd>
-      <dt><kbd data-binding="sneak">C</kbd></dt><dd>Hold to sneak. Cover blocks guard sight.</dd>
-      <dt><kbd data-binding="command">Q</kbd></dt><dd>Ask Kian to wait or follow within earshot. At a staffed cash counter, hold to demand the till instead.</dd></dl>` },
+      <dt><kbd data-binding="sneak">C</kbd></dt><dd>Hold to sneak. With a ranged weapon drawn, settle into nearby solid cover. Controller: hold LT. Touch: hold COVER.</dd>
+      <dt><kbd data-binding="command">Q</kbd></dt><dd>Ask Kian to wait or follow within earshot. At a staffed cash counter, hold to demand the till instead.</dd></dl>
+      <h3>WORK THE ANGLES</h3>
+      <p>Draw a firearm or throwable, approach a solid wall or a stationary road vehicle, then hold <kbd data-binding="sneak">C</kbd> / LT / COVER. Move along its face to find a clear firing angle. The cover readout shows when you are tucked in, blocked or exposed.</p>
+      <p>Hold RMB, aim the right stick, hold a touch aim point or fire to peek. Release your aim and trigger to return to cover. Reloading brings you back in. Rise over low cover or move to a corner at a tall wall; a shot still needs a clear path.</p>
+      <p>Release the cover control, sprint, dodge or interact to leave. A moving or burning car stops being a safe anchor. Cover protects the direction it faces: watch your flanks, nearby threats and explosives.</p>` },
     { label: 'Wildlife', icon: 'harbor', content: `<h3>SHARE THE STREETS</h3><p>Look for gulls along Breakwater, rats around yards and service lanes, and cats outside Mercer’s Diner and Blue Hour Arcade. Rook &amp; Venn’s yard has a dog of its own. Walk quietly and give animals room to feed, rest and wander.</p>
       <p>Once Bellwether County opens, watch the pools and wetlands for ducks, geese and herons. Deer and rabbits keep to orchard and field edges; livestock gather at Three Elms and East Head Fold.</p>
       <h3>READ THE WARNING</h3><p>Geese defend their patch and guard dogs defend their yards. Watch for an animal turning to face you, a threatening stance and the wildlife warning on screen. Back away before it closes the distance. Horns and gunfire can scatter animals, but a close threat may hold its ground.</p>
@@ -88,7 +92,7 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
       <dt><kbd>R</kbd></dt><dd>Radio on / off</dd>
       <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Previous / next station while driving</dd>
       <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Camera zoom</dd></dl>${streetCrimeGuide}` },
-    { label: 'Controller', icon: 'controller', content: `<h4>Driving</h4>LS steer · RT accelerate · LT brake / reverse · A handbrake · Y interact · X radio · L3 horn<h4>Helicopters</h4>LS turn · RT forward · LT backward · A climb · B descend · L3 hover · Y enter / exit after landing<h4>On foot</h4>LS move · RS aim · RT fire / strike · LT sneak · B dodge · A sprint · X follow / wait or hold up a cash counter · Y interact<br>D-pad right next weapon · D-pad left unarmed · D-pad down reload · D-pad up arsenal · R3 street locker<br>Menu pause · View map · LB / RB zoom<br>
+    { label: 'Controller', icon: 'controller', content: `<h4>Driving</h4>LS steer · RT accelerate · LT brake / reverse · A handbrake · Y interact · X radio · L3 horn<h4>Helicopters</h4>LS turn · RT forward · LT backward · A climb · B descend · L3 hover · Y enter / exit after landing<h4>On foot</h4>LS move · RS aim / peek · RT fire / strike · LT hold cover / sneak · B dodge · A sprint · X follow / wait or hold up a cash counter · Y interact<br>D-pad right next weapon · D-pad left unarmed · D-pad down reload · D-pad up arsenal · R3 street locker<br>Menu pause · View map · LB / RB zoom<br>
       <h4>Menus</h4> D-pad / left stick move · A select · B back · Left / right adjust settings` },
   ]);
 

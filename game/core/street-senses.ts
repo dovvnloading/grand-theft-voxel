@@ -1,9 +1,13 @@
+import { clearCoverSight, playerTargetHeight } from './cover';
 import { rayVehicle, smokeBlocksSight } from './combat';
 import { actorLineOfSight } from './foot-navigation';
 import type { GameState, Vec2, WorldDefinition } from './types';
 
 /** A passenger and their own car are a single visual target. Other cars can screen them. */
 export function streetLineOfSight(s: GameState, a: Vec2, b: Vec2, world: WorldDefinition): boolean {
+  if (s.foot.cover?.low && (a === s.player || b === s.player))
+    return !smokeBlocksSight(s, a, b) && clearCoverSight(s, a, b, world,
+      a === s.player ? playerTargetHeight(s) : 1.25, b === s.player ? playerTargetHeight(s) : 1.25);
   if (!actorLineOfSight(a, b, world) || smokeBlocksSight(s, a, b)) return false;
   const dx = b.x - a.x, dz = b.z - a.z, range = Math.hypot(dx, dz);
   if (range < .02) return true;

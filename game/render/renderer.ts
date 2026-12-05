@@ -35,12 +35,14 @@ import { roadWaterDepth } from './weather-surfaces';
 import { createStreetLife } from './street-life';
 import { createAnimals } from './animals';
 import { createActivityMarkers } from './activity-markers';
+import { createCoverGuidance } from './cover-guidance';
 import { createNightProps, nightAppearance, storyCostume } from './night-props';
 import { storyActor } from '../core/people-like-us';
 import { PLACES, SUPPLIER_TRUCK, yardRepairRate } from '../people-like-us';
 import { nightActor } from '../core/night-work';
 import { crimeActor } from '../core/city-crime';
 import { rampageActor } from '../core/rampage';
+import { combatTacticsPose } from '../core/combat-tactics';
 import { crimeAppearance } from './crime-actors';
 import { createCrimeProps } from './crime-props';
 import { WeaponEffects } from './weapon-effects';
@@ -220,6 +222,7 @@ export class GameRenderer {
   private animals: ReturnType<typeof createAnimals>;
   private weapons: WeaponEffects;
   private activityMarkers: ReturnType<typeof createActivityMarkers>;
+  private coverGuidance = createCoverGuidance(this.scene);
   private nightProps = createNightProps(this.scene);
   private actRooms=createActRooms(this.scene);
   private stormSites=createStormSites(this.scene);
@@ -497,9 +500,11 @@ export class GameRenderer {
       const drawn = actor.health > 0 && (aiming || recoil > 0 || !!rangedWeapon);
       const windupDuration = crime ? crime.weapon ? 1.1 : .8 : .6;
       const strikeStart = crime ? 1.17 : .72;
+      const tactics = combatTacticsPose(actor);
+      const tacticalCover = tactics?.inCover ? { low: tactics.low, exposure: tactics.exposed ? 1 : 0, peekSide: 0 } : undefined;
       const restraining = actor.id === state.wanted.arrestingOfficerId && (actor.pursuit?.action === 'restrain' || state.wanted.captureTimer > 0);
       poseCharacterAction(view.body, { windup: !aiming && actor.mode === 'windup' ? actor.actionTimer / windupDuration : 0, stunned: actor.mode === 'stunned' || actor.stunTimer > 0, downed: actor.mode === 'downed', retreating: actor.mode === 'retreat', strike: !actor.pursuit && !rangedWeapon && actor.mode === 'chase' && actor.attackCooldown > strikeStart ? (actor.attackCooldown - strikeStart) / .18 : 0,
-        tackling: actor.pursuit?.action === 'tackle', restraining, armed: drawn, weaponMode: drawn ? 'hitscan' : undefined, recoil,
+        tackling: actor.pursuit?.action === 'tackle', restraining, cover: tacticalCover, armed: drawn, weaponMode: drawn ? 'hitscan' : undefined, recoil,
         searching: searching && !actor.moving, circling: actor.mode === 'chase' && actor.attention?.action === 'circle' });
       if (actor.pursuit?.carId) poseCharacterWeapon(view.body, drawn ? 'service-pistol' : 'unarmed', recoil);
       if (crime) poseCharacterWeapon(view.body, crime.revealed && actor.health > 0 ? crime.weapon ?? 'unarmed' : 'unarmed', recoil);
@@ -815,6 +820,7 @@ export class GameRenderer {
   render(state: GameState, input: GameInput, dt: number, alpha: number, titleMode: boolean, paused: boolean, climate: ClimateFrame = climateAt(state.time, true)): void {
     this.renderer.info.reset();
     if (paused) dt = 0;
+    this.coverGuidance.update(state, !titleMode && !paused);
     const railExterior = titleMode || this.railwayExterior(state);
     this.trains.setVisible(railExterior && !!state.rail);
     if (!titleMode && state.lottery?.vacation.trip) {
@@ -1001,11 +1007,16 @@ export class GameRenderer {
     const arsenalWeapon = inCustody || railRide || state.player.swimming ? 'unarmed' : state.arsenal.equipped;
     const equipment = arsenalWeapon !== 'unarmed' || inCustody || railRide ? undefined : weaponDefinition(state.combat.equipped);
     const armed = arsenalWeapon !== 'unarmed' || !!equipment;
+    const heldCover = !vehicle && !railRide && !inCustody && !playerStunned && state.player.health > 0 ? state.foot.cover : undefined;
+    const coverLean = heldCover ? (heldCover.peek.x - heldCover.anchor.x) * Math.cos(state.player.heading)
+      + (heldCover.peek.z - heldCover.anchor.z) * Math.sin(state.player.heading) : 0;
+    const coverPose = heldCover ? { low: heldCover.low, exposure: heldCover.exposure, peekSide: Math.sign(coverLean),
+      weaponLift: Math.max(0, heldCover.surface.height + .35 - 1.25) * heldCover.exposure } : undefined;
     const actionDuration = equipment?.mode === 'melee' ? Math.max(.22, Math.min(.5, equipment.interval * .65)) : equipment?.mode === 'utility' ? .55 : .32;
     const equipmentAction = this.reducedMotion || !equipment ? 0 : Math.min(1, state.combat.actionTimer / actionDuration);
     if (arsenalWeapon !== 'unarmed') {
       const pose = this.weapons.currentPose;
-      poseCharacterAction(this.player, { strike: state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24, sneaking: state.foot.sneaking, downed: state.player.health <= 0,
+      poseCharacterAction(this.player, { strike: state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24, sneaking: state.foot.sneaking, cover: coverPose, downed: state.player.health <= 0,
         stunned: playerStunned, armed: true, oneHanded: ARSENAL_WEAPONS[arsenalWeapon].oneHanded || arsenalWeapon === 'depth-charge', recoil: pose.recoil, reloading: state.arsenal.reloadLeft > 0, weaponPose: pose });
       poseCharacterWeapon(this.player, 'unarmed', 0, false, 0);
       this.weapons.poseHeld(this.player, weaponYaw);
@@ -1023,7 +1034,7 @@ export class GameRenderer {
       });
       const recoil = detailed ? pose.recoil : this.reducedMotion ? 0 : state.combat.muzzleTimer / .09;
       poseCharacterAction(this.player, { stunned: playerStunned, strike: armed ? 0 : state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24,
-        sneaking: state.foot.sneaking, downed: state.player.health <= 0, subdued: inCustody, armed, recoil, reloading, weaponMode: equipment?.mode, equipmentAction, weaponPose: detailed ? pose : undefined });
+        sneaking: state.foot.sneaking, cover: coverPose, downed: state.player.health <= 0, subdued: inCustody, armed, recoil, reloading, weaponMode: equipment?.mode, equipmentAction, weaponPose: detailed ? pose : undefined });
       poseCharacterWeapon(this.player, equipped, recoil, reloading, detailed ? pose : equipmentAction, weaponYaw);
     }
     if (!titleMode && !railRide && !vehicle && !armed && !inCustody && state.holdups.active)
@@ -1233,6 +1244,7 @@ export class GameRenderer {
 
   dispose(): void {
     this.clearClothingRider();
+    this.coverGuidance.dispose();
     this.yardSet?.dispose();
     this.fridayFreight?.dispose();
     this.vehicleLighting.dispose();

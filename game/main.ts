@@ -63,6 +63,7 @@ import { restaurantCommand } from './core/simulation';
 import { clothingStore } from './clothing-stores';
 import { clothingAccessReason, type ClothingAction } from './core/clothing';
 import './combat-feedback.css';
+import './cover.css';
 import { WEAPON_STORES, weaponStore } from './weapon-stores';
 import { storeAccessReason, storeRouteReason, type StoreAction } from './core/weapon-stores';
 import { countyOpen } from './bellwether';

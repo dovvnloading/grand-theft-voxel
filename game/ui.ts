@@ -89,6 +89,7 @@ import { LockerView } from './ui-armory';
 import { AMMO, WEAPON_IDS } from './arsenal';
 import { siteOffer, supplyAmmo } from './supplies';
 import { updateEncounter } from './ui-encounter';
+import { updateCoverUI } from './ui-cover';
 import { updateCrimeUI } from './ui-crime';
 import { findFootRoute } from './core/foot-navigation';
 import { updatePerformanceView, updatePerformanceHud } from './ui-performance';
@@ -165,7 +166,7 @@ export class GameUI {
     this.industrial = new IndustrialUI(root);
     this.rail = new RailUI(root);
     this.refs['cabinet-filter'].addEventListener('change', () => { if (this.lastState) this.showCabinet(this.lastState); }, { signal: this.abort.signal });
-    const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE / CLIMB', interact: 'ENTER / INTERACT', sprint: 'SPRINT / FLIGHT HOVER', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'SNEAK / FLIGHT DESCEND', command: 'FOLLOW / WAIT / HOLD UP COUNTER', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
+    const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE / CLIMB', interact: 'ENTER / INTERACT', sprint: 'SPRINT / FLIGHT HOVER', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'COVER / SNEAK / FLIGHT DESCEND', command: 'FOLLOW / WAIT / HOLD UP COUNTER', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
     this.refs['binding-list'].innerHTML = Object.entries(actions).map(([action, name]) => `<div><span id="bind-label-${action}">${name}</span><button data-action="bind" data-value="${action}" id="bind-${action}" aria-labelledby="bind-label-${action} bind-${action}">${keyLabel(settings.bindings[action as keyof Bindings])}</button></div>`).join('');
     root.querySelectorAll<HTMLElement>('[id^="bind-"]').forEach(el => this.refs[el.id] = el);
     root.addEventListener('click', e => {
@@ -634,6 +635,8 @@ export class GameUI {
     this.refs['vehicle-cluster'].classList.toggle('swimming', swimming);
     this.refs.hud.classList.toggle('flying', !!flight);
     updateEncounter(this.refs, state, this.settings.bindings, gamepad, project, mousePointer);
+    updateCoverUI(this.refs, state, this.screen === 'game' && this.refs['arsenal-menu'].hidden,
+      this.settings.bindings, gamepad, project);
     if (swimming) {
       this.refs['foot-controls'].hidden = true;
       this.refs['touch-foot-actions'].hidden = true;
@@ -885,7 +888,7 @@ export class GameUI {
       : flight ? flight.grounded ? flight.altitude > 1 ? 'EXIT AT GROUND LEVEL' : 'LANDED · EXIT WHEN STOPPED' : 'LAND GENTLY TO EXIT'
       : vehicle ? condition < 25 ? 'ENGINE DAMAGE'
       : vehicle.id === 'm02-freight' && !state.campaign.m02Complete ? state.campaign.partnerRescued ? 'LOU ABOARD' : state.campaign.m02Choice === 'partner' ? 'SEAT CLEARED FOR LOU' : 'FREIGHT / BONUS LOAD'
-        : state.peds.some(ped => ped.role === 'worker' && ped.vehicleId === vehicle.id && ped.mode === 'riding') ? 'KIAN ABOARD' : roadCondition : state.foot.sneaking ? 'MOVING QUIETLY' : state.foot.dodgeTimer > 0 ? 'DODGING' : state.player.sprinting ? 'ON FOOT / SPRINTING' : 'ON FOOT';
+        : state.peds.some(ped => ped.role === 'worker' && ped.vehicleId === vehicle.id && ped.mode === 'riding') ? 'KIAN ABOARD' : roadCondition : state.foot.cover ? state.foot.cover.exposure > .12 ? 'COVER / EXPOSED' : 'IN COVER' : state.foot.sneaking ? 'MOVING QUIETLY' : state.foot.dodgeTimer > 0 ? 'DODGING' : state.player.sprinting ? 'ON FOOT / SPRINTING' : 'ON FOOT';
     const prompt = interactionPrompt(state, WORLD);
     this.refs.interaction.hidden = !prompt || this.screen !== 'game'; this.refs['interaction-text'].textContent = prompt&&(state.regional?.finale&&finalePrompt(state)?this.endingDepartureLine(state)??prompt:prompt);
     this.refs['interaction-key'].textContent = interactionKey;

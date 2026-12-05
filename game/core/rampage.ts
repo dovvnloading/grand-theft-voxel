@@ -7,6 +7,8 @@ import { crimePlayerBusy } from './city-crime';
 import { createActor, walkTo } from './actors';
 import { fight, setFightingStyle } from './night-combat';
 import { applyPlayerDamage, hasCombatStatus, rayActor, traceShot } from './combat';
+import { clearCombatTactics, stepCombatTactics } from './combat-tactics';
+import { incomingFireHeights, playerCombatTarget } from './cover';
 import { clearFootSegment } from './foot-navigation';
 import { hearOpponent, searchWaypoint, seeOpponent, seesOpponent } from './enemy-attention';
 import { hearsAt } from './street-senses';
@@ -268,15 +270,20 @@ function searchForPlayer(s: GameState, actor: NpcState, dt: number, w: WorldDefi
 }
 function fireCommittedShot(s: GameState, actor: NpcState, attack: NonNullable<FighterBrain['attack']>, w: WorldDefinition, h: RampageHooks): void {
   const dx = Math.sin(attack.heading), dz = -Math.cos(attack.heading);
-  const trace = traceShot(s, actor, dx, dz, 27, w, actor.id);
-  const hit = !s.player.vehicleId && rayActor(actor, dx, dz, s.player, trace.distance);
+  const heights = s.player.vehicleId ? { range: 27, height: 1.25, endHeight: 1.25 } : incomingFireHeights(s, actor, 27);
+  const trace = traceShot(s, actor, dx, dz, heights.range, w, actor.id, heights.height, heights.endHeight);
+  const contact = !s.player.vehicleId && rayActor(actor, dx, dz, playerCombatTarget(s), trace.distance);
+  const hit = contact && contact.distance < trace.distance - 1e-6 ? contact : null;
   // Crossing people cancel the shot rather than feeding the player's streak.
   if (!hit && ['npc', 'civilian', 'animal'].includes(trace.kind)) return;
   const range = hit ? hit.distance : trace.distance;
   const target = { x: actor.x + dx * range, z: actor.z + dz * range };
+  const muzzle = Math.min(.65, range);
   h.emit('combat', 'rampage_enemy_shot', { ...target, ref: actor.id,
     shot: { weapon: 'service-pistol', instigatorId: actor.id, originX: actor.x, originZ: actor.z,
-      fromX: actor.x + dx * Math.min(.65, range), fromZ: actor.z + dz * Math.min(.65, range),
+      fromX: actor.x + dx * muzzle, fromZ: actor.z + dz * muzzle,
+      fromY: heights.height + (heights.endHeight - heights.height) * muzzle / heights.range,
+      toY: heights.height + (heights.endHeight - heights.height) * range / heights.range,
       toX: target.x, toZ: target.z, hitKind: hit ? 'flesh' : trace.kind === 'world' ? 'concrete' : trace.kind === 'vehicle' ? 'metal' : 'none' } });
   if (hit && s.foot.dodgeTimer <= 0 && s.player.damageCooldown <= 0) {
     const damage = applyPlayerDamage(s, 9); s.player.damageCooldown = .45;
@@ -289,16 +296,21 @@ function fireCommittedShot(s: GameState, actor: NpcState, attack: NonNullable<Fi
   }
 }
 function stepGunman(s: GameState, actor: NpcState, brain: FighterBrain, dt: number, w: WorldDefinition, h: RampageHooks): void {
-  if (!canAct(s, actor, brain)) return;
+  if (!canAct(s, actor, brain)) { clearCombatTactics(actor); return; }
   if (brain.attack) {
     if (actor.actionTimer > 0) return;
     const attack = brain.attack;
     cancelAttack(actor, brain); actor.attackCooldown = 2.6;
     fireCommittedShot(s, actor, attack, w, h); return;
   }
-  const at = position(s), gap = distance(actor, at);
-  if (!seesOpponent(actor, at, s, w, 34, actor.mode === 'suspicious' ? 1.8 : 2.35)) { searchForPlayer(s, actor, dt, w); return; }
-  seeOpponent(actor, at, 'player', s, w, true);
+  // Keep the original target object so low-cover sight can identify the player.
+  const at = s.player.vehicleId ? position(s) : playerCombatTarget(s), gap = distance(actor, at);
+  const visible = seesOpponent(actor, at, s, w, 34, actor.mode === 'suspicious' ? 1.8 : 2.35);
+  if (visible) seeOpponent(actor, at, 'player', s, w, true);
+  // Only an observed target can create or refresh a tactical plan. A committed
+  // attack above owns its windup and firing position until resolved or cancelled.
+  if (stepCombatTactics(s, actor, 'player', visible ? at : null, dt, w)) return;
+  if (!visible) { searchForPlayer(s, actor, dt, w); return; }
   if (gap <= 24 && actor.attackCooldown <= 0) {
     actor.heading = Math.atan2(at.x - actor.x, actor.z - at.z); actor.mode = 'windup'; actor.actionTimer = .9;
     brain.attack = { kind: 'shot', targetId: s.player.vehicleId ?? 'player', heading: actor.heading };

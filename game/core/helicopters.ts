@@ -1,3 +1,4 @@
+import { clearCoverSight, playerTargetHeight } from './cover';
 import { HELIPADS } from '../helicopter-content';
 import { resolveVehicleModel, vehicleDefinition } from '../vehicle-catalog';
 import { rectangleContact } from './vehicle-footprint';
@@ -84,14 +85,15 @@ function targetPosition(state: GameState): VehicleState | GameState['player'] {
 }
 function targetHeight(state: GameState): number {
   const car = state.vehicles.find(car => car.id === state.player.vehicleId);
-  return helicopterAltitude(car) + (car ? 1.45 : 1.1);
+  return helicopterAltitude(car) + (car ? 1.45 : state.foot.cover?.low ? playerTargetHeight(state) : 1.1);
 }
 export function helicopterCanSee(state: GameState, car: VehicleState, world: WorldDefinition): boolean {
   if (car.health <= 0 || car.driver !== 'police' || !car.flight || car.flight.retiring
     || state.safehouse.inside || state.venue || state.recoveryTimer > 0) return false;
   const target = targetPosition(state);
   const fromY = car.flight.altitude + 1.2, toY = targetHeight(state);
-  return Math.hypot(distance(car, target), fromY - toY) < 138 && helicopterLineOfSight(car, fromY, target, toY, world);
+  return Math.hypot(distance(car, target), fromY - toY) < 138 && helicopterLineOfSight(car, fromY, target, toY, world)
+    && (!state.foot.cover?.low || clearCoverSight(state, car, target, world, fromY, toY));
 }
 
 function newAircraft(id: string, modelId: string, position: Vec2, heading: number, police = false): VehicleState {
@@ -284,14 +286,14 @@ interface AirShotContact {
   vehicle?: VehicleState;
 }
 
-function segmentPerson(from: Vec2, fromY: number, to: Vec2, toY: number, person: Vec2, radius: number): [number, number] | null {
+function segmentPerson(from: Vec2, fromY: number, to: Vec2, toY: number, person: Vec2, radius: number, top = 1.9): [number, number] | null {
   const dx = to.x - from.x, dz = to.z - from.z, ox = from.x - person.x, oz = from.z - person.z;
   const a = dx * dx + dz * dz, c = ox * ox + oz * oz - radius * radius;
-  if (a < 1e-8) return c <= 0 ? clipHeight([0, 1], fromY, toY, 0, 1.9) : null;
+  if (a < 1e-8) return c <= 0 ? clipHeight([0, 1], fromY, toY, 0, top) : null;
   const b = 2 * (ox * dx + oz * dz), discriminant = b * b - 4 * a * c;
   if (discriminant < 0) return null;
   const root = Math.sqrt(discriminant), enter = Math.max(0, (-b - root) / (2 * a)), leave = Math.min(1, (-b + root) / (2 * a));
-  return enter <= leave ? clipHeight([enter, leave], fromY, toY, 0, 1.9) : null;
+  return enter <= leave ? clipHeight([enter, leave], fromY, toY, 0, top) : null;
 }
 
 /** The rendered tracer and damage use the same first solid three-dimensional contact. */
@@ -314,7 +316,8 @@ function traceAirShot(state: GameState, shooter: VehicleState, from: Vec2, fromY
     accept(clipHeight(segmentBox(local(from), local(to), { id: other.id, x: 0, z: 0, width, depth: length, height: model.visual.height }),
       fromY, toY, bottom, bottom + model.visual.height), other.driver === 'police' ? 'bystander' : 'metal', other);
   }
-  if (!state.player.vehicleId) accept(segmentPerson(from, fromY, to, toY, state.player, .65), 'flesh');
+  if (!state.player.vehicleId) accept(segmentPerson(from, fromY, to, toY, state.player, .65,
+    state.foot.cover?.low ? 1.38 + state.foot.cover.exposure * .52 : 1.9), 'flesh');
   // As with a foot officer, a crossing civilian or partner cancels the discharge.
   for (const person of state.crowd) if (person.health > 0)
     accept(segmentPerson(from, fromY, to, toY, person, .53), 'bystander');

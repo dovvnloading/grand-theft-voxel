@@ -1,3 +1,4 @@
+import { coverAimLine, coverCanFire, playerFireHeight } from './cover';
 import { freshLoadout, snapshotLoadout, WEAPON_AMMO, WEAPONS, type Equipment, type Loadout, type WeaponId } from '../arsenal';
 import { supplyLead } from '../supplies';
 import { worldCollisionIndex } from '../navigation';
@@ -287,8 +288,8 @@ function advance(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, dt: numb
   }
   const step = Math.min(remainingRange, dt * (disc ? 32 : thrown ? 15 : well ? 19 : f.speed ?? 28));
   const t = (f.travel + step) / f.limit;
-  if (thrown) f.y = 1.1 * (1 - t) + (t < 0.72 ? 4.2 * Math.sin((Math.PI * t) / 0.72) : 0.9 * Math.sin((Math.PI * (t - 0.72)) / 0.28)) + 0.2;
-  else if (well) f.y = 1.45 + Math.sin(t * Math.PI) * 1.7;
+  if (thrown) f.y = (f.launchHeight ?? 1.1) * (1 - t) + (t < 0.72 ? 4.2 * Math.sin((Math.PI * t) / 0.72) : 0.9 * Math.sin((Math.PI * (t - 0.72)) / 0.28)) + 0.2;
+  else if (well) f.y = 1.45 + Math.sin(t * Math.PI) * 1.7 + ((f.launchHeight ?? 1.45) - 1.45) * (1 - t);
   else if (disc) f.y += (f.vy ?? 0) * dt;
   let horizontalStep = step * horizontalScale;
   if (f.weapon === 'roman-candle' && f.y < .12) {
@@ -340,12 +341,13 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId, poi
   const angle = Math.atan2(s.foot.aimX, -s.foot.aimZ),
     traces: ArsenalTrace[] = [];
   const projectile = id === 'dead-letter' || id === 'roman-candle' || id === 'depth-charge' || id === 'eventide';
-  const sourceY = id === 'roman-candle' ? PROJECTILE_HEIGHT : projectile ? 1.1 : 1.05;
+  const sourceY = s.foot.cover?.low ? playerFireHeight(s) : id === 'roman-candle' ? PROJECTILE_HEIGHT : projectile ? 1.1 : 1.05;
   const pitch = id === 'depth-charge' || id === 'eventide' || id === 'roman-candle' && a.lock.locked ? { range: spec.range, endHeight: sourceY, slope: 0 }
     : vehicleComponentAimLine(s, w, from, Math.sin(angle), -Math.cos(angle), spec.range, sourceY, pointerDistance,
-      animalAimLine(s, w, from, Math.sin(angle), -Math.cos(angle), spec.range, sourceY, pointerDistance));
+      (() => { const animal = animalAimLine(s, w, from, Math.sin(angle), -Math.cos(angle), spec.range, sourceY, pointerDistance);
+        return s.foot.cover?.low && !animal.slope ? coverAimLine(s, Math.sin(angle), -Math.cos(angle), spec.range, pointerDistance) : animal; })());
   if (projectile && a.flights.length >= 24) { a.cooldown = .15; return; }
-  const clearanceY = id === 'roman-candle' ? PROJECTILE_HEIGHT : 1.05;
+  const clearanceY = s.foot.cover?.low ? sourceY : id === 'roman-candle' ? PROJECTILE_HEIGHT : 1.05;
   const muzzleClearance = trace(s, w, h, from, Math.sin(angle), -Math.cos(angle), 2.5,
     clearanceY, undefined, clearanceY + pitch.slope * 2.5).length;
   a.loaded[id]--;
@@ -362,7 +364,8 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId, poi
       weapon: id,
       dx: Math.sin(angle),
       dz: -Math.cos(angle),
-      y: id === 'roman-candle' ? PROJECTILE_HEIGHT : 1.1,
+      y: sourceY,
+      ...(s.foot.cover?.low ? { launchHeight: sourceY } : {}),
       ...(pitch.slope ? { vy: id === 'dead-letter' ? pitch.slope * 32 : pitch.slope * 28 / Math.hypot(1, pitch.slope) } : {}),
       age: 0,
       travel: 0,
@@ -415,7 +418,7 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId, poi
     for (const hit of vehicleHits) damage(s, w, h, hit.target, hit.amount, 'firearm', from, .5, hit.hit);
   }
   a.bloom = Math.min(1, a.bloom + (id === 'switchback' ? .12 : id === 'coachlight' ? .36 : .22));
-  effect(h, from, id, 'shot', traces, angle, undefined, muzzleClearance, projectile ? a.shots : undefined);
+  effect(h, s.foot.cover?.low ? { ...from, y: sourceY } as Vec2 : from, id, 'shot', traces, angle, undefined, muzzleClearance, projectile ? a.shots : undefined);
   h.report();
 }
 export function stepArsenal(s: GameState, input: GameInput, dt: number, w: WorldDefinition, h: Hooks): void {
@@ -477,7 +480,7 @@ export function stepArsenal(s: GameState, input: GameInput, dt: number, w: World
     effect(h, s.player, id, 'reload');
     return;
   }
-  if (input.attack && a.cooldown <= 0) {
+  if (input.attack && a.cooldown <= 0 && coverCanFire(s)) {
     if (a.loaded[id] > 0) {
       a.emptyTriggerHeld = false;
       if (!hadCooldown) a.cooldown = 0;

@@ -199,6 +199,8 @@ export interface NpcState extends NpcSnapshot {
   reaction?: { vx: number; vz: number; time: number };
 }
 export interface FootState {
+  cover?: import('./cover').PlayerCover;
+  coverCandidate?: import('./cover').CoverCandidate;
   aimX: number; aimZ: number; attackCooldown: number; attackTimer: number;
   dodgeCooldown: number; dodgeTimer: number; dodgeX: number; dodgeZ: number;
   attackHeld: boolean; commandHeld: boolean; sneaking: boolean;
@@ -249,6 +251,8 @@ export interface Flight extends Vec2 {
   targetId?: string; speed?: number;
   /** Seeker vertical velocity survives lock loss and drives projectile pitch. */
   vy?: number;
+  /** A low-cover throw begins at the same height as the animated hand. */
+  launchHeight?: number;
 }
 export interface ArsenalState extends Loadout {
   inventoryRevision: number;

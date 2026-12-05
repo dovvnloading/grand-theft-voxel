@@ -186,6 +186,14 @@ When someone needs a way out, **getting to the car is part of the job**. Tell yo
 
 New campaigns start **unarmed**, carrying the original three firearms, a knife, a bat and essential field gear. Buy additional equipment at **Brass & Iron**; existing saves retain their previous arsenal. Press **B** or click **Arsenal** to browse nine equipment categories while the game is paused. **1–4** retain the original quick slots, **V** cycles and **X** reloads. Every item has a distinct voxel model, an action pose and feedback. Blood intensity can be set to **Full, Reduced or Off** without changing damage or mission behavior. See the [arsenal guide and acceptance record](docs/27-arsenal-expansion.md) for the complete roster and behavior.
 
+### Take cover. Choose the opening.
+
+**Make the street part of the fight.** With a firearm or throwable drawn, hold **C**, controller **LT**, or touch **COVER** beside a broad wall or stopped, unattended car to brace against it. Move along its face, aim or fire to expose a shooting position, then stop aiming or reload to return to shelter. Low obstacles let you duck and rise; tall walls require an opening near a corner. The cover readout and ground marker show your position and whether the opening is blocked.
+
+**Protection comes from the object in front of you.** Your body and muzzle move into the firing line together, and incoming rounds follow the actual geometry. A side angle can still expose you. Sprint, dodge, interact, move away or release the held action to leave. A car that moves, catches fire or becomes a wreck stops being usable cover. Unarmed sneaking keeps its original free movement.
+
+Armed street-crime opponents and rampage gunmen can use nearby cover too, withdrawing between shots and stepping out through their existing attack warnings. When they lose sight, they work from the last position they observed. Existing saves keep their progress. [Controls, physical rules and tactical scope](docs/52-tactical-cover.md).
+
 ### Brass & Iron: nine counters across the map
 
 Visit **Brass & Iron** for weapons, ammunition, body armor and first aid. Six stores cover every city district; three more serve County 8, Mill Road and Pinebreak Wood after Bellwether County opens. Find their red handgun markers in the atlas, choose a branch or route to the nearest store, park and use **E / Y / USE** at the entrance or staffed counter.
@@ -508,7 +516,8 @@ Walk over a loose case or ammunition tin on foot. Use **E** at an authorized hea
 | Street weapon locker | L | Click right stick on foot |
 | Draw street weapons 1–8 / holster everything | Shift+1–8 / 0 | Select in the locker |
 | Fire a street sidearm while driving | Mouse / left click or F | Click right stick |
-| Dodge / sneak | Space / hold C | B / hold LT |
+| Dodge / sneak or brace with a ranged weapon | Space / hold C | B / hold LT |
+| Peek from cover | Hold right mouse or fire | Right stick or RT |
 | Enter, exit or interact | E | Y |
 | Companion follow / wait | Q | X on foot |
 | City atlas | M or Tab | View |
