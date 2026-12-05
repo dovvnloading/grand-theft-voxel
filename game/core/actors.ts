@@ -103,7 +103,7 @@ export function damageNpc(s: GameState, actor: NpcState, amount: number, source:
   actor.health = Math.max(0, actor.health - damage); actor.moving = false;
   // A dispatched officer's identity expires with the patrol car. Only returning people can remember the player.
   if (world && actor.role !== 'worker' && actor.role !== 'incident-local' && !actor.pursuit?.carId &&
-    !actor.id.startsWith('incident-crime-') && actor.health > 0 &&
+    !actor.id.startsWith('incident-crime-') && !actor.id.startsWith('incident-rampage-') && actor.health > 0 &&
     (instigator === 'player' || instigator === s.player.vehicleId) && identifiesMara(s,actor,world,21)) remember(s,actor.id,'hurt');
   actor.damageCooldown = source === 'vehicle' ? .9 : source === 'firearm' ? .08 : source === 'fire' ? .06 : .2;
   actor.actionTimer = 0; actor.path = []; actor.repathTimer = 0;

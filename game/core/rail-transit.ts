@@ -221,6 +221,7 @@ export function railPassengerInput(input: GameInput): GameInput {
 }
 
 export function railBoardingReason(s: GameState, allowDrivingRoute = false): string | null {
+  if (s.rampage?.active) return 'Finish or abandon the Rampage before boarding.';
   if (s.player.vehicleId && !allowDrivingRoute) return 'Park and walk to the station entrance.';
   if (s.player.swimming || s.venue || s.safehouse.inside || s.lottery.vacation.trip) return 'Return to the street to board the train.';
   if (s.recoveryTimer > 0 || s.player.health <= 0) return 'Wait until recovery is complete.';
