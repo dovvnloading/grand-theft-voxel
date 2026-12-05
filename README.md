@@ -442,6 +442,8 @@ Water and snow linger as the front clears. Tires throw separate water fans and s
 
 With **Settings → Graphics** on **High**, streetlamps cast moving shadows across passing cars. Watch the shadows open out across the snow at Highwater Gardens, or follow the Palace marquee's reflection across the wet paving. [Compare the in-game lighting](docs/showcase/vesper-lighting.webp)
 
+Emergency beacons cast synchronized red, blue or amber light onto nearby roads, vehicles and walls, including police and rescue boats. Braking strengthens the red spill behind a vehicle, and damaged lamps lose their illumination. Nearby street, county and regional fixtures share overlapping shadowed lights. Wet paving and harbor water retain bright reflected flashes, while paint, chrome and rubber keep distinct finishes. On High, venues and the safehouse also use reflections captured from their own rooms and shadowed ceiling lights. [Lighting implementation and limits](docs/reactive-lighting.md)
+
 <p>
   <a href="docs/showcase/streets/breakwater.webp"><img src="docs/showcase/streets/breakwater.webp" width="245" alt="Bell Auto’s ribbed barrel roof across the street from Rook &amp; Venn"></a>
   <a href="docs/showcase/streets/low-ward.webp"><img src="docs/showcase/streets/low-ward.webp" width="245" alt="A parish hall, glazed market arcade and corner pub in Low Ward"></a>

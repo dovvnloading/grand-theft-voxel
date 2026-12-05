@@ -128,6 +128,10 @@ export const sampleDistrictIrradiance = `
   vec4 districtIrradiance(vec3 point, vec3 face) {
     // Read just outside the supporting wall. Roofs and actors use their actual elevation.
     vec2 uv = (point.xz + face.xz * 1.45 - uDistrictBounds.xy) / uDistrictBounds.zw;
+    // The city bake has no data for county roads or later regions. Fade to open sky,
+    // rather than stretching the last row of colored city lamps across the world.
+    vec2 border=smoothstep(vec2(0.),vec2(.008),uv)*smoothstep(vec2(0.),vec2(.008),1.-uv);
+    float coverage=border.x*border.y;
     uv = clamp(uv, vec2(.002), vec2(.998));
     float y = point.y + max(face.y, 0.) * .22;
     float level = clamp((y-.5)/4.,0.,1.) + clamp((y-4.5)/6.,0.,1.)
@@ -136,5 +140,5 @@ export const sampleDistrictIrradiance = `
     vec4 a = texture2D(uDistrictLight, vec2(uv.x, (uv.y+lower)/5.));
     vec4 b = texture2D(uDistrictLight, vec2(uv.x, (uv.y+min(4.,lower+1.))/5.));
     a.rgb *= a.rgb*4.; b.rgb *= b.rgb*4.;
-    return mix(a,b,fract(level));
+    return mix(vec4(0.,0.,0.,1.),mix(a,b,fract(level)),coverage);
   }`;

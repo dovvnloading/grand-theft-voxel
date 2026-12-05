@@ -28,6 +28,7 @@ import { cityUniforms } from './city-surfaces';
 import { Atmosphere } from './atmosphere';
 import { streetLighting } from './street-lighting';
 import { CityLighting, frameSun } from './city-lighting';
+import { PracticalLighting } from './practical-lighting';
 import { HorizonOcclusionPass } from './horizon-occlusion';
 import { climateAt, climateLevel, stormGust, surfaceLevel, windAt, type ClimateFrame } from '../climate';
 import { WeatherTracks } from './weather-tracks';
@@ -202,7 +203,7 @@ export class GameRenderer {
   private grading: ShaderPass;
   private occlusion: HorizonOcclusionPass;
   private lighting: CityLighting;
-  private streetLamp = new THREE.SpotLight(0xffd096, 0, 24, 1.17, .60, 2);
+  private practicalLighting: PracticalLighting;
   private antialias: ShaderPass;
   private atmosphere: Atmosphere;
   private readonly surfaceUniforms = cityUniforms();
@@ -272,12 +273,10 @@ export class GameRenderer {
     this.sun.shadow.bias = -.00013;
     this.sun.shadow.normalBias = .063;
     this.scene.add(this.sun, this.sun.target);
-    this.streetLamp.castShadow = true;
-    this.streetLamp.shadow.autoUpdate = false;
-    this.streetLamp.shadow.mapSize.set(512, 512);
-    this.streetLamp.shadow.camera.near = .4;
-    this.streetLamp.shadow.bias = -.0004; this.streetLamp.shadow.normalBias = .035;
-    this.scene.add(this.streetLamp, this.streetLamp.target);
+    this.practicalLighting = new PracticalLighting(this.scene);
+    // WebGL 2 guarantees only 16 fragment samplers. Reserve room for the sky,
+    // street atlas, weather and district maps before allocating projected shadows.
+    const limitedTextureUnits = this.renderer.capabilities.maxTextures < 24;
     this.regionalStreets=new RegionalStreets(this.scene,this.surfaceUniforms);
     this.city = createCity(this.scene, this.surfaceUniforms);
     this.atmosphere = new Atmosphere(this.scene, this.sun, this.surfaceUniforms, this.city.trees);
@@ -294,7 +293,7 @@ export class GameRenderer {
     this.industrialProps = createIndustrialSet(this.scene, model => this.lighting.apply(model));
     this.violenceEffects = new ViolenceEffects(this.scene, WORLD);
     this.vehicleEffects = new VehicleEffects(this.scene, WORLD);
-    this.helicopterEffects = new HelicopterEffects(this.scene);
+    this.helicopterEffects = new HelicopterEffects(this.scene, !limitedTextureUnits);
     this.watercraftEffects = new WatercraftEffects(this.scene);
     this.marineWaterfront = createMarineWaterfront(); this.scene.add(this.marineWaterfront);
     this.lighting.apply(this.marineWaterfront);
@@ -312,7 +311,7 @@ export class GameRenderer {
     this.occlusion = new HorizonOcclusionPass(this.camera);
     this.composer.addPass(this.occlusion);
     this.grading = new ShaderPass(streetLighting);
-    for (const key of ['uCloudNoise', 'uCloudOffset', 'uHarborSky', 'uWeatherMap', 'uWeatherBounds', 'uRain', 'uStorm', 'uBlizzard'] as const)
+    for (const key of ['uCloudNoise', 'uCloudOffset', 'uHarborSky', 'uWeatherMap', 'uWeatherBounds', 'uRain', 'uStorm', 'uBlizzard', 'uSnowCover'] as const)
       this.grading.uniforms[key] = this.surfaceUniforms[key];
     this.grading.uniforms.tVisibility.value = this.occlusion.target.texture;
     this.grading.uniforms.uDistrictLight.value = this.surfaceUniforms.uDistrictLight.value;
@@ -327,7 +326,7 @@ export class GameRenderer {
     this.strikeArc = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.15, 24, 1, Math.PI / 2 - .85, 1.7), new THREE.MeshBasicMaterial({ color: COMPANION_MARKER, transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false }));
     this.strikeArc.rotation.x = -Math.PI / 2;
     this.scene.add(this.strikeArc);
-    this.vehicleLighting = new VehicleLighting(this.scene);
+    this.vehicleLighting = new VehicleLighting(this.scene, limitedTextureUnits);
     this.particleMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .65 }), 180);
     this.particleMesh.setColorAt(0, new THREE.Color(0xffffff));
     this.particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -629,6 +628,7 @@ export class GameRenderer {
     this.weapons.clear();
     this.tracks.clear();
     this.vehicleLighting.clear();
+    this.practicalLighting.clear();
     this.helicopterEffects.clear();
     this.watercraftEffects.clear();
     this.vehicleSuspension.clear();
@@ -655,10 +655,10 @@ export class GameRenderer {
     this.weapons.configureQuality(quality);
     const high = quality === 'high';
     // Performance mode renders the scene at three-quarter scale (the HUD stays crisp) and drops the
-    // per-pixel extras: sky reflections, the rim light and the moving street-lamp spot.
+    // per-pixel extras: sky reflections, the rim light and moving shadow maps.
+    // Nearby practical lamps and vehicle signals keep casting real light in both modes.
     this.renderer.setPixelRatio(high ? Math.min(devicePixelRatio, 1.75) : Math.min(devicePixelRatio, 1) * .75);
     this.lighting.setReflections(high);
-    this.streetLamp.visible = high;
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.renderer.shadowMap.enabled = quality === 'high';
     this.bloom.enabled = quality === 'high';
@@ -1112,8 +1112,9 @@ export class GameRenderer {
     this.updateCamera(Math.sin(time * 74) * shake);
     this.atmosphere.update(climate, state.time, this.focus, this.viewHeight, this.canvas.height, this.quality === 'low', this.reducedMotion, this.reducedFlashes, titleMode ? undefined : state.player, !titleMode&&!state.city.freeRoam&&regionalMorning(state.regional), !titleMode&&isDecember(state.regional?.finale));
     frameSun(this.sun, this.camera, this.focus, this.surfaceUniforms);
-    this.lightNearestStreetLamp(displayedPosition);
-    this.vehicleLighting.update(state, this.actors, displayedPosition, playableWorld(state,WORLD), dt, this.quality, titleMode);
+    this.practicalLighting.update(this.focus, dt, this.quality, !!state.yard || !!yardFloor);
+    this.vehicleLighting.update(state, this.actors, displayedPosition, playableWorld(state,WORLD), dt, this.quality,
+      titleMode || !!state.yard || !!yardFloor, this.reducedFlashes, this.reducedMotion);
     this.trafficControls.update(playableWorld(state, WORLD), state.time, this.groundViewBounds(), !!state.yard || !!yardFloor || farShore);
     if (railExterior && state.rail) this.trains.update(state.rail, displayedPosition, state.time, alpha,
       { quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
@@ -1179,26 +1180,6 @@ export class GameRenderer {
     }
     if (!this.preparedImpacts.has(this.quality)) this.prepareImpactEffects();
     this.composer.render(dt);
-  }
-
-  private lightNearestStreetLamp(position: Vec2): void {
-    let nearest = Infinity, second = Infinity, fixture;
-    const lamp = this.streetLamp;
-    lamp.intensity = 0;
-    if (this.quality !== 'high') return;
-    for (const source of this.city.streetLamps) {
-      const dist2 = (source.x - position.x) ** 2 + (source.z - position.z) ** 2;
-      if (dist2 < nearest) { second = nearest; nearest = dist2; fixture = source; }
-      else if (dist2 < second) second = dist2;
-    }
-    if (!fixture || nearest > 21 * 21) return;
-    const distance = Math.sqrt(nearest);
-    // The baked lights overlap. Fade the additional moving shadow to zero where two fixtures exchange priority.
-    const weight = (1 - THREE.MathUtils.smoothstep(distance, 12, 21)) * THREE.MathUtils.smoothstep(Math.sqrt(second) - distance, 0, 5);
-    lamp.position.set(fixture.x, fixture.height, fixture.z);
-    lamp.target.position.set(fixture.x, .05, fixture.z);
-    lamp.color.setHex(fixture.color); lamp.intensity = 112 * weight;
-    lamp.shadow.needsUpdate = weight > .004;
   }
 
   project(x: number, z: number, y = 0): { x: number; y: number; visible: boolean } {
@@ -1270,6 +1251,7 @@ export class GameRenderer {
     this.yardSet?.dispose();
     this.fridayFreight?.dispose();
     this.vehicleLighting.dispose();
+    this.practicalLighting.dispose();
     this.helicopterEffects.dispose();
     this.watercraftEffects.dispose();
     this.trains.dispose();
@@ -1298,7 +1280,7 @@ export class GameRenderer {
     disposeModel(this.mara);
     if(this.kian)disposeModel(this.kian);
     for (const pass of this.composer.passes) pass.dispose();
-    this.composer.dispose(); this.sun.shadow.dispose(); this.streetLamp.shadow.dispose(); this.lighting.dispose();
+    this.composer.dispose(); this.sun.shadow.dispose(); this.lighting.dispose();
     const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
     this.scene.traverse(obj => { if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) { geometries.add(obj.geometry); (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach(m => materials.add(m)); } });
     geometries.forEach(geometry => geometry.dispose()); materials.forEach(material => material.dispose());
