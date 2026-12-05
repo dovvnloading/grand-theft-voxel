@@ -10,7 +10,7 @@ import { END_BEATS, endMission, endTitle, isFarShore } from './regions/finale';
 import { regionAt } from './regions/world';
 import { TEST_DONE } from './siren-test';
 import { ARCHIVE_PROFILE_PREFIXES, UNREADABLE_PREFIX, archiveSelectionNeedsRecovery, campaignPrefix, getArchiveSelectionToken, getCurrentArchivePrefix,
-  isKnownCampaignPrefix, readArchiveSelection, selectCurrentShift, storageKeys, type SaveStorage } from './storage';
+  checkpointSavedAt, isKnownCampaignPrefix, readArchiveSelection, selectCurrentShift, storageKeys, type SaveStorage } from './storage';
 
 export const ARCHIVE_MAX_FILE_BYTES = 6 * 1024 * 1024;
 export const ARCHIVE_NAME_LIMIT = 64;
@@ -327,7 +327,7 @@ export function readRecoveryArchive(storage: SaveStorage, world: WorldDefinition
     const raw = storage.getItem(effective + generation);
     if (raw === null) return { id, generation, name: archiveName, status: 'empty', token: null };
     try {
-      const captured = captureFrom(storage, world, effective, archiveName, 0, generation);
+      const captured = captureFrom(storage, world, effective, archiveName, checkpointSavedAt(storage, effective, raw), generation);
       if (storage.getItem(effective + generation) !== raw) fail('This checkpoint changed while it was read. Refresh Saved games.');
       return { id, generation, name: archiveName, status: 'ready', token: raw, bundle: captured.bundle, summary: summaryFrom(captured.bundle, captured.active) };
     } catch (error) { return { id, generation, name: archiveName, status: 'corrupt', token: raw, error: message(error) }; }

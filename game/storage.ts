@@ -267,6 +267,25 @@ function preserveUnreadable(storage: SaveStorage, raw: string): void {
   throw new Error('Could not preserve an unreadable checkpoint.');
 }
 
+/** Autosave times sit beside the checkpoints, keyed by a fingerprint of each copy, so the saved bytes never change. */
+const SAVED_AT_SUFFIX = 'saved-at';
+const checkpointHash = (raw: string): string => {
+  let hash = 2166136261;
+  for (let i = 0; i < raw.length; i++) hash = Math.imul(hash ^ raw.charCodeAt(i), 16777619);
+  return (hash >>> 0).toString(16) + ':' + raw.length.toString(36);
+};
+function readSavedAt(storage: SaveStorage, prefix: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(storage.getItem(prefix + SAVED_AT_SUFFIX) ?? '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
+  } catch { return {}; }
+}
+/** When this exact checkpoint copy was autosaved, or 0 for copies made before times were kept. */
+export function checkpointSavedAt(storage: SaveStorage, prefix: string, raw: string): number {
+  const time = readSavedAt(storage, prefix)[checkpointHash(raw)];
+  return typeof time === 'number' && Number.isSafeInteger(time) && time > 0 ? time : 0;
+}
+
 const recentCheckpoints=new WeakMap<WorldDefinition,readonly string[]>();
 /** Validate the actual bytes before rotating. Only loading a slot needs a running city. */
 export function storeCheckpoint(storage: SaveStorage, state: GameState, world: WorldDefinition, prefix = SAVE_PREFIX): void {
@@ -289,4 +308,13 @@ export function storeCheckpoint(storage: SaveStorage, state: GameState, world: W
   storage.setItem(prefix + '0', snapshot);
   recentCheckpoints.set(world,[snapshot,...valid.slice(0,2)]);
   if (shiftPrefixes.includes(prefix)) storage.setItem(LAST_SHIFT_KEY, prefix);
+  // The time is display-only: failing to write it never undoes the checkpoint above.
+  try {
+    const before = readSavedAt(storage, prefix), times: Record<string, number> = { [checkpointHash(snapshot)]: Date.now() };
+    for (const raw of valid.slice(0, 2)) {
+      const key = checkpointHash(raw), time = before[key];
+      if (!(key in times) && typeof time === 'number' && Number.isSafeInteger(time) && time > 0) times[key] = time;
+    }
+    storage.setItem(prefix + SAVED_AT_SUFFIX, JSON.stringify(times));
+  } catch { /* These copies show no save time. */ }
 }

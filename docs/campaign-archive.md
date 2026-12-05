@@ -66,7 +66,7 @@ Every game on `dovvnloading.github.io` shares one browser storage quota of about
 | Component | Responsibility |
 | --- | --- |
 | [`save-archive.ts`](../game/save-archive.ts) | Save-file validation, summaries, slots, family capture, backups, storage headroom, staged activation and in-place selection. |
-| [`storage.ts`](../game/storage.ts) | Autosave rotation, the Continue selection record and ferry/postgame storage. |
+| [`storage.ts`](../game/storage.ts) | Autosave rotation and save times (`<prefix>saved-at`, keyed by a fingerprint of each copy, so the save bytes never change), the Continue selection record and ferry/postgame storage. |
 | [`archive-controller.ts`](../game/archive-controller.ts) | Read/write orchestration, import, export, backups and stale-record handling. |
 | [`archive-lock.ts`](../game/archive-lock.ts) | Cross-tab coordination for save changes. |
 | [`ui-save-archive.ts`](../game/ui-save-archive.ts) and [`save-archive.css`](../game/save-archive.css) | The Save / Load screen in the shared printed-menu style. |
