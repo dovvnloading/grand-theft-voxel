@@ -190,7 +190,9 @@ export function settleLongRecord(s: GameState, run: RareRun, record: RareRecord,
   const long = record.long ??= freshLongRecord(def);
   long.chapters.push({ chapter: run.episode, outcome: key, terminal, payout: amount });
   long.suspended = null; long.readyAt = -1;
+  // A saved recap line holds at most 300 characters: a longer chapter summary keeps its opening and loses its tail.
   long.recap = [...long.recap, `Chapter ${run.episode + 1} · ${outcome}`, ...(run.long?.notes ?? [])]
+    .map(line => line.length > 300 ? `${line.slice(0, 299)}…` : line)
     .filter((line, index, all) => all.indexOf(line) === index).slice(-12);
   record.outcome = outcome; record.known = true; record.visits++;
   record.episode = run.episode + 1;

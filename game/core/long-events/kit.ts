@@ -102,8 +102,9 @@ export function say(c: LongCtx, cue: string, options: { repeat?: boolean; urgent
   return true;
 }
 /** Essential facts enter the durable recap the moment they commit, independent of audio. */
-export function note(c: LongCtx, text: string): void {
-  const notes = c.run.long!.notes;
+export function note(c: LongCtx, raw: string): void {
+  // A saved note holds at most 300 characters.
+  const notes = c.run.long!.notes, text = raw.length > 300 ? `${raw.slice(0, 299)}…` : raw;
   if (notes.includes(text)) return;
   notes.push(text);
   if (notes.length > 8) notes.splice(0, notes.length - 8);

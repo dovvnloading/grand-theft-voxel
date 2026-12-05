@@ -503,6 +503,83 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
       for(let i=0;i<7;i++){const x=-3.6+i*1.2;b(x,.81,-.24,.26,.02,.26,0xf4f1ea);b(x+.2,.85,-.14,.07,.1,.07,paper);}
       for(const x of [-2.4,0,2.4]){b(x,.83,.16,.56,.05,.3,sponsored?steel:0xd8cdb6);b(x-.1,.88,.16,.18,.06,.14,0x9a5b3d);b(x+.14,.875,.16,.16,.05,.12,0x6e8d54);}
       break;}
+    case 'harbor-lamp':
+      // A cast harbor-board lamp: the plate on the post says whose it is, whatever Basil says.
+      b(0,.14,0,.52,.28,.52,iron);b(0,.34,0,.36,.14,.36,iron);b(0,2.1,0,.15,3.6,.15,iron);b(0,3.92,0,.5,.07,.5,iron);
+      b(0,4.17,0,.4,.44,.4,variant==='off'?0x5c5e5c:0xf3dfb4);for(const [x,z] of [[-.2,-.2],[.2,-.2],[-.2,.2],[.2,.2]] as const)b(x,4.17,z,.05,.46,.05,iron);
+      b(0,4.43,0,.54,.08,.54,iron);b(0,4.52,0,.14,.12,.14,iron);b(0,1.62,-.085,.16,.1,.01,paper);b(0,1.62,-.092,.09,.035,.005,rubber);break;
+    case 'lease-placard':{
+      // Basil's lease placard on a post. 'amended' strikes PERMANENT and adds the rota; 'corrected' is the honest notice.
+      b(0,.8,0,.1,1.6,.1,steel);b(0,1.75,0,1.16,.8,.06,wood);b(0,1.75,-.035,1.06,.7,.01,paper);
+      if(variant==='corrected'){b(0,1.75,-.045,1.0,.64,.01,0xf2efe8);b(0,1.98,-.05,.86,.08,.01,rubber);for(let i=0;i<5;i++)b(-.06,1.85-i*.1,-.05,.76,.025,.008,rubber);break;}
+      b(0,1.98,-.045,.96,.14,.01,accent);b(0,1.98,-.052,.7,.05,.006,paper);for(let i=0;i<3;i++)b(-.04,1.79-i*.11,-.045,.8,.035,.01,rubber);
+      if(variant==='amended'){b(0,1.98,-.058,1.0,.035,.006,red,.12);b(0,1.5,-.05,.96,.2,.01,0xece6d6);for(let i=0;i<2;i++)b(-.05,1.54-i*.07,-.058,.72,.02,.005,rubber);}
+      break;}
+    case 'sales-desk':{
+      // Basil's folding desk: clipboard, cash tin, a stand-up card. 'claims' lays every card and the open tin out to be counted.
+      table(1.4,.7,.78);b(0,.45,.33,1.36,.5,.02,accent);b(-.2,.47,.345,.6,.12,.006,paper);
+      b(-.42,.86,-.02,.3,.02,.4,0xd8cdb6);b(-.42,.88,-.18,.11,.03,.05,steel);
+      if(variant==='claims'){
+        for(const x of [-.12,.08,.28])b(x,.855,.16,.16,.008,.11,paper);b(.08,.86,.16,.12,.004,.03,red);b(.28,.86,.16,.12,.004,.03,red);
+        b(.38,.9,-.1,.32,.12,.22,steel);b(.38,1.03,-.22,.32,.2,.02,steel,.25);b(.38,.97,-.1,.26,.02,.17,0x8a9a7a);
+      }else{b(.36,.9,-.05,.32,.12,.22,accent);b(.36,.97,-.05,.3,.02,.2,steel);b(.05,.96,.15,.3,.2,.02,paper,.15);}
+      break;}
+    case 'pitch-mark':{
+      // A painted bay: three solid sides and a dashed front edge to the walkway. 'numbered' adds the stencilled number.
+      const paint=variant==='faded'?0xbdb8ab:0xe8e4d8;
+      b(0,.012,-1.7,3.2,.008,.08,paint);for(const x of [-1.6,1.6])b(x,.012,0,.08,.008,3.4,paint);
+      for(let i=0;i<4;i++)b(-1.2+i*.8,.012,1.7,.42,.008,.08,paint);
+      if(variant==='numbered')b(0,.013,1.05,.42,.008,.56,paint);break;}
+    case 'pitch-line':
+      // Basil's painted boundary across the walkway: the ferry queue stands on it twice a day.
+      b(0,.012,0,.1,.008,5,red);for(let i=0;i<4;i++)b(.22,.012,-1.8+i*1.2,.2,.008,.5,red);break;
+    case 'pitch-board':{
+      // A numbered plywood pitch board on two legs. Digits are painted seven-segment strokes.
+      const face=0xece6d6,s=.24,t=.06;
+      const digit=(n:number,x:number,y:number,z:number,color:number)=>{
+        const on:Record<number,string>={1:'bc',2:'abged',3:'abgcd'},seg=on[n]??'';
+        if(seg.includes('a'))b(x,y+2*s,z,s,t,.01,color);if(seg.includes('g'))b(x,y+s,z,s,t,.01,color);if(seg.includes('d'))b(x,y,z,s,t,.01,color);
+        if(seg.includes('b'))b(x+s/2,y+1.5*s,z,t,s,.01,color);if(seg.includes('c'))b(x+s/2,y+.5*s,z,t,s,.01,color);
+        if(seg.includes('e'))b(x-s/2,y+.5*s,z,t,s,.01,color);if(seg.includes('f'))b(x-s/2,y+1.5*s,z,t,s,.01,color);};
+      if(variant==='stack'){for(let i=0;i<3;i++)b(0,.06+i*.06,0,.9,.05,1.1,i===2?face:wood);b(0,.1,.6,.9,.2,.08,wood);break;}
+      if(variant==='down'){b(0,.55,.05,.9,1.1,.05,wood,0);b(0,.04,-.25,.9,.08,.5,iron);break;}
+      for(const x of [-.38,.38])b(x,.7,.04,.07,1.4,.07,wood);b(0,1.05,0,.92,.92,.05,wood);
+      if(variant==='turned'){b(0,1.05,-.03,.84,.84,.01,0xd8cdb6);b(0,1.32,-.04,.7,.12,.006,rubber);for(let i=0;i<3;i++)b(-.05,1.1-i*.12,-.04,.6,.03,.005,rubber);break;}
+      if(variant==='gilt'){b(0,1.05,-.04,.96,.96,.02,0x2c2f33);b(0,1.33,-.052,.7,.1,.006,paper);for(let i=0;i<3;i++)b(0,1.12-i*.1,-.052,.6,.025,.005,0xd8cdb6);b(0,.62,-.052,.96,.04,.006,red);break;}
+      b(0,1.05,-.03,.84,.84,.01,face);
+      const n=variant.startsWith('n3')?3:variant==='n1'?1:2;
+      if(variant==='n3-two'){digit(3,0,.78,-.04,0xc9c2b2);b(0,1.02,-.045,.42,.56,.006,0xf4f1ea);digit(2,0,.8,-.05,rubber);}
+      else digit(n,0,.8,-.04,rubber);
+      if(variant==='n1')b(0,1.4,-.045,.84,.1,.006,accent);
+      if(variant==='rota'){b(.3,.82,-.05,.26,.32,.006,paper);for(let i=0;i<4;i++)b(.3,.94-i*.07,-.056,.2,.015,.004,rubber);}
+      break;}
+    case 'workbench':{
+      // Iona's portable bench: vise at one end, a radio mid-repair, tools on the rail. 'worn' carries the dent it got.
+      table(1.4,.7,.85);b(0,.32,0,1.3,.05,.6,wood);b(-.55,.99,-.18,.24,.2,.2,iron);b(-.55,1.02,-.32,.05,.05,.3,steel);
+      b(.28,.96,.04,.36,.2,.24,0x6b5444);b(.28,.96,-.085,.24,.13,.01,0xd8cdb6);b(.4,1.09,.1,.02,.12,.02,steel);
+      for(const x of [-.1,.02,.14])b(x,.93,.25,.03,.02,.16,x>0?steel:iron);
+      if(variant==='worn'){b(.05,.925,-.05,.8,.01,.035,rubber,.45);b(-.3,.91,.18,.25,.03,.2,0x5f5f5f);}break;}
+    case 'hand-trolley':{
+      // A two-wheeled sack truck. 'wobbly' is Basil's, with a wheel on backwards; 'loaded' carries a crate.
+      for(const x of [-.22,.22])b(x,.62,0,.05,1.24,.05,steel);b(0,.04,-.13,.52,.03,.26,steel);b(0,1.24,0,.5,.05,.05,rubber);b(0,.75,.02,.44,.03,.03,steel);
+      b(-.29,.15,.1,.07,.3,.3,rubber,variant==='wobbly'?.55:0);b(.29,.15,.1,.07,.3,.3,rubber);
+      if(variant==='loaded')b(0,.38,-.06,.42,.42,.3,0x9c8f7a);break;}
+    case 'coffee-cart':
+      // Teodor's coffee cart: urn, cups, an awning with a red hem, and a push handle.
+      for(const x of [-.55,.55])b(x,.2,.3,.08,.4,.4,rubber);b(0,.72,0,1.3,.72,.72,0x7b5a44);b(0,.73,-.365,1.1,.5,.01,0xd8cdb6);b(0,1.1,0,1.36,.05,.78,wood);
+      b(-.36,1.34,0,.3,.42,.3,steel);b(-.36,1.57,0,.2,.06,.2,iron);b(-.2,1.25,-.12,.08,.04,.04,iron);b(.26,1.2,.05,.32,.14,.26,paper);
+      for(const x of [-.63,.63])b(x,1.62,-.32,.04,1.04,.04,steel);b(0,2.15,-.08,1.46,.05,.92,paper);b(0,2.08,-.54,1.46,.12,.02,red);
+      b(.86,.98,0,.06,.06,.66,steel);for(const z of [-.3,.3])b(.76,.98,z,.2,.04,.04,steel);break;
+    case 'grinding-barrow':
+      // Hester's knife-grinder's barrow: one big wheel, a grindstone on its axle, treadle, toolbox and two handles.
+      b(0,.36,.62,.08,.72,.72,rubber);b(0,.36,.62,.1,.2,.2,steel);b(0,.76,0,.72,.08,1.36,wood);
+      b(0,1.08,.14,.14,.52,.52,0x9a9690);b(0,1.08,.14,.2,.08,.08,iron);b(0,1.36,.14,.34,.03,.24,iron);
+      for(const x of [-.32,.32])b(x,.4,-.42,.06,.8,.06,wood);for(const x of [-.26,.26])b(x,.86,-.98,.05,.05,.62,wood);
+      b(0,.2,-.18,.42,.04,.26,iron);b(.24,.88,-.36,.22,.12,.34,0x6b5444);b(-.22,.86,-.4,.12,.1,.2,steel);break;
+    case 'gilt-board':
+      // Gilt's fee board: charcoal face, ivory lettering, a red hem. No ownership implied, it says so.
+      for(const x of [-.62,.62])b(x,.9,0,.08,1.8,.08,steel);b(0,1.55,0,1.42,.92,.06,0x2c2f33);
+      b(0,1.88,-.035,1.2,.12,.01,paper);for(let i=0;i<4;i++)b(-.05,1.68-i*.11,-.035,1.0,.035,.01,0xd8cdb6);b(0,1.12,-.035,1.42,.04,.01,red);break;
     default:table(1.35,.85,.75);b(0,.88,0,.91,.12,.56,paper);b(0,1.01,.1,.32,.18,.23,accent);
   }
   return {base,moving,motion,pivot};
