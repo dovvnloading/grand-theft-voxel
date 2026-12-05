@@ -880,7 +880,9 @@ export class GameUI {
       else if (clearance < 6 && vehicle!.speed > 10) { phase = 'LOW CLEARANCE · CLIMB'; tone = 'caution'; }
       else if (flight.verticalSpeed < -3.5) { phase = 'FAST DESCENT · EASE OFF'; tone = 'caution'; }
       else if (flight.altitude >= FLIGHT_CEILING - 1) { phase = 'FLIGHT CEILING · LEVEL OFF'; tone = 'caution'; }
-      else phase = Math.abs(flight.verticalSpeed) < .6 ? 'ALTITUDE HOLD' : flight.verticalSpeed > 0 ? 'CLIMBING' : 'DESCENDING';
+      else if (flight.stabilizing) phase = 'STABILIZING · HOVER BRAKE';
+      else if (vehicle!.speed < 1.5 && Math.abs(flight.verticalSpeed) < .6) phase = 'HOVER HOLD';
+      else phase =Math.abs(flight.verticalSpeed) < .6 ? 'ALTITUDE HOLD' : flight.verticalSpeed > 0 ? 'CLIMBING' : 'DESCENDING';
       this.refs['flight-phase'].textContent = phase;
       this.refs['flight-instruments'].dataset.tone = tone;
     }

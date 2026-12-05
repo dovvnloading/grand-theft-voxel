@@ -275,7 +275,8 @@ export class InputController {
         moveX = ax;
         moveZ = ay;
         handbrake = this.inHelicopter ? !!buttons[10] : !!buttons[0];
-        if (this.inHelicopter) lift = this.padCollectiveReleased ? Number(!!buttons[0]) - Number(!!buttons[1]) : 0;
+        // A/B remain digital climb/descend; the right stick adds a proportional collective.
+        if (this.inHelicopter) lift = Math.max(-1, Math.min(1, (this.padCollectiveReleased ? Number(!!buttons[0]) - Number(!!buttons[1]) : 0) - ry));
         sprint = !!buttons[0] || !!buttons[10];
         interact ||= !!buttons[3] && !this.lastButtons[3];
         if (this.trafficStopControls) command ||= !!buttons[2] && !this.lastButtons[2];

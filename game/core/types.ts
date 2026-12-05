@@ -55,7 +55,19 @@ export interface VehicleDamageState {
 /** Helicopter skids are measured above the same world-zero as collider heights. */
 export interface HelicopterState {
   altitude: number; previousAltitude: number; verticalSpeed: number;
+  /** Airframe attitude in radians: pitch is nose-down positive, roll is right-bank positive.
+   * Forward acceleration is derived from the actual pitch, so the visible tilt is the thrust. */
   rotor: number; pitch: number; roll: number; grounded: boolean; supportHeight: number;
+  /** Transient flight dynamics; never persisted. */
+  pitchRate?: number; rollRate?: number; yawRate?: number;
+  /** Smoothed lateral assist acceleration (m/s²) used by the hover hold and stabilizer. */
+  lateral?: number;
+  /** Rotor power demand, 0–1, for blade slap, turbine pitch and rotor wash. */
+  load?: number;
+  /** Skid-gear compression in metres (negative is compressed) and its rate. */
+  squash?: number; squashRate?: number;
+  /** The stabilizer is actively braking the aircraft into a hover. */
+  stabilizing?: boolean;
   /** Vertical radar clearance beneath the center; narrow surfaces need not support landing. */
   clearance?: number;
   /** Theft is reported once, and remains claimed across checkpoints. */

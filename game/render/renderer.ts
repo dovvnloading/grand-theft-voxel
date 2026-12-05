@@ -100,7 +100,7 @@ import { nearestTransitDistance, sampleTransitPose, TRANSIT_RAIL_HEIGHT } from '
 import { TrainFleet } from './trains';
 import { TrafficControlSet } from './traffic-controls';
 
-interface Pose { x: number; z: number; heading: number; altitude?: number }
+interface Pose { x: number; z: number; heading: number; altitude?: number; pitch?: number; roll?: number }
 interface Particle { position: THREE.Vector3; velocity: THREE.Vector3; life: number; maxLife: number; size: number; color: THREE.Color }
 interface EncounterView {
   group: THREE.Group; body: THREE.Group; status: THREE.Group;
@@ -626,7 +626,8 @@ export class GameRenderer {
 
   capturePrevious(state: GameState): void {
     this.previous.clear();
-    for (const vehicle of state.vehicles) this.previous.set(vehicle.id, { x: vehicle.x, z: vehicle.z, heading: vehicle.heading, altitude: vehicle.flight?.altitude });
+    for (const vehicle of state.vehicles) this.previous.set(vehicle.id, { x: vehicle.x, z: vehicle.z, heading: vehicle.heading,
+      altitude: vehicle.flight?.altitude, pitch: vehicle.flight?.pitch, roll: vehicle.flight?.roll });
     this.previous.set('player', { x: state.player.x, z: state.player.z, heading: state.player.heading });
   }
 
@@ -974,7 +975,9 @@ export class GameRenderer {
       }
       mesh.rotation.x = 0; mesh.rotation.z = 0;
       if (applyVehicleWorkshop(mesh, entity)) this.lighting.apply(mesh);
-      if (entity.flight) poseHelicopter(mesh, entity, time, this.reducedFlashes, this.reducedMotion);
+      if (entity.flight) poseHelicopter(mesh, entity, time, this.reducedFlashes, this.reducedMotion, {
+        pitch: THREE.MathUtils.lerp(previous.pitch ?? entity.flight.pitch, entity.flight.pitch, alpha),
+        roll: THREE.MathUtils.lerp(previous.roll ?? entity.flight.roll, entity.flight.roll, alpha) });
       else poseVehicle(mesh, entity, time, this.reducedFlashes, vehicleIgnition(entity), this.reducedMotion);
       if (entity === vehicle && ridingBike) this.updateClothingRider(state, entity, mesh);
       if(entity.id===FRIDAY.lift.id&&state.friday)poseForkCarriage(mesh,state.friday.forks);
@@ -1114,8 +1117,14 @@ export class GameRenderer {
     else if (industrialOperating(state)) this.desiredFocus.set((INDUSTRIAL_CRANE.bounds.minX + INDUSTRIAL_CRANE.bounds.maxX) / 2, 0, (INDUSTRIAL_CRANE.bounds.minZ + INDUSTRIAL_CRANE.bounds.maxZ) / 2);
     else if (railRide) this.desiredFocus.set(railRide.x + Math.sin(railRide.heading) * speed * .22,
       railRide.y + .8, railRide.z - Math.cos(railRide.heading) * speed * .22);
-    else this.desiredFocus.set(pos.x + (vehicle?.vx ?? 0) * .48, displayedAltitude * .70, pos.z + (vehicle?.vz ?? 0) * .48);
-    this.focus.lerp(this.desiredFocus, 1 - Math.exp(-(titleMode ? .7 : this.reducedMotion ? 12 : 4.3) * dt));
+    else {
+      // In a slow hover the camera looks ahead of the nose, so a pedal turn reveals where it points.
+      const nose = !this.reducedMotion && vehicle?.flight && displayedAltitude > 2 ? 6 * (1 - THREE.MathUtils.smoothstep(speed, 0, 14)) : 0;
+      this.desiredFocus.set(pos.x + (vehicle?.vx ?? 0) * .48 + Math.sin(vehicle?.heading ?? 0) * nose, displayedAltitude * .70,
+        pos.z + (vehicle?.vz ?? 0) * .48 - Math.cos(vehicle?.heading ?? 0) * nose);
+    }
+    const flying = !!vehicle?.flight && displayedAltitude > 2;
+    this.focus.lerp(this.desiredFocus, 1 - Math.exp(-(titleMode ? .7 : this.reducedMotion ? 12 : flying ? 3.4 : 4.3) * dt));
     this.viewHeight = damp(this.viewHeight, titleMode ? 180 : industrialOperating(state) ? Math.max(64, this.playViewHeight(state, 0)) : this.playViewHeight(state,speed) + displayedAltitude * .32, 2.6, dt);
     const depth = titleMode ? 96 : railRide || displayedAltitude > 4 ? 78 : this.railAwareCameraDepth(displayedPosition,
       streetCameraDepth(displayedPosition, playableWorld(state,WORLD), this.cameraHeight, this.reducedMotion ? 48 : 78));

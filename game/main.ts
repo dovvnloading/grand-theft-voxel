@@ -2033,7 +2033,7 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
     }
     if (car.flight) {
       if (car.flight.rotor > .01) helicopters.push({ id: car.id, x: car.x, z: car.z, altitude: car.flight.altitude,
-        rotor: car.flight.rotor, speed: Math.hypot(car.vx, car.vz), lift: car.flight.verticalSpeed, occupied: car === vehicle });
+        rotor: car.flight.rotor, speed: Math.hypot(car.vx, car.vz), lift: car.flight.verticalSpeed, load: car.flight.load, occupied: car === vehicle });
       continue;
     }
     if (car === vehicle) continue;
