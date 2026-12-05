@@ -150,15 +150,21 @@ function interrupted(s: GameState, w: WorldDefinition, emit: StreetEmit) {
   streetNotice(emit,'neighbor_drop',scene.victim, 'The ' + item(scene) + ' fell on the pavement.');
 }
 /** Only intervening against the identified assailant opens a rescue. Striking the owner breaks it. */
-export function samaritanHit(s: GameState, id: string, byPlayer: boolean, w: WorldDefinition, emit: StreetEmit) {
+/** How a hit relates to a street scene (#87). Only a valid rescue is exempt from ordinary witness reporting. */
+export type SamaritanDisposition = 'rescue' | 'assault' | 'none';
+export function samaritanHit(s: GameState, id: string, byPlayer: boolean, w: WorldDefinition, emit: StreetEmit,
+  source?: string): SamaritanDisposition {
   const scene = s.street.scene;
-  if (!scene) return false;
-  if (id === scene.victim.id) { closeScene(s); return false; }
-  if (id !== scene.offender.id || scene.phase !== 'threat') return false;
-  if (byPlayer && !s.player.vehicleId && gap(s.player,scene.offender) < 12 && streetLineOfSight(s,scene.victim,s.player,w))
+  if (!scene) return 'none';
+  if (id === scene.victim.id) { closeScene(s); return 'none'; }
+  if (id !== scene.offender.id || scene.phase !== 'threat') return 'none';
+  if (byPlayer && source !== 'vehicle' && !s.player.vehicleId && gap(s.player,scene.offender) < 12 && streetLineOfSight(s,scene.victim,s.player,w)) {
     interrupted(s,w,emit);
-  else closeScene(s);
-  return byPlayer;
+    return 'rescue';
+  }
+  closeScene(s);
+  // A hit that misses the rescue conditions is an ordinary assault, reported as usual.
+  return byPlayer ? 'assault' : 'none';
 }
 function action(s: GameState, w: WorldDefinition) {
   const scene = s.street.scene;
