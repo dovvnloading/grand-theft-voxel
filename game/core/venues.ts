@@ -15,6 +15,7 @@ import { pointVehicleContact } from './vehicle-footprint';
 import { POOL_REGULARS, poolRegular, regularPresent } from '../pool-regulars';
 import { POOL_VENUE_ID } from '../pool-types';
 import { spotNightlife } from '../nightlife-events';
+import { nightlifeWeather } from './nightlife';
 import { HOLDUP_TARGETS } from '../holdups';
 import { holdupServiceReason } from './holdups';
 import { regionalMorning } from '../regions/chapter';
@@ -30,9 +31,10 @@ const point = (p: Vec2): Vec2 => ({ x: p.x, z: p.z });
 /** The bill heard inside is the same one advertised outside. Outdoor events keep their own weather status. */
 function roomProgram(venue: VenueDefinition, state: GameState): string | undefined {
   if (!venueNightlifeEnabled(state) || venueNightlifeReason(state, venue)) return;
-  const event = spotNightlife(venue.id, state.time)?.event;
-  return event && !event.outdoors && (event.phase === 'live' || event.phase === 'ending')
-    ? `${event.title} · ${event.description}` : undefined;
+  const place = spotNightlife(venue.id, state.time, nightlifeWeather(state)), event = place?.event;
+  if (event && !event.outdoors && (event.phase === 'live' || event.phase === 'ending'))
+    return `${event.title} · ${event.stageLabel}. ${place?.moment?.description ?? event.description}`;
+  return place && place.energy > .09 ? place.moment?.description : undefined;
 }
 
 export interface VenueHooks {
@@ -279,7 +281,12 @@ function useActivity(s: GameState, venue: VenueDefinition, item: VenueInteractio
     feedback(s, hooks, 'Free play. Stop the moving marker inside the gold window. Walking away cancels the round.');
     return;
   }
-  feedback(s, hooks, item.text);
+  const localNotice = venue.id === 'harbor-hotel' && ['porter', 'register'].includes(item.id)
+    || venue.id === 'sutter-washhouse' && ['machine', 'folding'].includes(item.id)
+    || venue.id === 'vesper-radio' && ['records', 'requests', 'booth'].includes(item.id)
+    || venue.id === 'south-ferry' && ['departures', 'stories'].includes(item.id);
+  const program = localNotice ? roomProgram(venue, s) : undefined;
+  feedback(s, hooks, program ? `${item.text} ${program}` : item.text);
 }
 
 /** The menu can preview anywhere, but money changes hands only at its live counter. */

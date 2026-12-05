@@ -10,7 +10,7 @@ import { venueEmblem } from './venue-sign';
 import { restaurantByVenue, RESTAURANTS } from './food';
 import { restaurantSign } from './restaurant-sign';
 import { nutritionReadout } from './nutrition';
-import { nightlifeDirectory, nightlifeSpotClosedReason, nightlifeVenueStatus } from './ui-nightlife';
+import { nightlifeDirectory, nightlifeEventStatus, nightlifeSpotClosedReason, nightlifeVenueMoment, nightlifeVenueStatus } from './ui-nightlife';
 import { nightlifeFrame } from './nightlife-events';
 import { worldClock } from './world-clock';
 import type { Weather } from './climate';
@@ -101,17 +101,21 @@ export class VenueUI {
     const night = nightlifeFrame(state.time, this.weather);
     const scheduled = enabled ? night.events.filter(event => !nightlifeSpotClosedReason(state, night.spots.find(spot => spot.id === event.spotId)!)) : [];
     const special = scheduled.find(event => event.phase === 'live' || event.phase === 'ending') ?? scheduled.find(event => event.phase === 'upcoming');
+    const nearby = enabled ? night.spots.filter(spot => spot.moment && spot.moment.strength > .15 && !nightlifeSpotClosedReason(state, spot))
+      .sort((a, b) => Math.hypot(a.x - state.player.x, a.z - state.player.z) - Math.hypot(b.x - state.player.x, b.z - state.player.z))[0] : undefined;
     this.refs['venues-clock'].textContent = enabled
       ? `${worldClock(state.time).label} · ${VENUES.filter(venue => !!venue.liveHours && !closures.get(venue.id) && venueIsLive(venue, state.time)).length} live floors`
       : 'Night programs paused for this chapter';
-    this.refs['venues-tonight-summary'].textContent = !enabled ? 'Night programs pause during this chapter · Browse late addresses' : special ? `${special.title} · ${special.phase === 'upcoming' ? 'Later tonight' : 'Happening now'}`
+    this.refs['venues-tonight-summary'].textContent = !enabled ? 'Night programs pause during this chapter · Browse late addresses' : special ? `${special.title} · ${nightlifeEventStatus(special)}`
+      : nearby?.moment ? `${nearby.moment.label} · ${nearby.name}`
       : `${night.spots.filter(spot => spot.phase !== 'quiet' && spot.energy > .12 && !nightlifeSpotClosedReason(state, spot)).length} lively destinations · See tonight’s city guide`;
     const tonight = this.refs['venues-tonight'];
     const focused = document.activeElement instanceof HTMLElement && tonight.contains(document.activeElement) ? document.activeElement : undefined;
-    const focusAction = focused?.dataset.action, focusValue = focused?.dataset.value;
+    const focusAction = focused?.dataset.action, focusValue = focused?.dataset.value, focusRoute = focused?.dataset.nightlifeRoute;
     tonight.innerHTML = nightlifeDirectory(state, this.weather, reason);
     if (this.filterValue === 'tonight' && focusAction && focusValue) {
-      [...tonight.querySelectorAll<HTMLElement>('[data-action]')].find(button => button.dataset.action === focusAction && button.dataset.value === focusValue)?.focus({ preventScroll: true });
+      [...tonight.querySelectorAll<HTMLElement>('[data-action]')].find(button => focusRoute ? button.dataset.nightlifeRoute === focusRoute
+        : button.dataset.action === focusAction && button.dataset.value === focusValue)?.focus({ preventScroll: true });
     }
     this.refs['venue-route-note'].textContent = reason ?? (!enabled
       ? 'Night programs are paused during this chapter. Public rooms retain their usual access rules.' : this.filterValue === 'tonight'
@@ -152,7 +156,7 @@ export class VenueUI {
     const body = nutritionReadout(state);
     this.refs['venue-body-condition'].textContent = `${body.weightKg.toFixed(1)} kg · ${body.condition} · ${Math.round(body.fullness)}% full`;
     this.refs['venue-room-note'].textContent = visit.activity === 'dance' ? 'On the floor. Move when you’re ready to leave.'
-      : visit.activity === 'listen' ? 'Take a moment. Move to keep exploring.' : venue.subtitle;
+      : visit.activity === 'listen' ? 'Take a moment. Move to keep exploring.' : nightlifeVenueMoment(state, venue.id, this.weather) ?? venue.subtitle;
     const till = tills.get(venue.id), reported = !!till && state.holdups.pending?.targetId === till.id;
     this.refs['venue-plan-legend'].textContent = till ? 'Explore / $ Cash till / EXIT south' : 'Explore / EXIT at the south door';
     const signature = `${venue.id}:${visit.x.toFixed(1)}:${visit.z.toFixed(1)}:${state.player.heading.toFixed(1)}:${reported}`;

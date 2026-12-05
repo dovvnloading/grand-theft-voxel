@@ -49,7 +49,7 @@ import { END_SITES, isFarShore } from './regions/finale';
 import { ISLAND_ATTRACTIONS, ISLAND_NAME } from './vacation-island';
 import { WORLD } from './world';
 import { nightlifeFrame, nightlifeHoursLabel } from './nightlife-events';
-import { nightlifeEventStatus, nightlifeSpotClosedReason, nightlifeSpotSigns, nightlifeSpotStatus } from './ui-nightlife';
+import { nightlifeEventStatus, nightlifeProgramNext, nightlifeSpotClosedReason, nightlifeSpotSigns, nightlifeSpotStatus } from './ui-nightlife';
 import type { Weather } from './climate';
 
 export type AtlasCategory = 'story' | 'services' | 'shops' | 'travel' | 'activities' | 'personal';
@@ -188,12 +188,15 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
     const hours = venue.liveHours?.map(hour => `${String(hour).padStart(2, '0')}:00`).join('–');
     const afterHours = nightlifeEnabled ? afterHoursBill.spots.find(spot => spot.venueId === venue.id) : undefined;
     const show = afterHours?.event;
+    const venueNightNote = !reason && afterHours ? [show ? `Tonight: ${show.description}` : '',
+      afterHours.moment && afterHours.moment.strength > .15 ? `${afterHours.moment.label}. ${afterHours.moment.description}` : '',
+      show ? nightlifeProgramNext(show, state.time) : ''].filter(Boolean).join(' ') : '';
     const nightStatus = afterHours ? show && show.phase !== 'finished'
       ? `${nightlifeEventStatus(show)} · ${show.title} · ${nightlifeHoursLabel(show.hours)}`
       : `${nightlifeSpotStatus(afterHours)} · Night crowd ${nightlifeHoursLabel(afterHours.hours)}` : undefined;
     add({ id: `venue:${venue.id}`, name: venue.name, category: restaurant ? 'services' : retailer ? 'shops' : 'activities',
       position, district: districtName(venue.districtId), icon: venueEmblem(venue),
-      description: `${venue.address}. ${restaurant ? `${restaurant.specialty}. ${restaurant.menu.length} choices from $${Math.min(...restaurant.menu.map(item => item.price))}.` : venue.description}${show && !reason ? ` Tonight: ${show.description}` : ''}`,
+      description: `${venue.address}. ${restaurant ? `${restaurant.specialty}. ${restaurant.menu.length} choices from $${Math.min(...restaurant.menu.map(item => item.price))}.` : venue.description}${venueNightNote ? ` ${venueNightNote}` : ''}`,
       status: reason ? 'CLOSED' : nightStatus ?? (restaurant ? 'RESTAURANT · WALK IN' : retailer ? 'LOTTERY & LOCAL SHOP' : hours ? !nightlifeEnabled ? 'NIGHT PROGRAM PAUSED · ROOM OPEN' : venueIsLive(venue, state.time) ? `LIVE NOW · ${hours}` : `LIVE ${hours} · ROOM OPEN` : 'PUBLIC ROOM · OPEN'),
       available: !reason, ...(reason ? { unavailableReason: reason } : {}) });
   }
@@ -202,9 +205,11 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
     if (spot.venueId) continue;
     const reason = nightlifeSpotClosedReason(state, spot);
     const show = nightlifeEnabled && !reason ? spot.event : undefined;
+    const moment = nightlifeEnabled && !reason && spot.moment && spot.moment.strength > .15 ? spot.moment : undefined;
+    const nextStage = show ? nightlifeProgramNext(show, state.time) : undefined;
     add({ id: `nightlife:${spot.id}`, name: spot.name, category: 'activities', position: spot,
       district: spot.district, icon: nightlifeSpotSigns[spot.kind],
-      description: `${spot.description} Night crowd: ${nightlifeHoursLabel(spot.hours)}.${show ? ` Tonight: ${show.title}. ${show.description}` : ' Special performances rotate across the city.'} Park on the city side and follow the promenade on foot.`,
+      description: `${spot.description} Night crowd: ${nightlifeHoursLabel(spot.hours)}.${show ? ` Tonight: ${show.title}. ${show.description}` : ' Special performances rotate across the city.'}${moment ? ` ${moment.label}. ${moment.description}` : ''}${nextStage ? ` ${nextStage}.` : ''} Park on the city side and follow the promenade on foot.`,
       status: reason ? 'REGION NOT YET OPEN' : !nightlifeEnabled ? 'NIGHT PROGRAM PAUSED'
         : show && show.phase !== 'finished' ? `${nightlifeEventStatus(show)} · ${show.title} · ${nightlifeHoursLabel(show.hours)}`
         : `${nightlifeSpotStatus(spot)} · ${nightlifeHoursLabel(spot.hours)}`,

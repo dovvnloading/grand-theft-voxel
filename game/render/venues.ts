@@ -22,8 +22,10 @@ import { BankSet, dressBank } from './bank-interior';
 import { InteriorReflections, roomProjector } from './interior-reflections';
 import { PoolTableView } from './pool-table';
 import { POOL_VENUE_ID, type PoolPresentation, type PoolSide } from '../pool-types';
-import { spotNightlife } from '../nightlife-events';
-import { eveningGuests, type EveningGuest } from './nightlife-interiors';
+import { spotNightlife, type NightlifeEventFrame } from '../nightlife-events';
+import { nightlifeWeather } from '../core/nightlife';
+import { eveningGuests, nightlifeResidentRoutine, type EveningGuest, type EveningGesture } from './nightlife-interiors';
+import { VenueNightDetails } from './nightlife-room-details';
 
 type Rig={root:THREE.Bone;leftArm:THREE.Bone;rightArm:THREE.Bone;leftLeg:THREE.Bone;rightLeg:THREE.Bone};
 type Resident={body:THREE.Group;definition:EveningGuest;floor:number;phase:number;seat:number;forward:number;fade?:THREE.Material[]};
@@ -95,35 +97,76 @@ function fitSeatedCharacter(body:THREE.Group,surface:number,floor:number,scale:n
   legs.name='seated-legs';legs.castShadow=true;legs.receiveShadow=true;body.add(legs);
   return hip-.78;
 }
-function poseResident(item:Resident,time:number,live:boolean,reducedMotion:boolean,energy=0,showLive=false):void{
+function poseResident(item:Resident,time:number,live:boolean,reducedMotion:boolean,energy=0,showLive=false,program?:NightlifeEventFrame):void{
   const {body,definition:r,phase}=item;
   const occupancy=r.evening?THREE.MathUtils.smoothstep(energy,r.evening.threshold,r.evening.threshold+.09):1;
   body.visible=(!r.nightOnly||live)&&occupancy>.001;if(!body.visible)return;
   if(item.fade)for(const material of item.fade){material.opacity=occupancy;material.depthWrite=occupancy>.98;}
   const t=reducedMotion?phase:time;body.position.set(r.x+Math.sin(r.heading)*item.forward,item.floor,r.z-Math.cos(r.heading)*item.forward);body.rotation.y=-r.heading;poseCharacter(body,0,0);
   const rig=body.userData.characterRig as Rig|undefined;if(!rig)return;
-  if(r.role==='dancer'&&live){poseDancer(body,t,phase,reducedMotion);return;}
+  const interval=!!program&&['doors','interval','last-orders','closing'].includes(program.stage);
+  if(r.role==='dancer'&&live&&!interval){poseDancer(body,t,phase,reducedMotion);return;}
   if(r.pose==='seated'){
     rig.root.position.y=item.seat;rig.leftArm.rotation.set(.44,0,-.08);rig.rightArm.rotation.set(.53,0,.06);
   }else if(r.pose==='working'||r.role==='staff'||r.role==='musician'){
     const busy=Math.sin(t*.57+phase);rig.leftArm.rotation.set(.68+busy*.08,-.14,-.12);rig.rightArm.rotation.set(.83-busy*.10,.10,.09);rig.root.rotation.set(-.025,0,.012*busy);
   }else{const breathe=Math.sin(t*.65+phase);rig.root.rotation.z=.012*breathe;if(Math.sin(phase)>0){rig.rightArm.rotation.set(.62+breathe*.03,0,.12);rig.leftArm.rotation.z=-.055;}}
-  if(r.evening){
+  const gesture=r.evening?.gesture??r.routine;
+  if(gesture){
     const cycle=reducedMotion?phase:(time+phase*3)%13;
-    if(r.evening.gesture==='supper'){
+    if(gesture==='supper'){
       const sip=cycle>8?Math.sin((cycle-8)/5*Math.PI):0;
       rig.rightArm.rotation.set(.72+sip*.63,-.18,.13);rig.leftArm.rotation.set(.53,0,-.10);
-    }else if(r.evening.gesture==='cabinet'){
+    }else if(gesture==='cabinet'){
       rig.leftArm.rotation.set(.82,0,-.07);rig.rightArm.rotation.set(.77+(reducedMotion?0:Math.sin(time*4+phase)*.055),0,.07);
-    }else if(r.evening.gesture==='audience'){
-      const applause=showLive&&(t+phase*.22)%46>41;
+    }else if(gesture==='audience'){
+      const applause=showLive&&(program?program.stage==='encore'||program.stage==='interval'&&program.stageProgress<.14
+        :(t+phase*.22)%46>41);
       if(applause){const clap=reducedMotion?0:Math.sin(time*6+phase)*.09;
         rig.leftArm.rotation.set(.98,-.12,.21+clap);rig.rightArm.rotation.set(.98,.12,-.21-clap);}
+    }else if(gesture==='reading'||gesture==='records'){
+      const turn=cycle>10?Math.sin((cycle-10)/3*Math.PI):0;
+      rig.leftArm.rotation.set(.86,-.10,.16);rig.rightArm.rotation.set(.96+turn*.12,.10,-.10-turn*.12);
+      rig.root.rotation.x=.028;
+    }else if(gesture==='folding'){
+      const fold=reducedMotion?.5:(Math.sin(time*.95+phase)+1)/2;
+      rig.root.rotation.x=.045;rig.leftArm.rotation.set(.86+fold*.18,-.18,.13);
+      rig.rightArm.rotation.set(.89+(1-fold)*.20,.17,-.13);
+    }else if(gesture==='travel'){
+      const check=cycle>9?Math.sin((cycle-9)/4*Math.PI):0;
+      rig.leftArm.rotation.set(.50+check*.32,0,-.08);rig.rightArm.rotation.set(.56+check*.43,.12,.12);
+      rig.root.rotation.y=(reducedMotion?0:Math.sin(time*.22+phase))*.025;
     }else{
       rig.root.rotation.y=.035*Math.sin(t*.38+phase);
       if(cycle<4)rig.rightArm.rotation.set(.65,.12,.28+(reducedMotion?0:Math.sin(time*1.1+phase)*.08));
     }
   }
+}
+
+function guestHandProp(body:THREE.Group,gesture:EveningGesture,index:number):void{
+  const hand=(body.userData.characterRig as Rig).rightArm;
+  if(gesture==='supper'){
+    const cup=new THREE.Mesh(new THREE.BoxGeometry(.14,.17,.14),new THREE.MeshStandardMaterial({color:0xe4d9d1,roughness:.45}));
+    cup.name='evening-coffee-cup';cup.position.set(0,-.49,-.075);hand.add(cup);return;
+  }
+  if(!['reading','records','travel','folding'].includes(gesture))return;
+  const parts:THREE.BufferGeometry[]=[];
+  const piece=(x:number,y:number,z:number,w:number,h:number,d:number,paint:number)=>{
+    const geometry=new THREE.BoxGeometry(w,h,d).translate(x,y,z),color=new THREE.Color(paint);
+    const colors=new Float32Array(geometry.getAttribute('position').count*3);
+    for(let i=0;i<colors.length;i+=3){colors[i]=color.r;colors[i+1]=color.g;colors[i+2]=color.b;}
+    geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));parts.push(geometry);
+  };
+  const w=gesture==='travel'?.18:gesture==='reading'?.43:.34,d=gesture==='travel'?.12:.29;
+  const color=gesture==='folding'?[0xc5bdcf,0x91a0b6,0xc1979d][index%3]:gesture==='records'?0x987aa9:0xe6dce0;
+  piece(0,0,0,w,gesture==='folding'?.055:.024,d,color);
+  if(gesture==='folding')piece(0,.03,d*.2,w*.84,.008,.023,0xf0e5ed);
+  else if(gesture==='records'){
+    piece(0,.016,0,w*.63,.012,d*.68,0x393443);piece(0,.025,0,.06,.008,.06,0xc3abd9);
+  }else for(let row=0;row<3;row++)piece(-w*.03,.016,-d*.27+row*d*.22,w*.69,.008,.014,0x616171);
+  const geometry=mergeGeometries(parts,false)!;parts.forEach(part=>part.dispose());
+  const prop=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.88}));
+  prop.name=`evening-${gesture}-prop`;prop.position.set(-.06,-.48,-.10);hand.add(prop);
 }
 
 /** The scene is scoped to one room and released on departure, including all map textures. */
@@ -156,6 +199,7 @@ export class VenueInterior {
   private cueGeometry=new THREE.RingGeometry(.26,.31,4);
   private lastLive:boolean|undefined;
   private pool?:PoolTableView;
+  private nightDetails?:VenueNightDetails;
   /** The pool controller's presentation, set by the renderer each frame. */
   poolView:PoolPresentation|null=null;
   constructor(){
@@ -184,6 +228,7 @@ export class VenueInterior {
       this.bank=new BankSet(this.scene,v,this.cueGeometry,this.cashCueMaterial);
     }
     kit.finish(this.shell);
+    this.nightDetails=new VenueNightDetails(this.shell,v);
     this.danceFloor=buildDanceFloor(v);if(this.danceFloor)this.shell.add(this.danceFloor);
     this.roomBounds.setFromObject(this.shell);this.framingKey='';
     const extent=Math.max(v.width,v.depth)/2+2;Object.assign(this.key.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,near:.5,far:40});this.key.shadow.camera.updateProjectionMatrix();
@@ -195,7 +240,7 @@ export class VenueInterior {
     }
     this.practicals.push(addLight(0x9fc7cd,18,0,2.65,-v.depth*.44,9));
     if(colored){this.accents.push(addLight(v.palette.accent,75,-v.width*.31,3.0,-v.depth*.26,Math.max(9,v.width*.6)));this.accents.push(addLight(v.style==='disco'?0xe7a36e:0x68bfc9,58,v.width*.31,3.0,-v.depth*.11,Math.max(9,v.width*.6)));}
-    const residents:EveningGuest[]=[...v.residents,...eveningGuests(v)];
+    const residents:EveningGuest[]=[...v.residents.map(resident=>({...resident,routine:nightlifeResidentRoutine(v,resident)})),...eveningGuests(v)];
     residents.forEach((resident,index)=>{
       const body=createCharacterMesh(resident.color,'civilian',wardrobe(v,resident,index),resident.skin??skinTones[index%skinTones.length]);body.name=`venue-resident-${resident.name.toLowerCase().replace(/[^a-z0-9]+/g,'-')}`;
       const scale=.95+(index%4)*.025;body.scale.setScalar(scale);this.scene.add(body);
@@ -215,12 +260,9 @@ export class VenueInterior {
         poseHeight=fitSeatedCharacter(body,seatY,floor,scale);
       }
       let fade:THREE.Material[]|undefined;
+      const gesture=resident.evening?.gesture??resident.routine;
+      if(gesture)guestHandProp(body,gesture,index);
       if(resident.evening){
-        if(resident.evening.gesture==='supper'){
-          const hand=(body.userData.characterRig as Rig).rightArm;
-          const cup=new THREE.Mesh(new THREE.BoxGeometry(.14,.17,.14),new THREE.MeshStandardMaterial({color:0xe4d9d1,roughness:.45}));
-          cup.name='evening-coffee-cup';cup.position.set(0,-.49,-.075);hand.add(cup);
-        }
         const materials=new Set<THREE.Material>();
         body.traverse(object=>{if(object instanceof THREE.Mesh)for(const material of Array.isArray(object.material)?object.material:[object.material])materials.add(material);});
         fade=[...materials];for(const material of fade){material.transparent=true;material.opacity=0;}
@@ -235,6 +277,10 @@ export class VenueInterior {
     const incident=active?.venueId===v.id?active:reported?.venueId===v.id?reported:undefined;
     const demanding=active?.venueId===v.id&&s.holdups.active;
     const bankScene=v.id===HEIST_VENUE_ID?heistVenueScene(s):undefined,bankIncident=!!bankScene?.incident;
+    const live=venueIsLive(v,s.time),night=worldClock(s.time).darkness;
+    const evening=venueNightlifeEnabled(s)&&!venueEntryReason(s,v)?spotNightlife(v.id,s.time,nightlifeWeather(s)):undefined;
+    const interval=!!evening?.event&&['live','ending'].includes(evening.event.phase)
+      &&['doors','interval','last-orders','closing'].includes(evening.event.stage);
     const protagonist=activeProtagonist(s),outfit=s.wardrobe.equipped[protagonist],look=`${protagonist}/${outfit}`;
     if(look!==this.look){disposeModel(this.actor);this.actor=createOutfitCharacter(protagonist,outfit);this.look=look;this.scene.add(this.actor);}
     applyBodyShape(this.actor,bodyShape(s,protagonist));
@@ -243,17 +289,15 @@ export class VenueInterior {
     if(demanding&&incident){this.actor.rotation.y=-Math.atan2(incident.staffPosition.x-p.x,p.z-incident.staffPosition.z);poseHoldupPlayer(this.actor,reducedMotion?1:demanding.elapsed);}
     else if(bankScene&&bankScene.filling>0){this.actor.rotation.y=0;poseFilling(this.actor,reducedMotion?0:s.time);}
     else if(bankIncident&&!s.player.moving)poseHoldupPlayer(this.actor,1);
-    else if(p.activity==='dance')poseDancer(this.actor,s.time,.8,reducedMotion);
+    else if(p.activity==='dance'&&!interval)poseDancer(this.actor,s.time,.8,reducedMotion);
     else if(p.activity==='listen'){const rig=this.actor.userData.characterRig as Rig|undefined;if(rig){rig.rightArm.rotation.set(1.85,0,.16);rig.root.rotation.z=reducedMotion?0:Math.sin(s.time*.6)*.025;}}
     this.pool?.update(s.time,p.pool,this.poolView,this.actor,{x:p.x,z:p.z,moving:s.player.moving},alpha,reducedMotion);
-    const live=venueIsLive(v,s.time),night=worldClock(s.time).darkness;
-    const evening=venueNightlifeEnabled(s)&&!venueEntryReason(s,v)?spotNightlife(v.id,s.time):undefined;
     const showLive=!incident&&!bankIncident&&!!evening&&(v.style==='theater'&&live
       || !!evening.event&&!evening.event.outdoors&&['live','ending'].includes(evening.event.phase));
     // The room dims a little while the table is framed, so the table lamp carries the shot.
     {const dim=1-.3*(this.pool?.eased??0);this.lastLive=live;this.ambient.intensity=(v.liveHours?(live?.65:.98):.91)*dim;this.key.intensity=(v.liveHours?(live?.78:1.18):1.23)*dim;}
     this.residents.forEach(resident=>{
-      poseResident(resident,s.time,live,reducedMotion,evening?.energy??0,showLive);
+      poseResident(resident,s.time,live,reducedMotion,evening?.energy??0,showLive,evening?.event);
       if(!(incident||bankIncident)||!resident.body.visible)return;
       // Stop dancing/working immediately; seated people keep their supported pose.
       poseCharacter(resident.body,0,0);const rig=resident.body.userData.characterRig as Rig|undefined;if(!rig)return;
@@ -271,12 +315,13 @@ export class VenueInterior {
     });
     this.alarm?.update(s.time,reported?.venueId===v.id||!!(demanding&&demanding.reported)||!!bankScene?.alarm,reducedFlashes||reducedMotion);
     this.bank?.update(s.time,bankScene,reducedMotion);
-    this.accents.forEach((light,index)=>{const breathe=reducedFlashes||reducedMotion?1:.91+.09*Math.sin(s.time*.45+index*1.7);light.intensity=(index?58:75)*(live?1:.13)*breathe;if(!reducedMotion)light.position.z=-v.depth*.2+Math.sin(s.time*.15+index*2.5)*.8;});
+    this.accents.forEach((light,index)=>{const breathe=reducedFlashes||reducedMotion?1:.91+.09*Math.sin(s.time*.45+index*1.7);light.intensity=(index?58:75)*(live?(interval?.46:1):.13)*breathe;if(!reducedMotion)light.position.z=-v.depth*.2+Math.sin(s.time*.15+index*2.5)*.8;});
     if(this.danceFloor){const material=this.danceFloor.material as THREE.MeshBasicMaterial;material.color.setScalar(live?(reducedFlashes?1:.92+.06*Math.sin(s.time*.44)):.33);}
     if(this.practicals[2])this.practicals[2].intensity=18*(1-night*.45);
     if(this.cashCue&&this.cashTargetId)this.cashCue.visible=s.wanted.phase==='clear'&&!s.holdups.pending&&!incident&&(s.holdups.records[this.cashTargetId]?.cooldownUntil??0)<=s.time&&Math.hypot(p.x-this.cashCue.position.x,p.z-this.cashCue.position.z)<3.6;
     for(let i=0;i<this.cues.length;i++){const action=v.interactions[i],cashOverlap=this.cashCue?.visible&&Math.hypot(action.x-this.cashCue.position.x,action.z-this.cashCue.position.z)<.6;this.cues[i].visible=!p.pool&&!incident&&!bankIncident&&!cashOverlap&&Math.hypot(p.x-action.x,p.z-action.z)<3.6;}
     this.frameRoom(p,width,height,zoom);if(this.pool&&this.pool.eased>0)this.frameTable(width,height);
+    this.nightDetails?.update(s.time,evening,reducedMotion,reducedFlashes,!!incident||bankIncident);
     this.reflections.update(renderer,`${v.id}/${live?'evening':'day'}`,this.reflectionPosition,
       [this.actor,...this.residents.map(resident=>resident.body),...this.cues,...(this.cashCue?[this.cashCue]:[]),
         ...(this.bank?.reflectionExclusions??[])]);
@@ -323,6 +368,7 @@ export class VenueInterior {
   poolReady(side:PoolSide,s:GameState):boolean{return this.pool?.ready(side,s.venue?.pool)??false;}
   private clearRoom():void{
     this.reflections.clear();
+    this.nightDetails?.dispose();this.nightDetails=undefined;
     this.pool?.dispose();this.pool=undefined;
     for(const resident of this.residents)disposeModel(resident.body);this.residents=[];
     this.cashCue?.removeFromParent();this.cashCue=undefined;this.cashTargetId=undefined;this.bank?.dispose();this.bank=undefined;

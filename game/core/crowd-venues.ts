@@ -5,7 +5,8 @@ import dialogue from '../pedestrian-dialogue.json';
 import { clearFootSegment } from './foot-navigation';
 import type { Vec2, WorldDefinition } from './types';
 
-export type StreetActivity = 'talk' | 'queue' | 'pay' | 'serve' | 'browse' | 'sell' | 'play' | 'listen' | 'dance' | 'sit' | 'pass';
+export type StreetActivity = 'talk' | 'queue' | 'pay' | 'serve' | 'browse' | 'sell' | 'play' | 'listen' | 'dance'
+  | 'photograph' | 'applaud' | 'eat' | 'sit' | 'pass';
 export interface StreetMark extends Vec2 { activity: StreetActivity; heading: number; dwell: number }
 export interface StreetPost extends Vec2 {
   activity: StreetActivity; heading: number; role?: CivilianRole; speakerId?: string;

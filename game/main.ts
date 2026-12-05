@@ -1999,6 +1999,12 @@ function handleEvent(event: GameEvent): void {
     if (event.key === 'pool_left' && event.text) ui.notify(event.text, 'UNION TAPROOM', 5, 'pool-rack');
     return;
   }
+  if (event.key === 'nightlife_activity') {
+    const place = NIGHTLIFE_SPOTS.find(spot => spot.id === event.ref);
+    audio.play('interact');
+    if (event.text) ui.notify(event.text, place?.name.toUpperCase() ?? 'AFTER HOURS', 12, 'pier');
+    return;
+  }
   if (event.key.startsWith('venue_')) {
     const venue = venueById(event.ref);
     if (event.key === 'venue_enter') {
@@ -3167,6 +3173,7 @@ function frame(now: number): void {
     vacation: !!current.lottery.vacation.trip,
     venue: current.venue && venueById(current.venue.venueId) ? {
       time: venueNightlifeEnabled(current) && !venueNightlifeReason(current, venueById(current.venue.venueId)!) ? current.time : undefined,
+      weather: climate.weather,
       venue: venueById(current.venue.venueId)!, listener: current.venue,
       live: venueIsLive(venueById(current.venue.venueId)!, current.time), music: settings.music,
       listening: current.venue.activity === 'listen', speaking: ui.dialogueBusy,

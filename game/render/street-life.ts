@@ -59,6 +59,12 @@ export function createStreetLife(scene: THREE.Scene) {
     const seated = ped.seated, sit = seated > .5, perform = activity === 'play';
     const pose = !panic && !fallen ? ped.streetPose ?? (ped.engaged ? ped.encounter?.pose : undefined) : undefined;
     const dancing = activity === 'dance' && !panic && !fallen && !sit && !ped.moving && !ped.engaged && !pose;
+    const leisurely = !panic && !fallen && !ped.moving && !ped.engaged && !pose && !calling && !ped.glance && !ped.activity?.pose;
+    const photograph = leisurely && activity === 'photograph', applauding = leisurely && activity === 'applaud';
+    const eating = leisurely && activity === 'eat', handActivity = photograph || applauding || eating;
+    const actionTime = reducedMotion ? ped.phase : time + ped.phase;
+    const clapOpen = reducedMotion ? .15 : .5 + .5 * Math.sin(actionTime * 4.4);
+    const bite = reducedMotion ? .18 : (.5 + .5 * Math.sin(actionTime * 1.45)) ** 3;
     // A dancer keeps both feet near their actual collision body. Different phases
     // and arm styles make a gathering feel social rather than a synchronized loop.
     const danceTime = reducedMotion ? ped.phase : time * 2.6 + ped.phase;
@@ -68,7 +74,7 @@ export function createStreetLife(scene: THREE.Scene) {
       ? ped.streetPose ?? (ped.glance ? (ped.glance.wave ? 'beckon' : 'listen') : ped.activity?.pose) : undefined;
     const brace = panic && !!ped.alarm && (ped.alarm.sheltered || ped.alarm.age < ped.alarm.startle);
     const kneel = social === 'kneel', work = social === 'work';
-    const handsBusy = calling || (pose && pose !== 'watch') || brace || kneel || work || social === 'beckon';
+    const handsBusy = calling || handActivity || (pose && pose !== 'watch') || brace || kneel || work || social === 'beckon';
     const freeHand = outfit.carry !== 'parcel' && outfit.carry !== 'paper' && outfit.carry !== 'guitar';
     const open = !panic && !fallen && !ped.engaged && !sit && !dancing && !handsBusy && social !== 'read' && freeHand && ped.features < 3
       && (!ped.post || activity === 'queue' || activity === 'pay' || activity === 'listen');
@@ -110,7 +116,7 @@ export function createStreetLife(scene: THREE.Scene) {
     }
     // Bent elbows keep the hands on the parcel, paper or instrument as the actor moves.
     const holding = outfit.carry === 'parcel' || outfit.carry === 'paper';
-    let handX = 0, handY = 0, handZ = 0;
+    let handX = 0, handY = 0, handZ = 0, leftX = 0, leftY = 0, leftZ = 0;
     for (const side of [-1, 1]) {
       let shoulder = -stride * side * .68, elbow = shoulder + .13;
       if (calling && side > 0) { shoulder = 1.72; elbow = 3.65; }
@@ -126,6 +132,9 @@ export function createStreetLife(scene: THREE.Scene) {
       else if (social === 'read') { shoulder = .48; elbow = 1.57; }
       else if (social === 'rest') { shoulder = .22; elbow = 1.12; }
       else if (canopy > 0 && side < 0) { shoulder = .34; elbow = 2.36; }
+      else if (photograph) { shoulder = 1.95; elbow = 2.5; }
+      else if (applauding) { shoulder = 1.32; elbow = 2.27; }
+      else if (eating) { shoulder = side < 0 ? .52 : .72 + bite * .90; elbow = side < 0 ? 1.37 : 1.40 + bite * 1.14; }
       else if (perform) { shoulder = side > 0 ? .51 + pluck * .18 : .77; elbow = 1.20 + side * pluck * .12; }
       else if (holding) { shoulder = .39; elbow = 1.29; }
       else if (dancing) {
@@ -145,15 +154,38 @@ export function createStreetLife(scene: THREE.Scene) {
       const elbowY = shoulderY - Math.cos(shoulder) * .3, elbowZ = -Math.sin(shoulder) * .3;
       part(dx, (shoulderY + elbowY) / 2, elbowZ / 2, .22, .34, .26, ped.cloth, shoulder, side * fall * .3);
       handX = dx; handY = elbowY - Math.cos(elbow) * .27; handZ = elbowZ - Math.sin(elbow) * .27;
-      part(dx, (elbowY + handY) / 2, (elbowZ + handZ) / 2, .188, .29, .22,
-        outfit.garment === 'jersey' || outfit.garment === 'dress' || ped.role === 'cook' ? ped.skin : ped.cloth, elbow);
-      part(dx, handY, handZ, .174, .16, .19, ped.skin, elbow);
+      if (photograph) { handX = side * .21; handY = waist + .87; handZ = -.45; }
+      else if (applauding) { handX = side * (.09 + clapOpen * .19); handY = waist + .69; handZ = -.47; }
+      else if (eating) {
+        handX = side < 0 ? -.19 : .16 - bite * .13;
+        handY = waist + .38 + (side > 0 ? bite * .48 : 0); handZ = -.49 + (side > 0 ? bite * .07 : 0);
+      }
+      const foreX = handX - dx, foreY = elbowY - handY, foreZ = elbowZ - handZ;
+      const forePitch = handActivity ? Math.atan2(foreZ, foreY) : elbow;
+      const foreRoll = handActivity ? Math.atan2(foreX, Math.hypot(foreY, foreZ)) : 0;
+      part((dx + handX) / 2, (elbowY + handY) / 2, (elbowZ + handZ) / 2, .188,
+        handActivity ? Math.hypot(foreX, foreY, foreZ) + .035 : .29, .22,
+        outfit.garment === 'jersey' || outfit.garment === 'dress' || ped.role === 'cook' ? ped.skin : ped.cloth, forePitch, foreRoll);
+      part(handX, handY, handZ, .174, .16, .19, ped.skin, forePitch, foreRoll);
+      if (side < 0) { leftX = handX; leftY = handY; leftZ = handZ; }
       if (side < 0 && canopy > 0) umbrella(part, ped, dx, handY, handZ, canopy);
       if (calling && side > 0) part(dx,handY+.06,handZ,.105,.30,.12,0x332e31);
       else if (side > 0 && pose === 'draw') part(dx, handY + .06, handZ - .16, .13, .16, .43, 0x3d4348);
       else if (side > 0 && keepsake === 'carjacking') part(dx,handY-.11,handZ,.10,.22,.09,0xe7bd6a);
     }
-    const worn = outfit.carry === 'satchel' || outfit.carry === 'camera' || outfit.carry === 'guitar';
+    // At most three pieces replace the carried object for a meal/photo. Worn
+    // bags may remain, but occupied hands cannot also hold umbrellas or cameras.
+    // Even the fullest hair/costume combination stays below the 52-piece budget.
+    if (photograph) {
+      part(0, waist + .89, -.46, .40, .23, .16, 0x34303d);
+      part(-.035, waist + .88, -.58, .17, .15, .11, 0x9a9eb6);
+      part(.13, waist + 1.02, -.45, .065, .035, .07, 0xe2d9e6);
+    } else if (eating) {
+      part(leftX + .05, leftY + .04, leftZ - .035, .35, .17, .31, 0xe4d8e4);
+      part(leftX + .05, leftY + .135, leftZ - .035, .27, .035, .23, 0xb08b9b);
+      part(handX, handY + .08, handZ - .05, .028, .27, .035, 0xc9c7d4, -.30 + bite * .60);
+    }
+    const worn = outfit.carry === 'satchel' || (!photograph && outfit.carry === 'camera') || outfit.carry === 'guitar';
     if (!handsBusy || worn) belongings(part, outfit, waist, handX, handY, handZ, perform);
   }
   return {

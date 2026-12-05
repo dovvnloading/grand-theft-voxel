@@ -3,11 +3,12 @@ import { BOARDWALK_PAVILION, BOARDWALK_SHOPS } from '../boardwalk';
 import { climateLevel, type ClimateFrame } from '../climate';
 import type { GameState, Vec2 } from '../core/types';
 import { venueNightlifeEnabled, venueNightlifeReason } from '../core/venues';
-import { nightlifeFrame, type NightlifeSpotFrame } from '../nightlife-events';
+import { nightlifeFrame, type NightlifeEventFrame, type NightlifeSpotFrame } from '../nightlife-events';
 import { venueById, venueDoor } from '../venues';
 import { WORLD } from '../world';
-import { worldClock } from '../world-clock';
+import { CITY_DAY_SECONDS, worldClock } from '../world-clock';
 import { glowTexture } from './city';
+import { NightlifeDetails } from './nightlife-details';
 import { registerPracticalLights, unregisterPracticalLights, type PracticalLamp } from './practical-lighting';
 import { SIDEWALK_TOP } from './street-network';
 
@@ -77,10 +78,11 @@ function program(root: THREE.Group, x: number, y: number, z: number, width: numb
 function updateProgram(view: Program, spot: NightlifeSpotFrame): void {
   const event = spot.event;
   const active = event && event.phase !== 'finished' && event.phase !== 'weather-hold';
-  const overline = active ? event.phase === 'upcoming' ? 'LATER TONIGHT' : 'TONIGHT / LIVE'
+  const overline = active ? event.phase === 'upcoming' ? 'LATER TONIGHT' : event.stage === 'interval' ? 'TAKE A BREATHER' : 'TONIGHT / LIVE'
     : spot.phase === 'last-call' ? 'ONE MORE FOR THE ROAD' : 'AFTER HOURS';
   const headline = active ? event.title : spot.name;
-  const line = active ? event.kind.replaceAll('-', ' ').toUpperCase()
+  const line = active ? event.stageLabel.toUpperCase()
+    : spot.moment ? spot.moment.label.toUpperCase()
     : spot.kind === 'food' ? 'HOT FOOD · LATE TABLES' : spot.kind === 'arcade' ? 'ONE MORE RECORD · ONE MORE GAME'
       : spot.kind === 'dance' ? 'THE NIGHT IS STILL YOUNG' : spot.kind === 'music' ? 'LISTEN A LITTLE LONGER'
         : spot.kind === 'boardwalk' ? 'SEA AIR · LATE LIGHTS' : 'THERE IS STILL A SEAT';
@@ -118,7 +120,7 @@ interface Cinema {
   root: THREE.Group;
   texture: THREE.CanvasTexture;
   context: CanvasRenderingContext2D;
-  frame: number;
+  frame: string;
 }
 
 function cinema(root: THREE.Group): Cinema {
@@ -134,15 +136,29 @@ function cinema(root: THREE.Group): Cinema {
     new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
   screen.position.set(x - .04, 2.16, z); screen.rotation.y = -Math.PI / 2;
   screen.name = 'silent-harbor-film'; group.add(screen);
-  return { root: group, texture, context, frame: -1 };
+  return { root: group, texture, context, frame: '' };
 }
 
 /** An original little harbor film: scrolling rooftops, a ferry and the moon. */
-function updateCinema(view: Cinema, time: number, still: boolean): void {
+function updateCinema(view: Cinema, time: number, still: boolean, event: NightlifeEventFrame): void {
+  const card = event.stage === 'doors' || event.stage === 'interval' || event.stage === 'closing';
   const frame = still ? 0 : Math.floor(time * 5);
-  if (frame === view.frame) return;
-  view.frame = frame;
+  const key = `${event.stage}/${card ? 0 : frame}`;
+  if (key === view.frame) return;
+  view.frame = key;
   const ctx = view.context, t = frame / 5;
+  if (card) {
+    ctx.fillStyle = '#34334a'; ctx.fillRect(0, 0, 640, 240);
+    ctx.strokeStyle = '#b7adc9'; ctx.lineWidth = 3; ctx.strokeRect(18, 18, 604, 204);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ddd2df';
+    ctx.font = '700 17px Georgia, serif'; ctx.fillText('PALACE PICTURE HOUSE', 320, 62);
+    ctx.font = '700 38px Georgia, serif';
+    ctx.fillText(event.stage === 'interval' ? 'INTERMISSION' : event.stage === 'closing' ? 'GOOD NIGHT, VESPER' : 'A NIGHT BY THE WATER', 320, 121, 550);
+    ctx.font = '17px Georgia, serif'; ctx.fillStyle = '#b7adc9';
+    ctx.fillText(event.stage === 'interval' ? 'Stretch your legs. The next reel is on its way.'
+      : event.stage === 'closing' ? 'Take your stories home with you.' : 'An evening of little harbor pictures', 320, 176, 550);
+    view.texture.needsUpdate = true; return;
+  }
   ctx.fillStyle = '#777d9f'; ctx.fillRect(0, 0, 640, 240);
   ctx.fillStyle = '#e6dde6'; ctx.beginPath(); ctx.arc(511, 56, 23, 0, TAU); ctx.fill();
   ctx.fillStyle = '#34334a';
@@ -163,6 +179,8 @@ function updateCinema(view: Cinema, time: number, still: boolean): void {
     ctx.fillRect((i * 117 + t * (i % 2 ? 7 : -5) + 800) % 800 - 80, 192 + i * 7, 79, 2);
   }
   ctx.fillStyle = '#272639'; ctx.fillRect(0, 0, 640, 10); ctx.fillRect(0, 230, 640, 10);
+  ctx.fillStyle = '#ddd2df'; ctx.textAlign = 'left'; ctx.font = '12px Georgia, serif';
+  ctx.fillText(event.stage === 'first-set' ? 'VESPER BAY / THE LAST CROSSING' : 'VESPER BAY / LIGHTS TO COME HOME TO', 22, 224);
   view.texture.needsUpdate = true;
 }
 
@@ -171,7 +189,9 @@ interface Fireworks {
   matrix: THREE.Matrix4;
   color: THREE.Color;
 }
-const FIREWORK_PARTICLES = 144;
+const FIREWORK_PARTICLES = 192;
+const SKY_FLOWERS = [0, 6.6, 14.4, 24.1, 34.3] as const;
+const SKY_FINALE = [0, 1.3, 2.7, 13.5, 15.2, 17] as const;
 
 function fireworks(root: THREE.Group): Fireworks {
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(),
@@ -182,33 +202,40 @@ function fireworks(root: THREE.Group): Fireworks {
 }
 
 /** A small timed display: rise, blossom, falling embers, then a deliberate quiet gap. */
-function updateFireworks(view: Fireworks, time: number, intensity: number, low: boolean): void {
-  const mesh = view.mesh, offsets = [0, 5.4, 12.6, 21.5, 29.0, 30.8];
-  const show = time % 46, perBurst = low ? 12 : 22;
+function updateFireworks(view: Fireworks, time: number, intensity: number, low: boolean, finale: boolean): void {
+  const mesh = view.mesh, offsets = finale ? SKY_FINALE : SKY_FLOWERS;
+  const show = time % (finale ? 34 : 46), perBurst = low ? 12 : finale ? 32 : 28;
   let written = 0;
+  const spark = (x: number, y: number, z: number, size: number, length: number, paint: number, brightness: number) => {
+    if (written >= FIREWORK_PARTICLES) return;
+    view.matrix.makeScale(size, length, size).setPosition(x, y, z);
+    mesh.setMatrixAt(written, view.matrix); mesh.setColorAt(written++, view.color.setHex(paint).multiplyScalar(brightness));
+  };
   for (let launch = 0; launch < offsets.length; launch++) {
     const age = show - offsets[launch];
-    if (age < 0 || age > 5.6) continue;
-    const x = 1905 + launch % 2 * 5, z = 740 + launch % 3 * 22, peak = 24 + launch % 3 * 5;
+    if (age < 0 || age > 6.7) continue;
+    const x = 1905 + launch % 2 * 6, z = 739 + launch % 3 * 23, peak = (finale ? 31 : 24) + launch % 3 * 4;
     const paint = PALETTE[launch % PALETTE.length];
     if (age < 1.25) {
       const y = 3 + age / 1.25 * peak;
-      view.matrix.makeScale(.15, .8, .15).setPosition(x, y, z);
-      mesh.setMatrixAt(written, view.matrix); mesh.setColorAt(written++, view.color.setHex(WHITE).multiplyScalar(intensity));
+      spark(x, y, z, .14, .74, WHITE, intensity);
+      for (let tail = 1; tail <= (low ? 2 : 4); tail++) {
+        if (y - tail * .76 > 3) spark(x, y - tail * .76, z, .075, .29, paint, intensity * (1 - tail / 5));
+      }
       continue;
     }
-    const burst = age - 1.25, fade = clamp((5.6 - age) / 2.7), radius = burst * 3.4;
+    const burst = age - 1.25, fade = clamp((6.7 - age) / 3.7), radius = (1 - Math.exp(-burst * .65)) * (finale ? 13 : 10);
     for (let i = 0; i < perBurst && written < FIREWORK_PARTICLES; i++) {
-      // Even spherical spacing avoids random regeneration after a save or pause.
-      const vertical = 1 - 2 * (i + .5) / perBurst, radial = Math.sqrt(1 - vertical * vertical);
-      const angle = i * 2.399963 + launch;
+      // Alternate circular flowers, spherical chrysanthemums and drooping willow
+      // trails. No random regeneration, camera flash, strobe or screen-wide light.
+      const flower = launch % 3 === 0;
+      const vertical = flower ? Math.sin(i / perBurst * TAU) * .70 : 1 - 2 * (i + .5) / perBurst;
+      const radial = flower ? 1 : Math.sqrt(1 - vertical * vertical), angle = flower ? i / perBurst * TAU : i * 2.399963 + launch;
       const size = (.18 + (i % 3) * .035) * Math.max(.18, fade);
-      view.matrix.makeScale(size, size * 1.5, size).setPosition(
-        x + Math.cos(angle) * radial * radius,
-        3 + peak + vertical * radius - burst * burst * .7,
-        z + Math.sin(angle) * radial * radius);
-      mesh.setMatrixAt(written, view.matrix);
-      mesh.setColorAt(written++, view.color.setHex(i % 7 === 0 ? WHITE : paint).multiplyScalar(fade * intensity * 1.4));
+      const sx = x + Math.cos(angle) * radial * radius, sy = 3 + peak + vertical * radius - burst * burst * .65;
+      const sz = z + Math.sin(angle) * radial * radius * (flower ? .32 : 1);
+      spark(sx, sy, sz, size, size * 1.5, i % 7 === 0 ? WHITE : paint, fade * intensity * 1.2);
+      if (!low && i % 3 === 0 && burst > .7) spark(sx, sy + .55 + burst * .11, sz, size * .55, size * 2.7, paint, fade * intensity * .44);
     }
   }
   mesh.count = written; mesh.visible = written > 0;
@@ -226,6 +253,7 @@ interface SpotView {
   practicals: PracticalLamp[];
   cinema?: Cinema;
   fireworks?: Fireworks;
+  details: NightlifeDetails;
 }
 
 function createFrontage(spot: NightlifeSpotFrame, texture: THREE.Texture): SpotView {
@@ -237,15 +265,27 @@ function createFrontage(spot: NightlifeSpotFrame, texture: THREE.Texture): SpotV
   const right = building ? building.x + building.width / 2 - x : 8;
   const extent = Math.min(3.36, left - .25, right - .25), lampX = Math.min(2.8, extent - .3);
   const bulbs: Block[] = [], brackets: Block[] = [], eventBulbs: Block[] = [];
+  const quiet = ['harbor-hotel-late', 'sutter-night-wash', 'radio-night-window', 'ferry-last-light', 'union-after-hours'].includes(spot.id);
+  const dance = spot.kind === 'dance', food = spot.kind === 'food';
   for (let i = 0; i < 13; i++) {
-    const u = (i - 6) * extent / 6, y = 3.42 - Math.sin(i / 12 * Math.PI) * .42;
-    brackets.push([x + u, y + .13, z + .22, .59, .025, .035, DARK]);
-    bulbs.push([x + u, y, z + .25, .11, .15, .11, i % 4 ? spot.color : WHITE]);
+    const u = (i - 6) * extent / 6;
+    if (!quiet && !dance) {
+      // Food counters have an even service canopy, music has a stepped marquee,
+      // and record shops keep a pair of little rows of colored sleeve lights.
+      const y = food ? 3.48 : spot.kind === 'arcade' ? 3.35 + i % 2 * .14 : 3.43 + (6 - Math.abs(i - 6)) * .045;
+      brackets.push([x + u, y + .10, z + .22, extent / 6 + .035, .055, .085, DARK]);
+      bulbs.push([x + u, y, z + .29, food ? .27 : .12, .09, .075, food && i % 3 ? WHITE : spot.color]);
+    }
     eventBulbs.push([x + u, 3.85, z + .23, .29, .10, .05, PALETTE[i % PALETTE.length]]);
   }
+  if (dance) for (const side of [-1, 1]) {
+    brackets.push([x + side * lampX, 3.25, z + .20, .20, 2.15, .17, DARK]);
+    for (let i = 0; i < 6; i++) bulbs.push([x + side * lampX, 2.38 + i * .34, z + .31, .085, .22, .045, i % 2 ? spot.color : PALETTE[2]]);
+  }
   for (const side of [-1, 1]) {
-    brackets.push([x + side * lampX, 2.18, z + .24, .44, .68, .17, DARK]);
-    bulbs.push([x + side * lampX, 2.18, z + .34, .31, .52, .055, spot.color]);
+    const y = quiet ? 2.93 : 2.18;
+    brackets.push([x + side * lampX, y, z + .24, quiet ? .34 : .44, quiet ? .86 : .68, .17, DARK]);
+    bulbs.push([x + side * lampX, y, z + .34, quiet ? .21 : .31, quiet ? .68 : .52, .055, quiet ? WHITE : spot.color]);
   }
   blocks(root, brackets, false);
   const lamps = blocks(root, bulbs, true);
@@ -264,7 +304,8 @@ function createFrontage(spot: NightlifeSpotFrame, texture: THREE.Texture): SpotV
     ? [-1, 1].map((side, i) => beam(event, x + side * 3, 4, z + .7, PALETTE[i + 1], i * 2.1)) : [];
   const practicals: PracticalLamp[] = [{ x, z: z + .35, height: 3.3, color: spot.color, size: 11, strength: 0,
     target: { x, y: .4, z: z + 3 } }];
-  return { root, lamps, pools, program: sign, event, eventLamps, beams, practicals };
+  return { root, lamps, pools, program: sign, event, eventLamps, beams, practicals,
+    details: new NightlifeDetails(root, spot, { x, z, left, right }) };
 }
 
 function createBoardwalk(spot: NightlifeSpotFrame, texture: THREE.Texture): SpotView {
@@ -324,7 +365,7 @@ function createBoardwalk(spot: NightlifeSpotFrame, texture: THREE.Texture): Spot
   const practicals: PracticalLamp[] = [{ x: pavilion ? 1821 : pier ? 1888 : 1813, z: spot.z,
     height: pavilion ? 3.6 : 4.2, color: spot.color, size: pavilion ? 22 : 15, strength: 0,
     target: { x: pavilion ? 1808 : pier ? 1880 : 1806, y: .4, z: spot.z } }];
-  return { root, lamps, pools, program: sign, event, eventLamps, beams,
+  return { root, lamps, pools, program: sign, event, eventLamps, beams, details: new NightlifeDetails(root, spot),
     practicals, cinema: pavilion ? cinema(root) : undefined, fireworks: pier ? fireworks(root) : undefined };
 }
 
@@ -344,7 +385,7 @@ export class CityNightlifeSet {
     this.root.visible = !options.hidden && venueNightlifeEnabled(state) && darkness > .015;
     if (!this.root.visible) return;
     const frame = nightlifeFrame(state.time, options.climate.weather);
-    const wet = climateLevel(options.climate, 'wet'), haze = climateLevel(options.climate, 'haze');
+    const wet = climateLevel(options.climate, 'wet'), haze = climateLevel(options.climate, 'haze'), wind = climateLevel(options.climate, 'wind');
     for (const view of this.views.values()) view.root.visible = false;
     for (const spot of frame.spots) {
       const venue = venueById(spot.venueId);
@@ -369,24 +410,30 @@ export class CityNightlifeSet {
       view.program.mesh.material.color.setScalar(.55 + amount * .45);
       const event = spot.event;
       const live = !!event && (event.phase === 'live' || event.phase === 'ending') && event.intensity > .01;
+      const performing = live && event!.stage !== 'interval' && event!.stage !== 'doors' && event!.stage !== 'closing';
       view.event.visible = live;
       (view.eventLamps.material as THREE.MeshBasicMaterial).color.setScalar(amount * (live ? .55 + event!.intensity * .45 : 0));
       for (const beam of view.beams) {
         const moving = still ? beam.phase : state.time * .18 + beam.phase;
         if (boardwalk) beam.pivot.rotation.set(Math.sin(moving) * .07, Math.cos(moving) * .13, -1.32 + Math.sin(moving) * .07);
         else beam.pivot.rotation.set(-1.23 + Math.sin(moving) * .06, Math.cos(moving) * .23, 0);
-        beam.material.opacity = live && !options.reducedFlashes && options.quality === 'high'
+        beam.material.opacity = performing && !options.reducedFlashes && options.quality === 'high'
           && event!.kind !== 'cinema' ? amount * event!.intensity * (.025 + haze * .022) : 0;
       }
       if (view.cinema) {
         view.cinema.root.visible = live && event!.kind === 'cinema';
-        if (view.cinema.root.visible) updateCinema(view.cinema, state.time, still);
+        if (view.cinema.root.visible) updateCinema(view.cinema, state.time, still, event!);
       }
       if (view.fireworks) {
         view.fireworks.mesh.visible = false;
-        if (live && event!.kind === 'fireworks' && !still)
-          updateFireworks(view.fireworks, state.time, event!.intensity * darkness, options.quality === 'low');
+        if (performing && event!.kind === 'fireworks' && !still) {
+          const start = event!.program?.find(cue => cue.stage === event!.stage)?.at ?? event!.hours[0];
+          const elapsed = (worldClock(state.time).hour - start + 24) % 24 * CITY_DAY_SECONDS / 24;
+          updateFireworks(view.fireworks, elapsed, event!.intensity * darkness, options.quality === 'low', event!.stage === 'encore');
+        }
       }
+      view.details.update(spot, { time: state.time, amount, still, reducedFlashes: options.reducedFlashes,
+        quality: options.quality, wind, haze });
     }
   }
 

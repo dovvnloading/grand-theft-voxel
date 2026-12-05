@@ -45,6 +45,7 @@ import { moveInVenue, purchaseRestaurantFood, useVenue, venueInteractionPrompt, 
 import { freshNutrition, nutritionFrame, snapshotNutrition, stepNutrition } from '../nutrition';
 import { freshNightlife, snapshotNightlife } from '../nightlife';
 import { setNightlifeWeather } from './nightlife';
+import { boardwalkNightlifePrompt, nightlifeParticipationObjective, stepNightlifeParticipation, useBoardwalkNightlife } from './nightlife-activities';
 import type { PoolCommand } from '../pool-types';
 import { poolConcede, poolLeave, poolPlace, poolRematch, poolShoot, startPool, stepPool } from './pool';
 import { freshHoldups, snapshotHoldups } from '../holdups';
@@ -3759,6 +3760,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
     const nearby = nearestEnterable(s, physicalWorld);
     const venue = venueInteractionPrompt(s, physicalWorld, !!nearby); if (venue) return venue;
     const phone = payphonePrompt(s); if (phone) return phone;
+    const promenade = boardwalkNightlifePrompt(s, physicalWorld, !!nearby); if (promenade) return promenade;
     return nearby ? `Enter ${nearby.name}` : null;
   }
   const dock=ratePrompt(s,w);if(dock)return dock;
@@ -3798,6 +3800,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   const nearest = nearestEnterable(s, w);
   const venue = venueInteractionPrompt(s, w, !!nearest); if (venue) return venue;
   const phone = payphonePrompt(s); if (phone) return phone;
+  const promenade = boardwalkNightlifePrompt(s, w, !!nearest); if (promenade) return promenade;
   if (!nearest) return null;
   if (nearest.id === REPO_CAR && repoGuardHoldsKeys(s)) return 'Meridian locked · drive off the bodyguard';
   if (!s.city.freeRoam && nearest.id === 'crown' && awaitingTicket(s.mission.stage) && s.city.active?.vehicleId !== 'crown') return 'Get the signed ticket from Denny';
@@ -3932,6 +3935,7 @@ export function interact(s: GameState, w: WorldDefinition) {
       const nearby = nearestEnterable(s, physicalWorld);
       if (useVenue(s, physicalWorld, venueHooks(s, physicalWorld), !!nearby)) return;
       if (usePayphone(s, pagerHooks(s))) return;
+      if (useBoardwalkNightlife(s, physicalWorld, (key, extra) => emit(s, 'mission', key, extra), !!nearby)) return;
       if (nearby) enterVehicle(s, nearby, physicalWorld);
     }
     return;
@@ -3989,6 +3993,7 @@ export function interact(s: GameState, w: WorldDefinition) {
   const nearest = nearestEnterable(s, w);
   if (useVenue(s, w, venueHooks(s, w), !!nearest)) return;
   if (usePayphone(s, pagerHooks(s))) return;
+  if (useBoardwalkNightlife(s, w, (key, extra) => emit(s, 'mission', key, extra), !!nearest)) return;
   if (nearest) enterVehicle(s, nearest, w);
 }
 export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
@@ -4010,6 +4015,7 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
     const job = heistObjective(s); if (job) return job;
   }
   if (slackBusy(s)) { const job = slackObjective(s, slackHooks(s, playableWorld(s, w))); if (job) return job; }
+  const promenade = nightlifeParticipationObjective(s); if (promenade) return promenade;
   const venue = venueObjective(s, w); if (venue) return venue;
   if (s.yard) return yardObjective(s.yard, s.vehicles);
   const industrial = industrialObjective(s);
@@ -4122,6 +4128,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     input = { ...EMPTY_INPUT, interact: input.interact };
   }
   stepGameFrame(s, input, dt, w, viewBounds, climate ? roadClimateAt(climate, s.time) : undefined);
+  stepNightlifeParticipation(s, input);
   stepOpenFile(s, Math.min(dt, Math.max(0, s.time - before.time)), playableWorld(s, w), openFileHooks(s, playableWorld(s, w)), viewBounds);
   stepRivalEscape(s, rivalHooks(s));
   const aftermathWorld = playableWorld(s, w);

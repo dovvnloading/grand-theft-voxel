@@ -1,13 +1,27 @@
 import type { VenueDefinition, VenueProp, VenueResident } from '../venue-types';
 import { venueCanStand } from '../core/venues';
 
+export type EveningGesture = 'conversation' | 'supper' | 'audience' | 'cabinet' | 'reading' | 'folding' | 'records' | 'travel';
 export interface EveningGuest extends VenueResident {
-  evening?: { threshold: number; gesture: 'conversation' | 'supper' | 'audience' | 'cabinet' };
+  evening?: { threshold: number; gesture: EveningGesture };
+  routine?: EveningGesture;
 }
 
 const coats = [0x886d95, 0xb96b70, 0x697fa1, 0xc5c1bc, 0x8d595f, 0x545b75, 0xae887d, 0x777d95];
 const rooms = new Set(['mercer-diner', 'saint-electric', 'blue-hour', 'palace-dancehall', 'union-taproom',
-  'canal-kitchen', 'lantern-noodle-bar', 'grand-palace', 'blue-hour-arcade', 'freight-exchange']);
+  'canal-kitchen', 'lantern-noodle-bar', 'grand-palace', 'blue-hour-arcade', 'freight-exchange',
+  'harbor-hotel', 'south-ferry', 'sutter-washhouse', 'vesper-radio']);
+
+/** Named regulars keep their identity and seat; their props describe why they are here. */
+export function nightlifeResidentRoutine(venue: VenueDefinition, resident: VenueResident): EveningGesture | undefined {
+  if (venue.id === 'harbor-hotel') return resident.name === 'Crossword regular' ? 'reading'
+    : resident.name === 'Ferry passenger' ? 'travel' : undefined;
+  if (venue.id === 'south-ferry' && resident.role === 'patron') return resident.name.includes('newspaper') ? 'reading' : 'travel';
+  if (venue.id === 'sutter-washhouse') return resident.name === 'Folding neighbor' ? 'folding'
+    : resident.pose === 'seated' ? 'reading' : undefined;
+  if (venue.id === 'vesper-radio') return resident.name === 'Volunteer librarian' ? 'records'
+    : resident.name === 'Waiting guest' ? 'reading' : undefined;
+}
 
 /** Fill the room's real spare seats and dance floor, leaving service points and aisles usable.
  * Generated once on entry; occupants are independent of the venue's named staff and regulars. */
@@ -64,12 +78,20 @@ export function eveningGuests(venue: VenueDefinition): EveningGuest[] {
       const back = seat.kind === 'booth' ? -seat.d * .24 : 0;
       const x = seat.x + along * Math.cos(turn) + back * Math.sin(turn);
       const z = seat.z - along * Math.sin(turn) + back * Math.cos(turn);
-      add(x, z, heading, 'patron', seat, venue.style === 'theater' && z < 3 ? 'audience'
-        : ['diner', 'bakery', 'pub', 'freight'].includes(venue.style) ? 'supper' : 'conversation');
+      add(x, z, heading, 'patron', seat, venue.style === 'theater' && z < 3 || venue.style === 'radio' && seat.kind === 'chair' ? 'audience'
+        : venue.style === 'ferry' ? index % 2 ? 'reading' : 'travel'
+          : venue.style === 'laundrette' ? 'reading'
+            : ['diner', 'bakery', 'pub', 'freight', 'hotel'].includes(venue.style) ? 'supper' : 'conversation');
     }
   }
 
-  if (venue.style === 'arcade') {
+  if (venue.style === 'laundrette') {
+    for (const table of venue.props.filter(prop => prop.kind === 'table')) {
+      const turn = table.rotation ?? 0, front = table.d / 2 + .72;
+      add(table.x + Math.sin(turn) * front, table.z + Math.cos(turn) * front, -turn, 'patron', undefined, 'folding');
+    }
+  }
+  if (venue.style === 'arcade' || venue.style === 'radio') {
     for (const cabinet of venue.props.filter(prop => prop.kind === 'arcade')) {
       const turn = cabinet.rotation ?? 0, front = cabinet.d / 2 + .72;
       add(cabinet.x + Math.sin(turn) * front, cabinet.z + Math.cos(turn) * front, -turn, 'patron', undefined, 'cabinet');
@@ -77,7 +99,7 @@ export function eveningGuests(venue: VenueDefinition): EveningGuest[] {
     for (const rack of venue.props.filter(prop => prop.kind === 'record-bin')) {
       const turn = rack.rotation ?? 0, along = rack.w * .28, front = rack.d / 2 + .8;
       add(rack.x + along * Math.cos(turn) + front * Math.sin(turn),
-        rack.z - along * Math.sin(turn) + front * Math.cos(turn), -turn, 'patron');
+        rack.z - along * Math.sin(turn) + front * Math.cos(turn), -turn, 'patron', undefined, 'records');
     }
   }
   return guests;

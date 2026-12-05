@@ -122,6 +122,7 @@ import { GraffitiAtlas } from './graffiti-atlas';
 import { TrafficControlSet } from './traffic-controls';
 import { worldClock } from '../world-clock';
 import { memoryBeat } from '../high-water';
+import { poseNightlifeParticipation } from './nightlife-participation';
 
 interface Pose { x: number; z: number; heading: number; altitude?: number; pitch?: number; roll?: number }
 interface Particle { position: THREE.Vector3; velocity: THREE.Vector3; life: number; maxLife: number; size: number; color: THREE.Color }
@@ -1293,6 +1294,8 @@ export class GameRenderer {
         sneaking: state.foot.sneaking, cover: coverPose, downed: state.player.health <= 0, subdued: inCustody, armed, recoil, reloading, weaponMode: equipment?.mode, equipmentAction, weaponPose: detailed ? pose : undefined });
       poseCharacterWeapon(this.player, equipped, recoil, reloading, detailed ? pose : equipmentAction, weaponYaw);
     }
+    if (!titleMode && !railRide && !vehicle && !armed && !inCustody && !playerStunned)
+      poseNightlifeParticipation(this.player, state, this.reducedMotion);
     if (!titleMode && !railRide && !vehicle && !armed && !inCustody && state.holdups.active)
       poseHoldupPlayer(this.player, state.holdups.active.elapsed);
     if (!titleMode && !railRide && !inCustody) poseNoScriptPlayer(this.player, state, this.reducedMotion);

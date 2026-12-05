@@ -17,7 +17,7 @@ import type { RadioStationId } from './radio-content';
 import { setMusicMuted } from './theme-score';
 import type { Weather } from './climate';
 import { nightlifeFrame } from './nightlife-events';
-import { NightlifeSoundscape } from './nightlife-soundscape';
+import { NightlifeSoundscape, nightlifeDetailRecording, nightlifePerformanceMix } from './nightlife-soundscape';
 
 /**
  * Recorded Vesper Bay sound: district beds, landmark emitters, weather,
@@ -332,6 +332,9 @@ export class CitySoundBank {
   private nextCurb = 0;
   private nextCrowdDetail = 0;
   private nextNightlifeDetail = 0;
+  private lastNightlifeDetailAt = 0;
+  private lastNightlifeMoment = '';
+  private nightlifeDetailVariant = 0;
   private nightlifeMusic?: NightlifeSoundscape;
   private nextIndicator = 0;
   private nextGear = 0;
@@ -838,28 +841,34 @@ export class CitySoundBank {
     const listener = frame.listener, lift = Math.max(0, frame.listenerAltitude ?? 0);
     const street = clamp(1 - (lift - 6) / 40, 0, 1);
     const duck = (frame.dialogueBusy || frame.speaking ? .25 : 1) * street;
-    let nearest: { spot: NonNullable<typeof night>['spots'][number]; level: number } | undefined;
+    let nearest: { spot: NonNullable<typeof night>['spots'][number]; level: number; performance: ReturnType<typeof nightlifePerformanceMix> } | undefined;
     let kitchen: typeof nearest;
     for (const spot of night?.spots ?? []) {
       const distance = Math.hypot(spot.x - listener.x, spot.z - listener.z, lift);
       const level = spot.energy * falloff(distance, spot.outdoors ? 44 : 27);
       if (level <= .008) continue;
-      if (!nearest || level > nearest.level) nearest = { spot, level };
-      if (spot.kind === 'food' && (!kitchen || level > kitchen.level)) kitchen = { spot, level };
+      const performance = nightlifePerformanceMix(spot);
+      if (!nearest || level * performance.crowd > nearest.level * nearest.performance.crowd) nearest = { spot, level, performance };
+      if (spot.kind === 'food' && (!kitchen || level > kitchen.level)) kitchen = { spot, level, performance };
     }
-    const talk = nearest ? nearest.level * duck * .15 : 0;
-    const busy = nearest && (nearest.spot.event?.intensity ?? 0) > .1 ? .7 : .2;
+    const talk = nearest ? nearest.level * duck * .15 * nearest.performance.crowd : 0;
+    const busy = nearest?.performance.busy ?? .2;
     const pan = nearest ? panFor(nearest.spot, listener) : 0;
     this.loop('nightlife-talk-small', 'street-walla-small', this.exterior, talk * (1 - busy), 1, pan, .65);
     this.loop('nightlife-talk-busy', 'street-walla-busy', this.exterior, talk * busy, 1, pan, .65);
-    this.loop('nightlife-kitchen', 'loc-lantern-griddle', this.exterior, kitchen ? kitchen.level * duck * .13 : 0, 1,
+    const kitchenRush = kitchen?.spot.moment?.kind === 'supper' ? 1 + kitchen.spot.moment.strength * .22 : 1;
+    this.loop('nightlife-kitchen', 'loc-lantern-griddle', this.exterior, kitchen ? kitchen.level * duck * .13 * kitchenRush : 0, 1,
       kitchen ? panFor(kitchen.spot, listener) : 0, .55);
-    if (lift <= 6 && nearest && nearest.level > .08 && !frame.speaking && !frame.dialogueBusy && now >= this.nextNightlifeDetail) {
+    const moment = nearest?.spot.moment;
+    const freshMoment = moment && moment.id !== this.lastNightlifeMoment && moment.strength > .35 && now - this.lastNightlifeDetailAt >= 7;
+    if (lift <= 6 && nearest && nearest.level > .08 && !frame.speaking && !frame.dialogueBusy && (now >= this.nextNightlifeDetail || freshMoment)) {
       const source = nearest.spot;
-      const id = source.kind === 'food' ? 'loc-mercer-dishes' : source.kind === 'arcade' ? 'loc-blue-hour-pinball'
-        : source.kind === 'dance' ? 'street-shop-door' : 'street-crowd-detail-laugh';
-      if (this.want(id) && this.shot(id, this.exterior, nearest.level * .23, { pan }))
+      const id = nightlifeDetailRecording(source, this.nightlifeDetailVariant);
+      if (id && this.want(id) && this.shot(id, this.exterior, nearest.level * .23, { pan })) {
+        this.lastNightlifeDetailAt = now; this.lastNightlifeMoment = moment?.id ?? '';
+        this.nightlifeDetailVariant = (this.nightlifeDetailVariant + 1) % 96;
         this.nextNightlifeDetail = now + 13 + this.random() * 13;
+      }
     }
     if (!this.nightlifeMusic && night && (frame.nightlife?.music ?? 0) > 0
       && street > 0 && night.spots.some(spot => spot.energy > .04 && (spot.x - listener.x) ** 2 + (spot.z - listener.z) ** 2 + lift * lift < 75 * 75)

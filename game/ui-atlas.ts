@@ -371,7 +371,7 @@ export class AtlasController {
   private refreshCard(): void {
     if (!this.state) return;
     const place = this.selected, plan = this.preview, reason = atlasNavigationReason(this.state);
-    const signature = `${place?.id}:${place?.name}:${place?.status}:${place?.available}:${reason}:${this.active?.place.id}:${this.activePlan?.error}:${!!this.routeSelection}:${this.preferences.favorites.join(',')}:${this.previewKey}:${plan?.error}:${this.storageWarning}`;
+    const signature = `${place?.id}:${place?.name}:${place?.description}:${place?.status}:${place?.available}:${reason}:${this.active?.place.id}:${this.activePlan?.error}:${!!this.routeSelection}:${this.preferences.favorites.join(',')}:${this.previewKey}:${plan?.error}:${this.storageWarning}`;
     if (signature === this.cardSignature) return; this.cardSignature = signature;
     const focused = document.activeElement instanceof HTMLElement && this.detail.contains(document.activeElement) ? document.activeElement : null;
     const focusedAction = focused?.dataset.atlasAction;
