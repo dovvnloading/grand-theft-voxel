@@ -3229,6 +3229,7 @@ function initializeGame(): void {
 frameHandle = requestAnimationFrame(() => { frameHandle = requestAnimationFrame(initializeGame); });
 
 /** Read-only development diagnostics: no gameplay mutation or production shortcuts. */
+let pumpHandle = 0;
 if (import.meta.env.DEV) {
   Object.defineProperty(window, '__LOW_WATER__', { configurable: true, value: {
     snapshot: () => structuredClone(state),
@@ -3240,6 +3241,9 @@ if (import.meta.env.DEV) {
     warp: (x: number, z: number) => { state.player.vehicleId = null; state.player.x = x; state.player.z = z; },
     live: () => state,
     objective: () => objectiveFor(state, WORLD),
+    // A covered preview pane gets one animation frame a second: run frames from a timer, or ahead of the clock.
+    pump: (on: boolean) => { window.clearInterval(pumpHandle); if (on) pumpHandle = window.setInterval(() => { cancelAnimationFrame(frameHandle); frame(performance.now()); }, 16); },
+    advance: (seconds: number) => { for (let left = seconds; left > 0; left -= .05) { cancelAnimationFrame(frameHandle); frame(lastTime + 50); } },
   } });
 }
 if (import.meta.hot) import.meta.hot.dispose(() => { disposed = true; lifecycle.abort(); archive.dispose(); captureObserver?.disconnect(); cancelAnimationFrame(frameHandle); input.dispose(); arsenal.dispose(); carRadio.dispose(); audio.dispose(); noScriptUI.dispose(); ui.dispose(); renderer?.dispose(); });

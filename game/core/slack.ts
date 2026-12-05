@@ -150,6 +150,8 @@ export function slackObjective(s: GameState, h: SlackHooks): Objective | null {
     progress: (order.indexOf(beat) + 1) / (order.length + 1) };
 }
 /** The job owns a press inside the room it is using. */
+/** The venue the open beat is set in, if it is set indoors. */
+export function slackRoom(s: GameState): string | null { return s.slack?.phase === 'run' ? beatOf(s.slack)?.room ?? null : null; }
 export function slackInteriorPrompt(s: GameState, h: SlackHooks): string | null {
   const beat = beatOf(s.slack);
   return beat?.room && s.venue?.venueId === beat.room ? slackPrompt(s, h) : null;

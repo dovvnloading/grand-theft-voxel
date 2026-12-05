@@ -1,6 +1,7 @@
 import { VENUES, venueById, venueDoor, venueEntrance, venueIsLive } from '../venues';
 import type { VenueDefinition, VenueInteraction } from '../venue-types';
 import { HEIST_VENUE_ID } from '../heist-types';
+import { slackRoom } from './slack';
 import { foodById, restaurantByVenue } from '../food';
 import { consumeFood, nutritionPurchaseReason } from '../nutrition';
 import { clearAnimalInjury } from './animal-injuries';
@@ -27,12 +28,14 @@ export interface VenueHooks {
 }
 
 /** The directory can plan a drive, while actually entering always requires walking. */
-export function venueAccessReason(s: GameState, allowVehicle = false): string | null {
+export function venueAccessReason(s: GameState, allowVehicle = false, venueId?: string): string | null {
+  // A Slack Water beat set indoors is the one job that sends its lead through a public door.
+  const jobRoom = !!venueId && slackRoom(s) === venueId;
   if (s.venue || s.safehouse.inside) return 'Step outside before choosing another place.';
   if (s.recoveryTimer > 0 || s.player.health <= 0) return 'Wait until recovery is complete.';
   if (s.wanted.phase !== 'clear') return 'Lose the pursuit before going inside.';
   if (!allowVehicle && s.player.vehicleId) return 'Park and enter on foot.';
-  if (s.yard || s.city.active || crimePlayerBusy(s) || courtesyTalking(s) || !cityCanStart(s)
+  if (s.yard || s.city.active || crimePlayerBusy(s) || courtesyTalking(s) || !(jobRoom || cityCanStart(s))
     || s.palace && s.palace.phase !== 'finished'
     || !(s.mission.stage === 'offer' || s.city.freeRoam || betweenJobs(s))) return 'Finish the current job before visiting.';
   return insideDangerReason(s);
@@ -145,7 +148,7 @@ export function venueInteractionPrompt(s: GameState, world: WorldDefinition, veh
   if (!s.venue) {
     const venue = nearbyVenue(s, world);
     if (!venue) return null;
-    const reason = venueAccessReason(s) ?? venueEntryReason(s, venue);
+    const reason = venueAccessReason(s, false, venue.id) ?? venueEntryReason(s, venue);
     return reason && vehicleAvailable ? null : reason ?? `Enter ${venue.name}`;
   }
   if (s.venue.pool) return null;
@@ -332,7 +335,7 @@ export function useVenue(s: GameState, world: WorldDefinition, hooks: VenueHooks
   }
   const venue = nearbyVenue(s, world);
   if (!venue) return false;
-  const reason = venueAccessReason(s) ?? venueEntryReason(s, venue);
+  const reason = venueAccessReason(s, false, venue.id) ?? venueEntryReason(s, venue);
   if (reason || !hooks.canCapture()) {
     // A closed public door cannot strand a driver beside a parked job vehicle.
     if (vehicleAvailable) return false;
@@ -406,7 +409,7 @@ export function venueObjective(s: GameState, world: WorldDefinition): Objective 
     return { title: venue.name, detail, target: null, label: 'INSIDE · ' + venue.name.toUpperCase(), progress: 1 };
   }
   const venue = venueById(s.venueWaypoint);
-  if (!venue || venueAccessReason(s, true) || venueEntryReason(s, venue)) return;
+  if (!venue || venueAccessReason(s, true, venue.id) || venueEntryReason(s, venue)) return;
   const entrance = venueEntrance(venue, world);
   if (!entrance) return;
   return { title: venue.name, detail: `${venue.address} · ${venue.subtitle} Enter through the marked street door on foot.`,

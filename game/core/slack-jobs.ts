@@ -297,7 +297,7 @@ const J5: Beat[] = [
 const J6: Beat[] = [
   { id: 'yard', save: true, title: 'Walk up to the foreman', label: 'FREIGHT EXCHANGE', at: c => P(c, 'foreman'), radius: 3.2, prompt: 'Start talking',
     detail: 'Kian is already in the gantry cab in a borrowed vest. Keep the foreman looking at you while he swaps the boxes.',
-    enter(c) { cast(c, 'npc', 'foreman', P(c, 'foreman')); car(c, 'truck', 'box-truck', P(c, 'truck'), Math.PI / 2, 'Flatbed · Crown seal 0611'); },
+    enter(c) { cast(c, 'npc', 'foreman', P(c, 'foreman')); car(c, 'truck', 'harbor-flatbed', P(c, 'truck'), Math.PI / 2, 'Flatbed · Crown seal 0611'); },
     use(c) {
       sayOnce(c, 'sw6_start');
       open(c, gantryBench('GANTRY 2 · FREIGHT EXCHANGE', [[], ['a', 'T'], ['C', 'd'], ['b']], 2, .05,
@@ -313,7 +313,7 @@ const J6: Beat[] = [
     } },
   { id: 'drive', title: 'Take the truck somewhere quiet', label: 'QUINN SCRAPWORKS', at: c => driving(c, 'truck') ? P(c, 'quiet') : jobCar(c, 'truck') ?? P(c, 'truck'),
     detail: c => driving(c, 'truck') ? 'Behind the crusher at Quinn Scrapworks. Nobody looks at a truck in a scrapyard.' : 'The box is on the flatbed. Get in and go.',
-    enter(c) { car(c, 'truck', 'box-truck', P(c, 'truck'), Math.PI / 2, 'Flatbed · Crown seal 0611'); },
+    enter(c) { car(c, 'truck', 'harbor-flatbed', P(c, 'truck'), Math.PI / 2, 'Flatbed · Crown seal 0611'); },
     step(c) { if (driving(c, 'truck') && near(c, P(c, 'quiet'), 10) && slow(c) && calm(c)) go(c, 'box'); } },
   { id: 'box', title: 'Break the seal', label: 'CONTAINER', at: c => jobCar(c, 'truck') ?? P(c, 'quiet'), radius: 5, prompt: 'Break the seal',
     detail: 'Get out and open it up. Count it here, not at home.',
