@@ -334,6 +334,13 @@ export class GameUI {
     this.refs.loading.classList.add('loaded');
     setTimeout(() => this.refs.loading.hidden = true, 500);
   }
+  /** Leave the error screen after a recoverable fault, keeping whichever menu is open. */
+  recover(): void {
+    if (this.refs['error-screen'].hidden) return;
+    this.refs['error-screen'].hidden = true;
+    for (const id of ['hud', 'title-screen', 'modal-backdrop']) this.refs[id].inert = false;
+    requestAnimationFrame(() => this.menuControls()[0]?.focus());
+  }
   fail(message: string): void {
     this.refs.loading.hidden = true;
     this.refs['error-screen'].hidden = false;

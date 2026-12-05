@@ -1462,6 +1462,11 @@ export class GameRenderer {
     return { calls: info.render.calls, triangles: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures };
   }
 
+  /** After a restored WebGL context, three.js re-uploads resources lazily; drop our own
+   * one-time preparation caches so they run again on the new context. */
+  graphicsRestored(): void {
+    this.preparedImpacts.clear();
+  }
   dispose(): void {
     this.clearClothingRider();
     this.coverGuidance.dispose();

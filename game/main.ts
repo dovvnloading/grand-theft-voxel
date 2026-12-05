@@ -318,6 +318,7 @@ let preparationAfterTape = false;
 let heldDeparture:{state:GameState;beat:string}|undefined;
 let radioPriority = 0, frames = 0, fps = 60;
 let frameHandle = 0;
+let graphicsLost = false;
 let confirmNewUntil = 0;
 let lastQuality: Settings['quality'] | null = null;
 let gameplayFrameAt: number | null = null;
@@ -2789,6 +2790,8 @@ let warmEnding: string|undefined;
 function frame(now: number): void {
   if (disposed) return;
   frameHandle = requestAnimationFrame(frame);
+  // One loop keeps running, but nothing simulates or touches the GPU while the context is lost.
+  if (graphicsLost) { lastTime = now; return; }
   if (reviewFramePeriod && now - lastTime < reviewFramePeriod) return;
   const actBeat=state.regional?.beat==='done'?activeAct(state):undefined;
   const actMission=actBeat?ACT_STEPS[actBeat].mission:undefined;
@@ -3163,8 +3166,16 @@ function initializeGame(): void {
     renderer = new GameRenderer(ui.viewport); applySettings(settings);
     input.attachPointer(renderer.canvas);
     captureObserver = new ResizeObserver(() => { clothingBackdropKey = ''; validateCaptureConditions(); }); captureObserver.observe(ui.viewport);
-    renderer.canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); screen('pause'); ui.fail('The graphics context was interrupted. Reload to resume from your latest checkpoint.'); });
-    renderer.canvas.addEventListener('webglcontextrestored', () => { clothingBackdropKey = ''; }, { signal: lifecycle.signal });
+    // Graphics states: ready, lost (no GPU work; the game is paused behind an error
+    // screen that still offers reload) and restored (three.js re-uploads resources;
+    // the error clears to the pause menu so the player resumes in place).
+    renderer.canvas.addEventListener('webglcontextlost', event => {
+      event.preventDefault(); graphicsLost = true; screen('pause');
+      ui.fail('The graphics context was interrupted. Waiting for the browser to restore it. If it does not return, reload to resume from your latest checkpoint.');
+    }, { signal: lifecycle.signal });
+    renderer.canvas.addEventListener('webglcontextrestored', () => {
+      graphicsLost = false; clothingBackdropKey = ''; renderer.graphicsRestored(); ui.recover();
+    }, { signal: lifecycle.signal });
     const updateAudioFocus = () => {
       const focused = !document.hidden && document.hasFocus();
       if (focused) clothingBackdropKey = '';
