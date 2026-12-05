@@ -69,6 +69,20 @@ Thread an Aster hatchback through traffic, carry a load in a Union Panel, or fee
 
 </div>
 
+### Bell Auto: keep a car worth coming back to
+
+**Build a personal collection, then make each car your own.** Bell Auto now offers a persistent garage with two included spaces and room to expand to six. Register an eligible civilian road car for **$150**, or buy one of six cars ranging from the **$950 Aster Hatch** to the **$6,200 Kestrel RS**. Stored cars wait for you; deployed cars keep their identity, fitted parts, damage and mileage.
+
+Open **Pause → Bell Auto · Personal garage** and choose the route to the workshop. Enter the garage's existing southern driveway, park in the marked handover bay, then step out and use **E / controller Y / touch USE** at the signed service counter. The ledger is available anywhere; purchases and services require a visit between assignments, with pursuit clear. Personal cars also retain their identity and setup in Flat 4's private bay and the later Crown motor pool.
+
+**Inspect the actual car before spending.** Rotate its production model, compare its condition and setup, and preview twelve named paint finishes. Choose short-ratio or long-leg gearing, touring grip or a loose-tail setup, stronger brakes, and reinforced or lightweight bodywork. Each package has a real mechanical tradeoff: more grip can mean calmer steering, and more impact resistance adds weight. Original and previously purchased parts refit free on that car. Graphite or bronze rims and fitted lower body hardware carry into the street and your home garage.
+
+**Damage remains part of the story.** Paint and tuning preserve dents, worn tires, failed lamps and the odometer. Repair has its own quote. An unattended personal car can be recovered into storage for **$175**, or **$350** for a wreck, then repaired. Taking delivery requires a clear bay; an obstruction never consumes a stored car. Purchases and services save the car and cash together.
+
+Ready for something different? A stored car can be permanently released after a separate confirmation, freeing its space. The car and its purchased parts leave together, without a refund.
+
+[Complete workshop guide, prices, setup tradeoffs and persistence](docs/workshop.md)
+
 ### Baylink: six districts, one city
 
 **Vesper Bay has a working elevated railway.** Two three-car Baylink sets run the **Vesper Circle**, a 2.8 km route through **Breakwater, Low Ward, Municipal, Crown Hill, Blackglass and Switchyard**. Watch them cross the streets, slow for the curves and pull into the platforms, or leave the car behind and ride across the city. Traffic continues below the open steel viaduct.

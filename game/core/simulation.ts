@@ -1,4 +1,7 @@
 import { HELIPADS } from '../helicopter-content';
+import { freshWorkshop, WORKSHOP_LOCATION, type WorkshopAction } from '../workshop';
+import { syncWorkshop, transaction as workshopTransaction, workshopAccess } from './workshop';
+import { effectiveDamageResistance } from '../vehicle-catalog';
 import { createRailTransit, stepRailTransit, railRiding, railPrompt, interactRail, railObjective,
   railCheckpointPose, resetRailRide, type RailHooks } from './rail-transit';
 import { MARINAS, supportsMarineWorld } from '../marine-world';
@@ -125,8 +128,11 @@ const near = (a: Vec2, b: Vec2, r: number) => distance(a, b) < r;
 const outsideView = (p: Vec2, view: ViewBounds, margin = 8) => p.x < view.minX - margin || p.x > view.maxX + margin || p.z < view.minZ - margin || p.z > view.maxZ + margin;
 const snapshotVehicle = (car: VehicleState, minimumHealth = 0): VehicleSnapshot => {
   if (car.damage && car.health > car.damage.lastHealth) repairVehicleDamage(car, car.health - car.damage.lastHealth);
-  const health = car.health <= 0 ? 0 : Math.max(minimumHealth, car.health);
+  // Registered cars keep their exact condition across every mission snapshot.
+  // Recovery floors on a second copy would otherwise disagree with the garage.
+  const health = car.health <= 0 ? 0 : Math.max(car.workshop ? 0 : minimumHealth, car.health);
   return { id: car.id, kind: car.kind, modelId: resolveVehicleModel(car).id, x: car.x, z: car.z, heading: car.heading, health, color: car.color,
+    ...(car.workshop ? { workshop: structuredClone(car.workshop) } : {}),
     ...(car.damage ? { damage: { ...structuredClone(car.damage), lastHealth: health } } : {}),
     ...(car.flight ? { flight: { altitude: car.flight.altitude, claimed: car.flight.claimed } } : {}),
     ...(car.marine ? { marine: { claimed: car.marine.claimed, moored: car.marine.moored,
@@ -152,6 +158,7 @@ function vehicle(id: string, kind: VehicleKind, role: VehicleRole, p: Vec2, head
 function restoreVehicle(car: VehicleState, snapshot: VehicleSnapshot): void {
   const model = resolveVehicleModel(snapshot);
   Object.assign(car, snapshot, { modelId: model.id, name: model.name, damage: snapshot.damage ? structuredClone(snapshot.damage) : undefined,
+    workshop: snapshot.workshop ? structuredClone(snapshot.workshop) : undefined,
     traffic: undefined, flight: undefined, marine: undefined, policeCrew: undefined,
     previous: { x: snapshot.x, z: snapshot.z, heading: snapshot.heading } });
   if (isHelicopter(car)) {
@@ -343,6 +350,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
   const starter = vehicle('starter', 'compact', 'parked', w.locations.starter); starter.driver = 'player';
   const target = vehicle('crown', 'sedan', 'mission', w.locations.target, Math.PI / 2, 'crown-fleet'); target.name = 'Crown fleet sedan';
   const s: GameState = {
+    workshop: freshWorkshop(),
     rail: createRailTransit(),
     lottery: freshLottery(nightSeed),
     animals: createAnimalState(seed),
@@ -456,6 +464,43 @@ export function completeWitnessStatement(s:GameState,w:WorldDefinition,cue:'depo
 export function activeVehicle(s: GameState): VehicleState | undefined { return s.vehicles.find(car => car.id === s.player.vehicleId); }
 export function activePosition(s: GameState): Vec2 { return activeVehicle(s) ?? s.player; }
 
+/** Counter actions share the exact placement and checkpoint rules of the street. */
+export function workshopCommand(s: GameState, world: WorldDefinition, action: WorkshopAction) {
+  if (!canCaptureCheckpoint(s)) return { ok: false, message: 'Finish the current job or recovery before using Bell Auto.', cost: 0 };
+  const physical = playableWorld(s, world);
+  const candidate = (snapshot: VehicleSnapshot) => {
+    const car = vehicle(snapshot.id, snapshot.kind, 'parked', snapshot, snapshot.heading, snapshot.modelId);
+    restoreVehicle(car, snapshot);
+    return car;
+  };
+  const canPlace = (snapshot: VehicleSnapshot) => {
+    if (s.vehicles.some(car => car.id === snapshot.id) || s.vehicles.length >= vehiclePopulationLimit(physical)) return false;
+    const car = candidate(snapshot);
+    return clearVehiclePlacement(car, s, physical)
+      && s.crowd.every(ped => !pointVehicleContact(ped, .7, car));
+  };
+  return workshopTransaction(s, physical, action, {
+    snapshot: snapshotVehicle,
+    canPlace,
+    spawn: snapshot => {
+      if (!canPlace(snapshot)) return null;
+      const car = candidate(snapshot);
+      s.vehicles.push(car);
+      return car;
+    },
+    remove: id => { s.vehicles = s.vehicles.filter(car => car.id !== id); },
+    capture: () => captureCheckpoint(s, world),
+  });
+}
+
+function workshopInteraction(s: GameState, world: WorldDefinition): string | null {
+  if (s.player.vehicleId || s.safehouse.inside || s.venue || s.player.swimming || s.player.health <= 0 || s.recoveryTimer > 0) return null;
+  const nearby = near(s.player, WORKSHOP_LOCATION.counter, 2.8) && clearFootSegment(s.player, WORKSHOP_LOCATION.counter, world, .12);
+  if (!nearby) return null;
+  const access = workshopAccess(s, world);
+  return access.ok ? 'Bell Auto · personal garage & workshop' : access.message;
+}
+
 function railHooks(s: GameState, world: WorldDefinition): RailHooks {
   return { world, emit: (type, key, extra) => emit(s, type, key, extra), checkpoint: () => captureCheckpoint(s, world) };
 }
@@ -523,6 +568,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   // floor to every copy, even when Mara is currently driving a different car.
   const bayDeparture = car && betweenJobs(s) && !passenger && atOpenHomeBay(s.safehouse, car) ? car : undefined;
   const recoveryFloor = (vehicle: VehicleState): number => vehicle.health <= 0 || vehicle === bayDeparture ? 0
+    : s.workshop.cars.some(record => record.id === vehicle.id) ? 0
     : vehicle === retainedCar ? persistentPose || vehicle === starter || vehicle === crown || vehicle === sideCar && s.sideJob.active || campaignCar(vehicle.id) ? 1 : 35
       : vehicle === jobCar || vehicle === businessCar || vehicle === serviceCar || vehicle === storyCar || vehicle === companionCar || vehicle === deliveryCar || vehicle === sideCar && s.sideJob.active ? 1 : 0;
   const businessVehicle = businessCar ? snapshotVehicle(businessCar, recoveryFloor(businessCar)) : undefined;
@@ -545,7 +591,9 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
     .map(v => snapshotVehicle(v, recoveryFloor(v)));
   s.lottery.vehicles = s.vehicles.filter(v => s.lottery.ownedCars.includes(v.id) && v.id !== s.safehouse.garage?.id)
     .map(v => snapshotVehicle(v, recoveryFloor(v)));
+  syncWorkshop(s, snapshotVehicle);
   const reserved = new Set([
+    ...s.workshop.cars.map(record => record.id),
     ...s.lottery.ownedCars, s.regional?.ride, ...rareProgress.vehicles.map(v => v.id), ...protagonistVehicles.map(v => v.id),
     ...s.vehicles.filter(v => campaignCar(v.id)).map(v => v.id),
     crown?.id, deliveryCar?.id, jobCar?.id, businessCar?.id, serviceCar?.id, storyCar?.id, companionCar?.id, freightTruck?.id, sideCar?.id,
@@ -556,6 +604,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   let spareId = 'starter';
   for (let index = 0; reserved.has(spareId); index++) spareId = index === 0 ? 'yard-spare' : `recovery-spare-${index}`;
   s.checkpoint = { mission: { ...s.mission }, cash: s.player.cash, health: s.player.health,
+    workshop: structuredClone(s.workshop),
     friday:s.friday && structuredClone(s.friday),regional:s.regional && structuredClone(s.regional),
     lottery: snapshotLottery(s.lottery),
     animals: animalSnapshot(s.animals),
@@ -655,6 +704,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   s.crime = createCrimeState(s.seed, cp.crime);
   s.holdups = freshHoldups(cp.holdups);
   s.lottery = cp.lottery ? snapshotLottery(cp.lottery) : freshLottery(s.seed);
+  s.workshop = cp.workshop ? structuredClone(cp.workshop) : freshWorkshop();
   s.crime.cooldown = Math.max(60, s.crime.cooldown);
   s.crime.victimCooldown = Math.max(150, s.crime.victimCooldown);
   if (cp.safehouse) restoreIndoorFooting(cp.safehouse);
@@ -679,7 +729,12 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
     const car = s.vehicles.find(v => v.id === snapshot.id);
     if (car) restoreVehicle(car, snapshot);
   }
-  for (const snapshot of [...s.lottery.vehicles, ...(cp.helicopters ?? []),...(cp.watercraft??[]),...(cp.crownFleet??[]),...(cp.regional?.storm?.vehicles??[]),cp.regional?.transport,cp.inspectionCar,cp.highWater?.presentCar,cp.highRide, cp.deliveryVehicle, cp.companionVehicle, cp.storyVehicle, cp.freightTruck, cp.cityVehicle, cp.businessVehicle, cp.businessServiceVehicle, cp.sideVehicle, cp.county?.truck, cp.county?.wagon, cp.county?.parked, cp.county?.workCar, ...(cp.protagonistVehicles ?? []), ...s.rare.vehicles].filter((v): v is VehicleSnapshot => !!v)) {
+  const homeStoredIds = new Set([s.safehouse.garage?.id, s.crownAccess?.stored?.id]);
+  const personalStreetCars = s.workshop.cars.filter(record => record.status === 'out' && !homeStoredIds.has(record.id)).map(record => record.vehicle);
+  // High Water keeps an exit-time bookmark. Personal ownership holds the newer
+  // condition and position, including damage sustained while the car was parked.
+  const presentCar = cp.highWater?.presentCar?.workshop ? undefined : cp.highWater?.presentCar;
+  for (const snapshot of [...personalStreetCars, ...s.lottery.vehicles, ...(cp.helicopters ?? []),...(cp.watercraft??[]),...(cp.crownFleet??[]),...(cp.regional?.storm?.vehicles??[]),cp.regional?.transport,cp.inspectionCar,presentCar,cp.highRide, cp.deliveryVehicle, cp.companionVehicle, cp.storyVehicle, cp.freightTruck, cp.cityVehicle, cp.businessVehicle, cp.businessServiceVehicle, cp.sideVehicle, cp.county?.truck, cp.county?.wagon, cp.county?.parked, cp.county?.workCar, ...(cp.protagonistVehicles ?? []), ...s.rare.vehicles].filter((v): v is VehicleSnapshot => !!v)) {
     let car = s.vehicles.find(v => v.id === snapshot.id);
     if (!car) { car = vehicle(snapshot.id, snapshot.kind, snapshot === cp.sideVehicle ? 'mission' : 'parked', snapshot, snapshot.heading, snapshot.modelId); s.vehicles.push(car); }
     restoreVehicle(car, snapshot); Object.assign(car, { driver: null, vx: 0, vz: 0, speed: 0 });
@@ -706,6 +761,8 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   if (s.county.stage === 'growers') countyHooks(s, w).spawn('growers-pickup','workhorse',{x:1593,z:-352},Math.PI/2);
   if(s.crownAccess?.stored)s.vehicles=s.vehicles.filter(car=>car.id!==s.crownAccess!.stored!.id);
   if (s.safehouse.garage) s.vehicles = s.vehicles.filter(car => car.id !== s.safehouse.garage!.id);
+  const workshopStored = new Set(s.workshop.cars.filter(record => record.status === 'stored').map(record => record.id));
+  s.vehicles = s.vehicles.filter(car => !workshopStored.has(car.id));
   restoreActors(s, cp.peds ?? []);
   restoreRareActors(s);
   for (const car of s.vehicles) if (car.id.startsWith('rare-')) car.role = 'mission';
@@ -1446,7 +1503,7 @@ function vehicleImpactPoint(car: VehicleState, other: Vec2, nx: number, nz: numb
 function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: number, z: number, dx: number, dz: number, scrape = false, collisionSurface?: VehicleCollisionSurface, contact?: Vec2) {
   if (impulse < 3.5 || car.damageCooldown > 0 || car.health <= 0) return;
   if (car.id === MARR_CAR) { alarmCourtesy(s); return; }
-  const damage = Math.min(48, (impulse - 3) * 1.75 + (impulse - 3) ** 2 * .018) / resolveVehicleModel(car).damageResistance;
+  const damage = Math.min(48, (impulse - 3) * 1.75 + (impulse - 3) ** 2 * .018) / effectiveDamageResistance(car);
   const before = car.health;
   ensureVehicleDamage(car);
   car.health = Math.max(0, car.health - damage); car.damageCooldown = 0.45;
@@ -1487,7 +1544,7 @@ function damageVehicleByWeapon(s: GameState, car: VehicleState, damage: number, 
   if (car.id === MARR_CAR) { alarmCourtesy(s); return; }
   const before = car.health;
   ensureVehicleDamage(car);
-  const componentAmount = damage / resolveVehicleModel(car).damageResistance;
+  const componentAmount = damage / effectiveDamageResistance(car);
   const tireHit = source === 'firearm' && !!hit && vehicleWheelAtContact(car, hit) >= 0;
   car.health = Math.max(0, car.health - componentAmount * (tireHit ? .08 : 1));
   vehicleComponentEvents(s, car, recordVehicleDamage(car, tireHit ? componentAmount : before - car.health, dx, dz, source, hit));
@@ -2113,6 +2170,7 @@ function spawnPursuit(s: GameState, w: WorldDefinition, active: number, viewBoun
     if (!clearVehiclePlacement(car, s, w, index)) continue;
     if (!relief && s.vehicles.length >= vehiclePopulationLimit(w)) {
       const disposable = s.vehicles.findIndex(car => car.id !== s.player.vehicleId && car.id !== 'starter' && car.id !== 'crown' && car.id !== s.sideJob.carId && car.id !== s.city.active?.vehicleId
+        && !s.workshop.cars.some(record => record.id === car.id)
         && !s.lottery.ownedCars.includes(car.id) && car.id !== s.regional?.ride && !Object.values(s.protagonists.poses).some(p=>p.vehicleId===car.id)
         && car.id !== s.story.ride && car.id !== s.highWater?.ride && car.id!==s.highWater?.presentCar?.id && car.id!==EXECUTIVE && car.id!=='reva-relief' && ![s.county.parked?.id,s.county.work?.vehicleId,'three-elms-truck','coop-wagon','growers-pickup','bellwether-coach'].includes(car.id) && !CAMPAIGN_VEHICLE_IDS.some(id => id === car.id) && !car.id.startsWith('m02-') && !policeCarHasFieldCrew(s, car) && (car.role === 'traffic' || car.role === 'parked') && !isHelicopter(car) && !isWatercraft(car) && offCamera(car));
       if (disposable < 0) break;
@@ -2403,7 +2461,7 @@ function sideTicketRoll(seed: number, completed: number, freight: boolean): numb
 function ensureSideVehicle(s: GameState, w: WorldDefinition): boolean {
   const id = `side-${s.sideJob.completed}`, existing = s.vehicles.find(car => car.id === id);
   s.sideJob.carId = existing?.id ?? null;
-  const attached = (car: VehicleState) => s.lottery.ownedCars.includes(car.id) || [s.regional?.ride,...Object.values(s.protagonists.poses).map(p=>p.vehicleId),s.county.work?.vehicleId,s.county.parked?.id,'three-elms-truck','coop-wagon','growers-pickup','bellwether-coach'].includes(car.id) || car.id === s.player.vehicleId || car.id === s.city.active?.vehicleId
+  const attached = (car: VehicleState) => s.workshop.cars.some(record => record.id === car.id) || s.lottery.ownedCars.includes(car.id) || [s.regional?.ride,...Object.values(s.protagonists.poses).map(p=>p.vehicleId),s.county.work?.vehicleId,s.county.parked?.id,'three-elms-truck','coop-wagon','growers-pickup','bellwether-coach'].includes(car.id) || car.id === s.player.vehicleId || car.id === s.city.active?.vehicleId
     || car.id === s.story.ride || car.id === s.businesses.active?.vehicleId || car.id === s.businesses.active?.serviceVehicleId || s.peds.some(ped => ped.vehicleId === car.id) || car.driver !== null;
   const context = { source: 'mission', tag: s.campaign.freightUnlocked ? 'freight' : 'recovery' } as const;
   // A collected or occupied car remains the same contract through unlocks.
@@ -2501,7 +2559,7 @@ function interactHome(s: GameState, w: WorldDefinition): boolean {
     case 'drive': {
       const saved = h.garage!;
       const car = vehicle(saved.id, saved.kind, 'parked', HOME.bay, Math.PI, saved.modelId);
-      Object.assign(car, { color: saved.color, health: saved.health, damage: saved.damage ? structuredClone(saved.damage) : undefined });
+      restoreVehicle(car, { ...saved, ...HOME.bay, heading: Math.PI });
       const apron = Math.max(HOME.bay.z, -11.5 + vehicleSpec(car).length / 2 + .75);
       const exits = [apron, apron + 2.8, apron + 5.6];
       if (s.vehicles.length >= vehiclePopulationLimit(w) || !exits.some(z => {
@@ -2585,6 +2643,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   const racing = streetRacePrompt(s, physicalWorld); if (racing) return racing;
   const rare = rareInteractionPrompt(s, physicalWorld); if (rare) return rare;
   const business = businessInteractionPrompt(s, physicalWorld); if (business) return business;
+  const workshop = workshopInteraction(s, physicalWorld); if (workshop) return workshop;
   const clothing = s.racing.active ? null : nearbyClothingStore(s, physicalWorld);
   if (clothing) return clothingAccessReason(s, clothing) ?? (!canCaptureCheckpoint(s)
     ? `${clothing.name} · finish the current job first` : `Browse ${clothing.name} · clothing & fitting room`);
@@ -2700,6 +2759,12 @@ export function interact(s: GameState, w: WorldDefinition) {
   if (interactStreetRace(s, physicalWorld, racingHooks(s, physicalWorld))) return;
   if (interactRare(s, physicalWorld, rareHooks(s, physicalWorld))) return;
   if (interactBusiness(s, physicalWorld, businessHooks(s, physicalWorld))) return;
+  const workshop = workshopInteraction(s, physicalWorld);
+  if (workshop) {
+    const access = workshopAccess(s, physicalWorld);
+    emit(s, 'vehicle', access.ok ? 'workshop_open' : 'workshop_blocked', { text: access.message });
+    return;
+  }
   const clothing = s.racing.active ? null : nearbyClothingStore(s, physicalWorld);
   if (clothing) {
     const reason = clothingAccessReason(s, clothing) ?? (!canCaptureCheckpoint(s) ? 'Finish the current job or recovery before using the fitting room.' : null);

@@ -1,6 +1,8 @@
 import { HomeArtLibrary } from './safehouse-art';
 import { SafehouseFrontage, SafehouseInterior } from './safehouse';
 import { VenueFrontages, VenueInterior } from './venues';
+import { WorkshopFrontage } from './workshop';
+import { applyVehicleWorkshop } from './vehicle-workshop';
 import { VacationIsland } from './vacation-island';
 import { poseHoldupPlayer } from './holdup-reactions';
 import { TEST_CAR, TEST_DONE, SHOP_RETURN, RELAY } from '../siren-test';
@@ -73,7 +75,7 @@ import { WORLD } from '../world';
 import { CAMPAIGN_CONTACTS } from '../campaign-content';
 import { M03_ENCOUNTER } from '../m03-content';
 import { resolveVehicleModel } from '../vehicle-catalog';
-import { isAmbientVehicle, stableHash } from '../vehicle-paint';
+import { vehicleAppearanceSeed } from '../vehicle-paint';
 import { countyBedLoad } from '../county-businesses';
 import { WEAPONS, weaponDefinition } from '../weapon-catalog';
 import { isDetailedWeapon, WeaponPresentation } from './weapon-presentation';
@@ -154,6 +156,7 @@ export class GameRenderer {
   private homeFrontage: SafehouseFrontage;
   private homeInterior?: SafehouseInterior;
   private venueFrontages: VenueFrontages;
+  private workshopFrontage: WorkshopFrontage;
   private venueInterior?: VenueInterior;
   private vacationIsland?: VacationIsland;
   private actors = new Map<string, THREE.Group>();
@@ -266,6 +269,7 @@ export class GameRenderer {
     this.homeFrontage = new SafehouseFrontage(this.scene,this.homeArt);
     this.venueFrontages = new VenueFrontages(this.scene);
     this.lighting = new CityLighting(this.scene, this.renderer, this.surfaceUniforms);
+    this.workshopFrontage = new WorkshopFrontage(this.scene, model => this.lighting.apply(model));
     this.trains = new TrainFleet(this.scene, model => this.lighting.apply(model));
     this.industrialProps = createIndustrialSet(this.scene, model => this.lighting.apply(model));
     this.violenceEffects = new ViolenceEffects(this.scene, WORLD);
@@ -842,6 +846,7 @@ export class GameRenderer {
     }
     this.homeFrontage.update(state, this.focus, dt, titleMode);
     this.venueFrontages.update(state,this.focus,titleMode);
+    this.workshopFrontage.update(state,this.focus,titleMode);
     this.time += dt;
     const time = this.time;
     const december = isDecember(state.regional?.finale), farShore = isFarShore(state.regional?.finale);
@@ -883,14 +888,17 @@ export class GameRenderer {
       const slip=state.county.work;
       const bedLoad=slip?.vehicleId===entity.id && slip.phase==='deliver' && (slip.kind==='fruit' || slip.kind==='milk')?slip.kind:countyBedLoad(entity.id);
       const fridayDriver=entity.id===FRIDAY.lift.id&&entity.driver==='player'?'kian':undefined;
-      if (mesh && (entity.id===FRIDAY.lift.id&&mesh.userData.fridayDriver!==fridayDriver || mesh.userData.kind !== entity.kind || mesh.userData.modelId !== resolveVehicleModel(entity).id || mesh.userData.color !== entity.color || mesh.userData.bedLoad!==bedLoad)) {
+      const appearanceSeed = vehicleAppearanceSeed(entity), exactPaint = !!entity.workshop && entity.workshop.paint !== 'original';
+      if (mesh && (entity.id===FRIDAY.lift.id&&mesh.userData.fridayDriver!==fridayDriver || mesh.userData.kind !== entity.kind || mesh.userData.modelId !== resolveVehicleModel(entity).id || mesh.userData.color !== entity.color || mesh.userData.bedLoad!==bedLoad
+        || mesh.userData.variation !== appearanceSeed || !!mesh.userData.exactPaint !== exactPaint)) {
         if (this.ridingVehicle === mesh) this.clearClothingRider();
         disposeModel(mesh); this.actors.delete(entity.id); mesh = undefined;
       }
       if (!mesh) {
-        const operator = fridayDriver??(entity.driver === 'mara' || entity.driver === 'kian' ? entity.driver : undefined);
+        // Owned road cars retain their standard cabin and trim when the other lead keeps the keys.
+        const operator = fridayDriver??(!entity.workshop && (entity.driver === 'mara' || entity.driver === 'kian') ? entity.driver : undefined);
         mesh = createVehicleMesh(entity.kind, entity.color, entity.modelId, bedLoad, operator,
-          isAmbientVehicle(entity.id) ? stableHash(entity.id) : undefined);
+          appearanceSeed, exactPaint);
         mesh.userData.fridayDriver=fridayDriver;
         if (entity.id === SUPPLIER_TRUCK) {
           const armband = new THREE.Group();
@@ -930,6 +938,7 @@ export class GameRenderer {
         }
       }
       mesh.rotation.x = 0; mesh.rotation.z = 0;
+      if (applyVehicleWorkshop(mesh, entity)) this.lighting.apply(mesh);
       if (entity.flight) poseHelicopter(mesh, entity, time, this.reducedFlashes, this.reducedMotion);
       else poseVehicle(mesh, entity, time, this.reducedFlashes, vehicleIgnition(entity), this.reducedMotion);
       if (entity === vehicle && ridingBike) this.updateClothingRider(state, entity, mesh);
@@ -1232,6 +1241,7 @@ export class GameRenderer {
     disposeModel(this.marineWaterfront);
     this.homeInterior?.dispose(); this.homeFrontage.dispose(); this.homeArt.dispose();
     this.venueInterior?.dispose(); this.venueFrontages.dispose();
+    this.workshopFrontage.dispose();
     this.vacationIsland?.dispose();
     this.resizeObserver.disconnect(); this.county?.dispose(); this.regionalStreets.dispose();this.actRooms.dispose();this.stormSites.dispose();this.recoveryLane.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
     this.scene.remove(this.tracks.mesh); this.tracks.dispose();
