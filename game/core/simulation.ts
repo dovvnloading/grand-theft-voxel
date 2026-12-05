@@ -2394,7 +2394,7 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
   const holdup = holdupObjective(s, w); if (holdup) return holdup;
   const venue = venueObjective(s, w); if (venue) return venue;
   if (s.yard) return yardObjective(s.yard, s.vehicles);
-  const racing = streetRaceObjective(s); if (racing) return racing;
+  const racing = streetRaceObjective(s); if (racing && s.racing.active) return racing;
   const rare = rareObjective(s); if (rare) return rare;
   const business = businessObjective(s, w); if (business) return business;
   const access=crownObjective(s);if(access)return access;
@@ -2422,6 +2422,7 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
   if (crime && !storyBusy(s) && !s.city.active && !s.sideJob.active && !s.safehouse.inside) return crime;
   const nextStory = storyObjective(s);
   if (nextStory && (storyBusy(s) || s.player.x<=COUNTY_EDGE && !s.trackHome && !s.city.trackedContractId)) return nextStory;
+  if (racing) return racing;
   const rural = countyObjective(s);
   if(rural && (s.county.ride || s.player.x>COUNTY_EDGE || farmWorking(s)) && !s.safehouse.inside) return rural;
   const home = homeObjective(s);

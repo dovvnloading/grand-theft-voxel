@@ -1,5 +1,6 @@
 import { STREET_RACES, STREET_RIVALS, racingLine, streetRaceDefinition } from '../street-racing-content';
 import { worldClock } from '../world-clock';
+import { regionalMorning } from '../regions/chapter';
 import { activeProtagonist } from '../protagonists';
 import { vehicleSpec, resolveVehicleModel } from '../vehicle-catalog';
 import { worldCollisionIndex, clearIndexedRouteSegment } from '../navigation';
@@ -56,6 +57,7 @@ function roll(racing: StreetRacingState): number {
 }
 export function streetRaceBusy(s: GameState): boolean { return !!s.racing?.active && s.racing.active.phase !== 'finished'; }
 function available(s: GameState): boolean {
+  if (!s.city.freeRoam && (s.regional?.storm || regionalMorning(s.regional))) return false;
   return activeProtagonist(s) === 'mara' && !s.racing.active && !s.safehouse.inside && !s.county.ride
     && !s.yard && !s.rare.active && !s.night.active && !s.city.active && !s.businesses.active
     && !crimePlayerBusy(s) && s.recoveryTimer <= 0 && s.player.health > 0 && s.wanted.phase === 'clear' && cityCanStart(s);
