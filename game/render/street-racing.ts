@@ -4,6 +4,7 @@ import { streetRaceDefinition } from '../street-racing-content';
 import type { StreetRaceDefinition } from '../street-racing-types';
 import { disposeModel } from './models';
 import { ROAD_TOP } from './street-network';
+import { GATE_POST_OFFSET } from '../core/street-racing';
 
 function disposeScenery(group: THREE.Group): void {
   group.traverse(object => { if (object instanceof THREE.InstancedMesh) object.dispose(); });
@@ -105,11 +106,13 @@ function createGate(next: boolean) {
   const set = blockSet(next ? 'street-race-next-gate' : 'street-race-following-gate');
   const accent = next ? 0xe9bf78 : 0x97a79f;
   for (const side of [-1, 1]) {
-    cone(set, side * 6.15, 0, accent);
-    set.box(side * 6.15, 1.25, 0, .08, 1.3, .08, 0x797f7c);
-    set.box(side * 5.7, 1.65, 0, .87, .46, .065, accent, next);
+    // The posts mark the scoring line exactly (core/street-racing crossesGate).
+    const post = side * GATE_POST_OFFSET, sign = side * (GATE_POST_OFFSET - .45);
+    cone(set, post, 0, accent);
+    set.box(post, 1.25, 0, .08, 1.3, .08, 0x797f7c);
+    set.box(sign, 1.65, 0, .87, .46, .065, accent, next);
     // Two face-on contrasting bars keep the marker readable without relying on color.
-    for (const dx of [-.20, .20]) set.box(side * 5.7 + dx, 1.65, -.045, .13, .39, .025, 0x242b2b);
+    for (const dx of [-.20, .20]) set.box(sign + dx, 1.65, -.045, .13, .39, .025, 0x242b2b);
   }
   const paint = new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: next ? .75 : .25, depthWrite: false });
   const stripe = new THREE.BoxGeometry(1, 1, 1);
