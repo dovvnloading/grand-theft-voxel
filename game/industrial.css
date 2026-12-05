@@ -1,5 +1,14 @@
 .industrial-ticket{position:absolute;left:28px;top:98px;width:310px;padding:16px 18px 14px;border:1px solid #a3a18a55;border-top:4px solid #d2ad65;background:#17201ff5;box-shadow:0 10px 30px #0004;color:#ecebdc;font-variant-numeric:tabular-nums}
 .hud.has-industrial-view .objective-panel{display:none}
+.hud.industrial-operating #foot-controls,.hud.industrial-operating #driving-hint{display:none}
+.hud.industrial-operating #industrial-ticket-detail{display:none}
+.hud.industrial-operating .industrial-ticket{padding:12px 15px 11px}
+.hud.industrial-operating .industrial-ticket h2{font-size:23px;margin-top:7px}
+.hud.industrial-operating .industrial-ticket canvas{max-height:116px;object-fit:contain;margin-top:8px}
+.hud.industrial-operating .industrial-instruments{margin:7px 0;padding-bottom:7px}
+.hud.industrial-operating .industrial-instruments dd{font-size:18px;margin-top:3px}
+.hud.industrial-operating .industrial-ticket .industrial-controls{line-height:1.4}
+.hud.industrial-operating .industrial-progress{margin-top:9px}
 .industrial-ticket-head{display:flex;justify-content:space-between;gap:10px;color:#dbbf83;font:700 10px/1.5 var(--typewriter);letter-spacing:.08em}
 .industrial-ticket h2{margin:10px 0 5px;font:700 25px/1.08 Georgia,serif;letter-spacing:-.025em}
 .industrial-ticket p{margin:8px 0;font-size:13px;line-height:1.45;color:#cbd0c6}
@@ -28,4 +37,8 @@
 @media(max-width:900px){.industrial-ticket{left:20px;top:89px;width:280px;padding:13px 15px}.industrial-ticket h2{font-size:23px}}
 @media(max-height:740px) and (min-width:601px){.industrial-ticket{padding:10px 13px}.industrial-ticket h2{font-size:21px}.industrial-ticket canvas{max-height:104px;object-fit:contain}.industrial-ticket p{margin:6px 0;font-size:12px}.industrial-instruments{margin:7px 0}.industrial-instruments dd{font-size:18px}}
 @media(max-width:600px){.industrial-ticket{left:14px;right:14px;top:128px;width:auto;padding:10px 13px}.industrial-ticket h2{font-size:21px;margin-top:6px}.industrial-ticket canvas{float:right;width:45%;margin:5px 0 7px 10px}.industrial-instruments{gap:5px;margin:8px 0}.industrial-instruments dd{font-size:17px}.industrial-ticket .industrial-controls{clear:both;font-size:11px}.industrial-board-actions button{flex:1 1 140px}}
-@media(max-height:560px) and (min-width:601px){.industrial-ticket{top:70px;width:275px}.industrial-ticket canvas{max-height:80px}.industrial-ticket>p#industrial-ticket-detail{display:none}.industrial-ticket .industrial-controls{font-size:11px}}
+@media(max-height:560px) and (min-width:601px){.industrial-ticket{top:70px;width:275px}.industrial-ticket canvas{max-height:80px}.industrial-ticket .industrial-controls{font-size:11px}}
+
+@media(max-height:740px) and (min-width:601px){.hud.industrial-operating .map-cluster{display:none}.hud.industrial-operating .industrial-ticket{padding:10px 13px}.hud.industrial-operating .industrial-ticket h2{font-size:21px}.hud.industrial-operating .industrial-ticket canvas{max-height:92px}}
+@media(max-height:560px) and (min-width:601px){.hud.industrial-operating .industrial-ticket canvas{max-height:80px}}
+@media(max-width:600px){.hud.industrial-operating .industrial-ticket{padding:10px 13px}.hud.industrial-operating .industrial-ticket h2{font-size:21px}.hud.industrial-operating .industrial-instruments dd{font-size:17px}}
