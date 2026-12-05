@@ -33,6 +33,8 @@ export interface CrimeHooks {
   emit(type: GameEvent['type'], key: string, extra?: Partial<GameEvent>): void;
   capture(): void;
   reportCrime?(tier: number, at: Vec2): void;
+  /** The simulation's authoritative weapon damage path, attributed to the NPC. */
+  damageVehicle?(car: VehicleState, damage: number, dx: number, dz: number, instigatorId: string, hit: Vec2): void;
 }
 export const CRIME_LIMITS = Object.freeze({ scenes: 2, actors: 8, history: 24, recent: 8, cashFloor: 50,
   maximumLoss: 180, lossFraction: .15, victimCooldown: 240, grace: 45, victimGrace: 150 });
@@ -453,8 +455,11 @@ function shoot(s: GameState, actor: NpcState, target: Vec2, w: WorldDefinition, 
     source: 'firearm', damage: 9, dx, dz, strength: .35, instigatorId: actor.id,
   }, h.emit);
   else if (trace.kind === 'vehicle') {
-    const damage = Math.min(trace.target.health, 4); trace.target.health -= damage;
-    recordVehicleDamage(trace.target, damage, dx, dz, 'firearm');
+    if (h.damageVehicle) h.damageVehicle(trace.target, 4, dx, dz, actor.id, end);
+    else {
+      const damage = Math.min(trace.target.health, 4); trace.target.health -= damage;
+      recordVehicleDamage(trace.target, damage, dx, dz, 'firearm');
+    }
   }
   panicCrowd(s, actor, 36, w);
 }
@@ -543,6 +548,18 @@ function takeCar(s: GameState, scene: CrimeScene, actor: NpcState, w: WorldDefin
   changePhase(scene, 'fleeing'); return true;
 }
 
+/** A getaway driver leaves the car with it: on fire, disabled, removed or taken by the player. */
+function dismount(s: GameState, scene: CrimeScene, car: VehicleState | undefined, w: WorldDefinition) {
+  for (const { actor } of members(s, scene)) {
+    if (actor.mode !== 'riding' || actor.vehicleId !== scene.carId) continue;
+    const door = car && vehicleExitPositions(car, 2.2).find(at => clearFootSegment(at, at, w));
+    if (door) { actor.x = door.x; actor.z = door.z; }
+    actor.mode = 'retreat'; actor.vehicleId = null; actor.moving = false;
+  }
+  if (car?.driver === 'traffic') { car.driver = null; car.role = 'parked'; car.route = []; car.routeIndex = 0; }
+  scene.carTaken = false;
+}
+
 function stepScene(s: GameState, scene: CrimeScene, input: GameInput, dt: number, w: WorldDefinition, h: CrimeHooks, view?: ViewBounds) {
   scene.elapsed += dt; scene.phaseTime += dt;
   const definition = crimeDefinition(scene.definitionId);
@@ -563,9 +580,17 @@ function stepScene(s: GameState, scene: CrimeScene, input: GameInput, dt: number
   }
   if (scene.carTaken) {
     const car = s.vehicles.find(car => car.id === scene.carId), driver = members(s, scene, 'offender')[0]?.actor;
-    if (driver && car) { driver.x = car.x; driver.z = car.z; }
-    if (car && car.driver === 'player') { resolve(s, scene, 'recovered', h, 'The stolen car is stopped. Its owner can recover it.'); return; }
-    if (!car || car.health <= 0) { resolve(s, scene, 'lost', h, 'The getaway car is disabled, but its owner has lost the vehicle.'); return; }
+    if (driver && car && driver.mode === 'riding') { driver.x = car.x; driver.z = car.z; }
+    if (car && car.driver === 'player') {
+      dismount(s, scene, car, w);
+      resolve(s, scene, 'prevented', h, 'You take the getaway car. The driver bails out on foot.'); return;
+    }
+    if (!car || car.health <= 0 || car.damage?.burning || car.driver !== 'traffic') {
+      dismount(s, scene, car, w);
+      resolve(s, scene, 'lost', h, car?.damage?.burning && car.health > 0
+        ? 'The getaway car catches fire. The driver bails out, and its owner has lost the vehicle.'
+        : 'The getaway car is disabled, but its owner has lost the vehicle.'); return;
+    }
   }
   if (scene.harmedLocal && victim) flee(s, scene, victim, dt, w);
   if (gap(scene.origin, p) > 145 || scene.elapsed > 130) {
@@ -729,15 +754,25 @@ function stepActive(s: GameState, scene: CrimeScene, input: GameInput, dt: numbe
 export function stepCityCrime(s: GameState, input: GameInput, dt: number, w: WorldDefinition, h: CrimeHooks, view?: ViewBounds): void {
   if (!Number.isFinite(dt) || dt <= 0) return;
   if (!s.crime) s.crime = createCrimeState(s.seed);
-  if (!crimeAvailable(s) || protectedPoint(playerPosition(s), w)) {
+  // Authored work and unavailable states still cancel street risk outright.
+  if (!crimeAvailable(s)) {
     if (s.crime.scenes.length) clearCityCrime(s);
     return;
   }
   s.crime.cooldown = Math.max(0, s.crime.cooldown - dt);
   s.crime.victimCooldown = Math.max(0, s.crime.victimCooldown - dt);
   s.crime.nextThink = Math.max(0, s.crime.nextThink - dt);
+  // A protected radius only suppresses new incidents. A live scene settles with
+  // a recorded outcome, and its actors retire through the usual resolved cleanup.
+  const sheltered = protectedPoint(playerPosition(s), w);
+  if (sheltered) for (const scene of activeScenes(s)) {
+    const lost = scene.playerTarget && scene.grabbed;
+    if (scene.carTaken) dismount(s, scene, s.vehicles.find(car => car.id === scene.carId), w);
+    resolve(s, scene, lost ? 'lost' : scene.playerTarget ? 'escaped' : 'dispersed', h,
+      lost ? undefined : 'You reach a safe stretch. The street scene breaks off behind you.');
+  }
   for (const scene of [...s.crime.scenes]) stepScene(s, scene, input, dt, w, h, view);
-  if (s.crime.nextThink > 0) return;
+  if (sheltered || s.crime.nextThink > 0) return;
   s.crime.nextThink = 1;
   if (s.rivals?.operation) { if (!s.noScript?.active) stageRivalMeeting(s, w, h, view); return; }
   const district = districtAt(s.player.x, s.player.z);
