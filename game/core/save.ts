@@ -53,6 +53,7 @@ import { RAMPAGE_LIMIT } from '../rampage-content';
 import { readIndustrial } from './industrial-save';
 import { readVehicleBuild, readWorkshop, validateWorkshopOwnership } from './workshop-save';
 import { readLottery } from './lottery-save';
+import { readPager, snapshotPager } from './pager-save';
 import { LOTTERY_PRIZE_CARS, isLotteryPrizeVehicle } from '../lottery';
 import { ferryBoardingWindow } from '../city-content';
 import { HOLDUP_COOLDOWN, HOLDUP_TARGETS, holdupTarget, type HoldupProgress } from '../holdups';
@@ -196,6 +197,8 @@ function readRate(value:unknown,paid:Set<string>,approach:string|null):RateProgr
     maraWait:{x:number(wait.x,'Muster X',157,172),z:number(wait.z,'Muster Z',49,64)}};
 }
 export const SAVE_VERSION = 1;
+/** Regulars’ envelopes, one per open shift, and one thank-you per resident. */
+const PAGER_LEDGER_LIMIT = 4 * (BUSINESS_REPEAT_LIMIT + 1) + 3450;
 export const SAVE_KEY = 'low-water.save.v1';
 export class SaveValidationError extends Error {
   constructor(message: string) { super(message); this.name = 'SaveValidationError'; }
@@ -797,7 +800,7 @@ export function serializeSave(state: GameState): string {
   // local footing whenever an already-committed holiday is saved or auto-saved.
   if (checkpoint.lottery?.vacation.trip && state.lottery.vacation.trip)
     checkpoint.lottery.vacation.trip = { ...state.lottery.vacation.trip };
-  return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint, stats: { ...state.stats }, time: state.time, street:state.street.history });
+  return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint, stats: { ...state.stats }, time: state.time, street:state.street.history, pager: snapshotPager(state.pager) });
 }
 /** Never deletes or replaces bad input. Callers can preserve it and offer another slot. */
 export function decodeSave(raw: string, world: WorldDefinition) {
@@ -825,7 +828,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (awaitingTicket(missionState.stage) && missionState.evidence || stage === 'debrief' && !missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
   const businessReceiptLimit = BUSINESSES.reduce((count, definition) => count + (BUSINESS_REPEAT_LIMIT + definition.missions.length) * 2, 0);
-  if (!Array.isArray(ledger) || ledger.length > 60_123 + RAMPAGE_LIMIT + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|friday_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|industrial_pay_[a-z0-9-]+_\d+|race_pay_[1-9]\d{0,4}|rampage_pay_[1-9]\d{0,4}|rare_pay_[mk]\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
+  if (!Array.isArray(ledger) || ledger.length > 60_123 + RAMPAGE_LIMIT + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit + PAGER_LEDGER_LIMIT || !ledger.every(id => typeof id === 'string' && /^(pager_tip_(?:taxi|medical|recovery|courier)_\d{1,4}|pager_favor_(?:civilian|resident)-\d{1,5}|delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|friday_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|industrial_pay_[a-z0-9-]+_\d+|race_pay_[1-9]\d{0,4}|rampage_pay_[1-9]\d{0,4}|rare_pay_[mk]\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
   if (paid.has('delivery_pay') !== missionState.deliveryRewarded || paid.has('p00_pay') !== missionState.rewarded) fail('Reward records do not match the checkpoint.');
   const sideCompleted = number(cp.sideCompleted, 'Repo count', 0, 10_000, true);
@@ -1189,16 +1192,17 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     distance: number(st.distance, 'Distance', 0, 1e9), collisions: number(st.collisions, 'Collisions', 0, 1e8, true), topSpeed: number(st.topSpeed, 'Top speed', 0, 300),
     pursuitsEscaped: number(st.pursuitsEscaped, 'Pursuits', 0, 1e8, true), completedJobs: number(st.completedJobs, 'Completed jobs', 0, 1e8, true),
   };
-  return {seed,time,checkpoint,stats,history:readStreet(data.street,seed)};
+  return {seed,time,checkpoint,stats,history:readStreet(data.street,seed),pager:readPager(data.pager,seed)};
 }
 
 export function restoreSave(raw: string, world: WorldDefinition): GameState {
-  const {seed,time,checkpoint,stats,history}=decodeSave(raw,world);
+  const {seed,time,checkpoint,stats,history,pager}=decodeSave(raw,world);
   const failures=checkpoint.mission.failures;
   const state = createGame(world, seed);
   state.street = newStreet(seed, history);
   state.checkpoint = checkpoint; state.stats = stats; state.time = time; state.tick = Math.floor(state.time * 60);
   resetCheckpoint(state, world, false, true);
+  state.pager = pager;
   state.mission.failures = failures; state.checkpoint.mission.failures = failures;
   return state;
 }

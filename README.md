@@ -547,6 +547,8 @@ Walk over a loose case or ammunition tin on foot. Use **E** at an authorized hea
 | Enter, exit or interact | E | Y |
 | Companion follow / wait | Q | X on foot |
 | City atlas | M or Tab | View |
+| Pager: read pages and follow what you arranged | P or the pager button | Hold View |
+| Call back a page | E at any payphone, on foot | Y at any payphone |
 | Switch Mara / Kian between activities | T or the character button | Character button in pause |
 | Pause | Esc | Menu |
 | Radio on / off | R | X while driving |

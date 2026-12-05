@@ -1,5 +1,6 @@
 import type { GameState, VehicleSnapshot, WorldDefinition } from './core/types';
 import { quoteWorkshop, workshopAccess, workshopCar, workshopRegistrationVehicle } from './core/workshop';
+import { pagerHeldPrice } from './core/pager-sources';
 import { resolveVehicleModel, vehicleDefinition, vehicleSpec } from './vehicle-catalog';
 import { buildWithPart, freshVehicleBuild, WORKSHOP_GROUPS, WORKSHOP_LIMITS, WORKSHOP_ORIGINAL_PAINT_PRICE, WORKSHOP_PAINTS, WORKSHOP_PARTS,
   WORKSHOP_STOCK, workshopMultipliers, type PersonalCar, type WorkshopAction, type WorkshopQuote } from './workshop';
@@ -270,7 +271,7 @@ export class WorkshopView {
       const owned = part.value === 'stock' || original.owned.includes(part.id);
       button.setAttribute('aria-pressed', String(build[part.group] === part.value));
       text(button.querySelector('.workshop-part-state')!, fitted ? 'FITTED NOW' : owned ? 'OWNED · FREE TO REFIT' : 'AVAILABLE');
-      text(button.querySelector('b')!, owned ? 'FREE' : money(part.price));
+      text(button.querySelector('b')!, owned ? 'FREE' : money(pagerHeldPrice(this.state!, entry.car.id, part.id) ?? part.price));
     }
     this.renderComparison(entry.car, preview);
     const storeQuote = entry.owned && quoteWorkshop(state, this.world, { kind: 'store', id: entry.owned.id });

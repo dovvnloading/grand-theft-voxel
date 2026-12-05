@@ -111,6 +111,8 @@ import type { BusinessAction, BusinessHooks, BusinessId } from '../business-type
 import { createNightState, interactNight, nightInteractionPrompt, snapshotNight, stepNightDirector } from './night-director';
 import { clearCityCrime, createCrimeState, crimeActor, crimeImpact, crimeObjective, crimePrompt, interactCrime, snapshotCrime, stepCityCrime } from './city-crime';
 import { newStreet, restoreResidents } from './street-memory';
+import { createPagerState, payphonePrompt, placePagerCall, stepPager, usePayphone, type PagerHooks } from './pager';
+import type { PagerCallResult } from '../pager-types';
 import { interactSamaritan, samaritanHit, samaritanPrompt } from './samaritan';
 import { nightObjective } from './night-work';
 import { districtAt } from '../city-content';
@@ -397,6 +399,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
     sideJob: { active: false, carId: null, completed: 0, payout: 175 }, events: [], eventSerial: 0, rewardLedger: [], checkpoint: null as unknown as Checkpoint,
     stats: { distance: 0, collisions: 0, topSpeed: 0, pursuitsEscaped: 0, completedJobs: 0 }, interactHeld: false, recoveryTimer: 0, recoveryReason: null,
     disturbance: { incidents: [], lastIncidentAt: -10 },
+    pager: createPagerState(nightSeed),
   };
   spawnTraffic(s, w);
   spawnHelipadAircraft(s, w);
@@ -723,12 +726,15 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   // Body progress travels with played time. A failed job does not undo a meal,
   // exercise or its cooldown; loading alone restores the persisted body snapshot.
   const nutrition = snapshotNutrition(loadingSave ? cp.nutrition ?? freshNutrition() : s.nutrition);
+  // The pager travels with played time, like street memory: a retry never unsends a page.
+  const pager = s.pager;
   repairDockCheckpoint(cp);
   // createBaseGame replaces trafficLaw as well as the fleet: no stop, observer
   // dwell, patrol circuit or officer assignment survives a checkpoint reset.
   Object.assign(s, createBaseGame(w, s.seed, s.seed)); s.marinePeople = []; s.palace = undefined; s.mission = { ...cp.mission, failures }; s.rewardLedger = [...cp.rewardLedger];
   s.animals = restoreAnimalState(s.seed, cp.animals);
   s.street = street; restoreResidents(s);
+  s.pager = pager ?? createPagerState(s.seed);
   resetStoryScene(s); s.story = cp.story ? { ...cp.story } : freshStory();
   s.friday=cp.friday&&structuredClone(cp.friday);
   s.crownAccess=cp.crownAccess && structuredClone(cp.crownAccess);
@@ -3120,6 +3126,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
     if (ride) return ride.speed > 8 ? 'Slow down to exit' : 'Exit vehicle';
     const nearby = nearestEnterable(s, physicalWorld);
     const venue = venueInteractionPrompt(s, physicalWorld, !!nearby); if (venue) return venue;
+    const phone = payphonePrompt(s); if (phone) return phone;
     return nearby ? `Enter ${nearby.name}` : null;
   }
   const dock=ratePrompt(s,w);if(dock)return dock;
@@ -3157,6 +3164,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   }
   const nearest = nearestEnterable(s, w);
   const venue = venueInteractionPrompt(s, w, !!nearest); if (venue) return venue;
+  const phone = payphonePrompt(s); if (phone) return phone;
   if (!nearest) return null;
   if (nearest.id === REPO_CAR && repoGuardHoldsKeys(s)) return 'Meridian locked · drive off the bodyguard';
   if (!s.city.freeRoam && nearest.id === 'crown' && awaitingTicket(s.mission.stage) && s.city.active?.vehicleId !== 'crown') return 'Get the signed ticket from Denny';
@@ -3273,6 +3281,7 @@ export function interact(s: GameState, w: WorldDefinition) {
     else {
       const nearby = nearestEnterable(s, physicalWorld);
       if (useVenue(s, physicalWorld, venueHooks(s, physicalWorld), !!nearby)) return;
+      if (usePayphone(s, pagerHooks(s))) return;
       if (nearby) enterVehicle(s, nearby, physicalWorld);
     }
     return;
@@ -3328,6 +3337,7 @@ export function interact(s: GameState, w: WorldDefinition) {
   }
   const nearest = nearestEnterable(s, w);
   if (useVenue(s, w, venueHooks(s, w), !!nearest)) return;
+  if (usePayphone(s, pagerHooks(s))) return;
   if (nearest) enterVehicle(s, nearest, w);
 }
 export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
@@ -3443,6 +3453,25 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   validatePlayerCover(s);
   stepNutrition(s, s.time - before.time, before);
   stepLottery(s, Math.min(dt, Math.max(0, s.time - before.time)), { emit: (type, key, extra) => emit(s, type, key, extra) });
+  stepPager(s, Math.min(dt, Math.max(0, s.time - before.time)), w, pagerHooks(s));
+}
+
+/** Pager rewards bank straight into the retry point: pages travel with played time, like street memory. */
+function pagerHooks(s: GameState): PagerHooks {
+  return {
+    emit: (type, key, extra) => emit(s, type, key, extra),
+    pay(id, amount) {
+      if (!rewardOnce(s, id, amount)) return false;
+      const cp = s.checkpoint;
+      if (cp && !cp.rewardLedger.includes(id)) { cp.rewardLedger.push(id); cp.cash = Math.min(100_000_000, cp.cash + amount); }
+      return true;
+    },
+  };
+}
+
+/** A payphone call chosen on the dial screen. */
+export function pagerCall(s: GameState, w: WorldDefinition, id: number): PagerCallResult {
+  return placePagerCall(s, w, id, pagerHooks(s));
 }
 
 function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds, climate?: RoadClimate) {

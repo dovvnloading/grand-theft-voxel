@@ -104,6 +104,12 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
       <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Camera zoom</dd></dl>${streetCrimeGuide}` },
     { label: 'Controller', icon: 'controller', content: `<h4>Driving</h4>LS steer · RT accelerate · LT brake / reverse · A handbrake · Y interact · X radio · L3 horn<h4>Helicopters</h4>LS turn · RT forward · LT backward · A climb · B descend · L3 hover · Y enter / exit after landing<h4>On foot</h4>LS move · RS aim / peek · RT fire / strike · LT hold cover / sneak · B dodge · A sprint · X follow / wait or hold up a cash counter · Y interact<br>D-pad right next weapon · D-pad left unarmed · D-pad down reload · D-pad up arsenal · R3 street locker<br>Menu pause · View map · LB / RB zoom<br>
       <h4>Menus</h4> D-pad / left stick move · A select · B back · Left / right adjust settings` },
+    { label: 'Pager & payphones', icon: 'pager', content: `<dl>
+      <dt>Two pagers</dt><dd>Mara and Kian each carry one. A page shows the time, the message number, the number to call back, who sent it and what they want.</dd>
+      <dt><kbd data-binding="pager">P</kbd> · hold View</dt><dd>Open the pager. Read pages, erase them, or follow a meeting or hold you arranged.</dd>
+      <dt>Payphones</dt><dd>Call back from any payphone, on foot. A page marked CALL WHEN ALONE waits until no police are close.</dd>
+      <dt>Missed pages</dt><dd>Ignoring a page never costs you anything. Offers lapse, people ask once more, and story pages wait for you.</dd>
+    </dl>` },
   ]);
 
 export const settingsDialog = indexedMenu('settings', 'Settings',

@@ -1,4 +1,5 @@
 import { menuHeading } from './ui-menu-print';
+import { pagerDialog } from './ui-pager';
 import { guideDialog, settingsDialog } from './ui-handbook';
 import { sign } from './ui-art';
 import { armoryDialog } from './ui-armory';
@@ -21,7 +22,7 @@ import { VENUES } from './venues';
 import { restaurantSign } from './restaurant-sign';
 import { venueSign } from './venue-sign';
 import { HELIPADS } from './helicopter-content';
-export const dialogs = `${performanceDialog}${radioPanel}${armoryDialog}
+export const dialogs = `${pagerDialog}${performanceDialog}${radioPanel}${armoryDialog}
 ${pausePanel}
 ${guideDialog}
 ${settingsDialog}
