@@ -44,10 +44,14 @@ export function crossingAt(p:Vec2){
 export function stageForChapter(chapter:number){return chapter>=25?4:chapter>=23?3:chapter>=21?2:chapter>=19?1:0;}
 export interface Access {stage:number;base:WorldDefinition}
 const roots=new WeakMap<WorldDefinition,Access>(), cache=new WeakMap<WorldDefinition,Map<number,WorldDefinition>>();
-export function inheritRegionalAccess(base:WorldDefinition,physical:WorldDefinition){const access=roots.get(base);if(access&&base!==physical)roots.set(physical,access);}
+const islandWorlds=new WeakMap<WorldDefinition,ViewBounds>();
+export function inheritRegionalAccess(base:WorldDefinition,physical:WorldDefinition){
+  if(base===physical)return;
+  const access=roots.get(base);if(access)roots.set(physical,access);
+  const island=islandWorlds.get(base);if(island)islandWorlds.set(physical,island);
+}
 export const regionalAccess=(w:WorldDefinition)=>roots.get(w);
 const waterBodies=new WeakMap<Region,Collider[]>();
-const islandWorlds=new WeakMap<WorldDefinition,ViewBounds>();
 export function allowIsland(w:WorldDefinition,area:ViewBounds){islandWorlds.set(w,area);}
 export function inOpenLand(w:WorldDefinition,p:Vec2){
   const island=islandWorlds.get(w);if(island&&contains(island,p))return true;

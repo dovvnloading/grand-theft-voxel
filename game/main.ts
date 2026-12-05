@@ -1,6 +1,7 @@
 import { sign } from './ui-art';
 import { buskerPulse } from './busker';
 import { streetActivity } from './core/crowd';
+import { streetWaterAt } from './street-damage';
 import { hearsAt, streetLineOfSight } from './core/street-senses';
 import { incidentTake } from './incident-voice-takes';
 import { palaceLines } from './core/palace-witness';
@@ -20,6 +21,8 @@ import './yard.css';
 import './pager.css';
 import { activeProtagonist } from './protagonists';
 import { pagerCall } from './core/simulation';
+import { partnerOrder } from './core/simulation';
+import type { PartnerAction } from './partner-types';
 import { erasePagerMessage, markPagerRead, pagerMeetingLines, pagerUnread, trackPagerMessage } from './core/pager';
 import type { PagerCallResult } from './pager-types';
 import { pagerThought } from './pager-content';
@@ -256,10 +259,12 @@ let storedHoldupReceipt = '';
 let checkpointSavePending = false;
 let storedNutrition = '';
 let storedLottery = '';
-let storedInventoryRevision = 0, storedStreetRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0, storedRareRevision = 0, storedAnimalRevision = 0;
+let storedInventoryRevision = 0, storedStreetRevision = 0, storedStreetDamageRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0, storedRareRevision = 0, storedAnimalRevision = 0;
+let storedStreetDamageTime = 0;
 let storedBusinessRevision = 0, storedBusinessTime = 0, storedWardrobeRevision = 0;
 let storedWorkshopRevision = 0, storedPagerRevision = 0;
 let storedClassifiedsRevision = 0;
+let storedPartner = '';
 let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
 let homeQuietTime = 0;
@@ -393,8 +398,13 @@ const TRAFFIC_STOP_BLOCKED_ACTIONS = new Set([
 ]);
 
 function holdupReceipt(): string { return JSON.stringify(state.checkpoint.holdups ?? null); }
+function partnerReceipt(): string {
+  const p = state.partner;
+  return JSON.stringify(p ? [p.phase, p.lead, p.order, p.stance, p.tracked, p.pose?.health, p.stats, p.recoveryUntil] : null);
+}
 
 function resumeInventory(loaded = false): void {
+  if (loaded) { storedStreetDamageRevision = state.streetDamage.revision; storedStreetDamageTime = state.streetDamage.time; }
   if (loaded) storedHoldupReceipt = holdupReceipt();
   if (loaded) storedNutrition = JSON.stringify(state.nutrition);
   if (loaded) storedLottery = JSON.stringify(state.lottery);
@@ -406,6 +416,7 @@ function resumeInventory(loaded = false): void {
   storedBusinessRevision = state.businesses.revision;
   storedWorkshopRevision = state.workshop.revision;
   storedClassifiedsRevision = state.classifieds.revision;
+  storedPartner = partnerReceipt();
   storedBusinessTime = state.time;
   storedSupplyTime = state.time;
   availableWeapons = WEAPON_IDS.filter(id => weaponReleased(state, id));
@@ -419,7 +430,8 @@ function businessIncomeRunning(): boolean {
 function inventoryNeedsSave(): boolean {
   if (checkpointSavePending) return true;
   if (state.yard) return false;
-  return state.pager.revision !== storedPagerRevision || JSON.stringify(state.lottery) !== storedLottery || JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
+  return partnerReceipt() !== storedPartner || state.streetDamage.revision !== storedStreetDamageRevision || state.streetDamage.records.length > 0 && state.streetDamage.time - storedStreetDamageTime > 1 ||
+    state.pager.revision !== storedPagerRevision || JSON.stringify(state.lottery) !== storedLottery || JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
     state.workshop.revision !== storedWorkshopRevision || state.classifieds.revision !== storedClassifiedsRevision || workshopTravelNeedsSave() ||
     holdupReceipt() !== storedHoldupReceipt || (!!activeVehicle(state)?.flight || isWatercraft(activeVehicle(state))) && !checkpointTravelReason(state) ||
     state.industrial.active !== null || state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
@@ -447,12 +459,15 @@ function saveCheckpoint(): boolean {
     storedInventoryRevision = state.arsenal.inventoryRevision;
     storedPagerRevision = state.pager.revision;
     storedStreetRevision = state.street.revision;
+    storedStreetDamageRevision = state.streetDamage.revision;
+    storedStreetDamageTime = state.streetDamage.time;
     storedAnimalRevision = state.animals.revision;
     storedRareRevision = state.rare.revision;
     storedBusinessRevision = state.businesses.revision;
     storedWardrobeRevision = state.wardrobe.revision;
     storedWorkshopRevision = state.workshop.revision;
     storedClassifiedsRevision = state.classifieds.revision;
+    storedPartner = partnerReceipt();
     storedBusinessTime = state.time;
     storedSupplyTime = state.time;
     ui.setSaveStatus('CHECKPOINT SAVED'); ui.setHasSave();
@@ -643,7 +658,13 @@ function openClothingStore(id: string): void {
   startAudio(); audio.store('door');
 }
 
-function clearActivityRoutes(): void {
+function clearPartnerRoute(): void {
+  if (!state.partner?.tracked) return;
+  state.partner.tracked = false;
+  checkpointSavePending = true;
+}
+function clearActivityRoutes(keepPartner = false): void {
+  if (!keepPartner) clearPartnerRoute();
   ui.atlas.clearRoute();
   ui.workshopWaypoint = false;
   ui.classifiedsWaypoint = false;
@@ -739,7 +760,25 @@ function classifiedsSelection(action: string, value?: string): void {
 function handleAction(action: string, value?: string): void {
   if (action.startsWith('pool-')) { poolAction(action, value); return; }
   if (action === 'pager' || action.startsWith('pager-')) { pagerAction(action, value); return; }
-  if (action === 'atlas-follow') { if (started && ui.screen === 'map') screen('game'); return; }
+  if (action === 'partner') { screen('partner'); ui.partner.render(state); return; }
+  if (action === 'partner-command') {
+    const actions: readonly string[] = ['invite', 'follow', 'hold', 'defensive', 'passive', 'dismiss', 'track'];
+    if (!value || !actions.includes(value)) return;
+    const result = partnerOrder(state, WORLD, value as PartnerAction);
+    if (result.ok) {
+      if (value === 'invite' || value === 'track' && state.partner?.tracked) {
+        clearActivityRoutes(true);
+        ui.storeWaypoint = undefined; ui.locker.waypoint = undefined; ui.routeToHelipad();
+        ui.pager.phoneTarget = null; state.pager.tracked = null;
+        state.trackHome = false; state.venueWaypoint = null;
+        state.city.trackedContractId = null; state.businesses.trackedId = null;
+        screen('game');
+      }
+      if (!saveCheckpoint()) ui.notify('The order is active. Your checkpoint could not be saved yet.', 'RIDE TOGETHER', 5);
+    } else ui.notify(result.message, 'RIDE TOGETHER', 5);
+    ui.partner.render(state); return;
+  }
+  if (action === 'atlas-follow') { if (started && ui.screen === 'map') { clearPartnerRoute(); screen('game'); } return; }
   if (action === 'traffic_pay' || action === 'traffic_refuse' || action === 'traffic_surrender') {
     if (!started || ui.screen !== 'game' || arsenal.opened) return;
     performTrafficStopAction(state, action === 'traffic_pay' ? 'pay' : action === 'traffic_refuse' ? 'refuse' : 'surrender', WORLD);
@@ -1146,6 +1185,7 @@ function handleAction(action: string, value?: string): void {
     const offers = industrialOffers(state);
     const id = action === 'industrial-clear' ? null : action === 'industrial-track' ? value ?? null : offers.find(job => !job.repeatable)?.id ?? offers[0]?.id ?? null;
     if (trackIndustrial(state, id)) {
+      if (id) clearPartnerRoute();
       ui.atlas.clearRoute();
       if (state.rail) state.rail.waypoint = null;
       ui.routeToHelipad(); ui.locker.waypoint = undefined; ui.storeWaypoint = undefined;
@@ -1359,8 +1399,8 @@ function pagerAction(action: string, value?: string): void {
   if (ui.screen !== 'pager') return;
   if (action === 'pager-select') { ui.pager.selected = id; markPagerRead(state, id); }
   else if (action === 'pager-erase') { erasePagerMessage(state, id); ui.pager.selected = null; }
-  else if (action === 'pager-track') trackPagerMessage(state, id > 0 ? id : null);
-  else if (action === 'pager-nearest') { if (ui.pager.routeToNearest(state)) { screen('game'); return; } }
+  else if (action === 'pager-track') { trackPagerMessage(state, id > 0 ? id : null); if (state.pager.tracked) clearPartnerRoute(); }
+  else if (action === 'pager-nearest') { if (ui.pager.routeToNearest(state)) { clearPartnerRoute(); screen('game'); return; } }
   else if (action === 'pager-call') {
     const result = pagerCall(state, WORLD, id);
     if (result.ok) { playCall(result); return; }
@@ -1402,6 +1442,19 @@ function classifiedsEvent(event: GameEvent): void {
   }
 }
 function handleEvent(event: GameEvent): void {
+  if (event.key.startsWith('partner_') && !event.shot && !event.impact && !event.effect) {
+    if (event.text) ui.notify(event.text, 'RIDE TOGETHER', event.key === 'partner_downed' ? 7 : 4);
+    if (event.key === 'partner_downed') audio.play('alert');
+    else if (event.key === 'partner_joined' || event.key === 'partner_revived') audio.play('interact');
+    if (event.type === 'companion' || event.key === 'partner_saved') saveCheckpoint();
+    return;
+  }
+  if (event.key === 'street_prop_hit' || event.key === 'street_prop_broken') {
+    audio.streetDamageEvent(event, activeVehicle(state) ?? state.player, WORLD);
+    if (event.key === 'street_prop_broken' && event.impact?.instigatorId === state.player.vehicleId)
+      renderer.impact(event.x ?? state.player.x, event.z ?? state.player.z, (event.value ?? .5) * 9);
+    return;
+  }
   if (event.key.startsWith('classifieds_')) { classifiedsEvent(event); return; }
   if (event.key.startsWith('pager_')) { pagerEvent(event); return; }
   if (event.type === 'pursuit' && event.key.startsWith('police_hunt_')) {
@@ -2434,6 +2487,7 @@ function frame(now: number): void {
       (now - inventorySaveAt >= 5000 && holdupReceipt() !== storedHoldupReceipt) ||
       (state.animals.revision !== storedAnimalRevision && now - inventorySaveAt >= 5000) ||
       (state.street.revision !== storedStreetRevision && now - inventorySaveAt >= 30000) ||
+      (state.streetDamage.revision !== storedStreetDamageRevision && now - inventorySaveAt >= 10000) ||
       (state.businesses.revision !== storedBusinessRevision && now - inventorySaveAt >= 5000) ||
       (state.workshop.revision !== storedWorkshopRevision && now - inventorySaveAt >= 5000) ||
       (state.classifieds.revision !== storedClassifiedsRevision && now - inventorySaveAt >= 5000) ||
@@ -2441,7 +2495,7 @@ function frame(now: number): void {
       (state.businesses.active !== null && state.time - storedBusinessTime >= 5 && now - inventorySaveAt >= 5000) ||
       (businessIncomeRunning() && state.time - storedBusinessTime >= 30 && now - inventorySaveAt >= 30000) ||
       ((activeVehicle(state)?.flight || isWatercraft(activeVehicle(state))) && !checkpointTravelReason(state) && now - inventorySaveAt >= 30000) ||
-      (now - inventorySaveAt >= 30000 && (JSON.stringify(state.nutrition) !== storedNutrition || JSON.stringify(state.lottery) !== storedLottery))) saveCheckpoint();
+      (now - inventorySaveAt >= 30000 && (partnerReceipt() !== storedPartner || JSON.stringify(state.nutrition) !== storedNutrition || JSON.stringify(state.lottery) !== storedLottery))) saveCheckpoint();
     if (!state.yard && !paused && !completionPending && !ui.dialogueBusy && canReceiveHomeCall(state)) {
       homeQuietTime += dt;
       if (homeQuietTime >= 2.5) deliverHomeCall(state, WORLD);
@@ -2486,6 +2540,8 @@ function frame(now: number): void {
   const lift = current.yard?.lift;
   const yardPump = current.yard && lift ? Math.sign(current.yard.forkHeight - current.yard.previousForkHeight)
     / (1 + Math.hypot(lift.x - listener.x, lift.z - listener.z) * .095) : fridayPump(current);
+  const localWater = !current.safehouse.inside && !current.venue && !current.lottery.vacation.trip && !current.yard
+    ? streetWaterAt(current.streetDamage, WORLD, listener) : 0;
   const wet = surfaceLevel(climate, current.time, 'wet');
   let puddle = 0;
   if (!audioPaused && !current.safehouse.inside && !current.venue && !current.lottery.vacation.trip && wet >= .35) {
@@ -2498,15 +2554,18 @@ function frame(now: number): void {
         renderer.roadPuddleAt(frontX - cosine * offset, frontZ - sine * offset, wet));
     } else if (!vehicle && current.player.moving) puddle = renderer.roadPuddleAt(listener.x, listener.z, wet);
   }
+  if (!audioPaused && ((!vehicle && current.player.moving) || vehicle && !vehicle.flight && !isWatercraft(vehicle) && vehicle.speed > 2))
+    puddle = Math.max(puddle, localWater);
   const braking = vehicle && !vehicle.flight && !isWatercraft(vehicle) && vehicle.health > 0
     ? Math.max(sampled.brake, driving?.gear !== 'R' ? -drivingThrottle : 0) : 0;
   audio.update({
     broadcast,
+    streetDamage: started && !current.yard ? current.streetDamage : undefined,
     rail: started && !current.yard && !current.safehouse.inside && !current.venue && !current.lottery.vacation.trip
       && !isDecember(current.regional?.finale) && !isFarShore(current.regional?.finale) ? current.rail : undefined, railTime: current.time,
     animals: started && !current.yard ? current.animals.actors : [],
     speed: vehicle?.speed ?? 0, throttle: drivingThrottle, yardPump, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: audioPaused, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking,
-    rain: climateLevel(climate, 'rain'), wind: windAt(climate, current.time), wet, puddle, braking,
+    rain: climateLevel(climate, 'rain'), wind: windAt(climate, current.time), wet: Math.max(wet, localWater), puddle, braking,
     snowCover: surfaceLevel(climate, current.time, 'snow'), thunder: stormPulse(climate, current.time, 1.8),
     storm: stormSeverity(climate), blizzard: blizzardStrength(climate), gust: stormGust(climate, current.time),
     horn: !!vehicle && !vehicle.flight && (!december || !isWatercraft(vehicle)) && started && (input.horn || !!current.yard && current.time < yardHornUntil),

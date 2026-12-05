@@ -112,15 +112,20 @@ function makePrints(root: THREE.Group, prints: Print[]): THREE.Texture {
 }
 
 /** Furniture is built on the same footprints used by driving and foot navigation. */
-export function dressCityStreets(root: THREE.Group, box: CityBox, details: readonly StreetDetail[]): THREE.Texture {
+export function dressCityStreets(root: THREE.Group, box: CityBox, details: readonly StreetDetail[],
+  register?: (item: StreetDetail, parts: Parameters<CityBox>[]) => void): THREE.Texture {
   const prints: Print[] = [];
   for (const item of details) {
+    // Keep every authored board, label and piece of stock with its physical
+    // fixture. A broken table must not leave its cups suspended in the air.
+    const parts: Parameters<CityBox>[] = [];
+    const itemBox: CityBox = (...part) => { parts.push(part); };
     const { x, z, yaw, seed, districtId } = item;
     const [w, d] = STREET_DETAIL_DIMENSIONS[item.detailKind], cs = Math.cos(yaw), sn = Math.sin(yaw);
     const palette = colors[districtId], accent = palette[seed % 3];
     const p = (dx: number, y: number, dz: number, width: number, height: number, depth: number,
       color: number, finish: FinishId = Finish.paint, profile?: RoofProfile, glow = 0, angle = 0) =>
-      box(color, x + cs * dx + sn * dz, y, z - sn * dx + cs * dz, width, height, depth, glow, yaw + angle, finish, profile);
+      itemBox(color, x + cs * dx + sn * dz, y, z - sn * dx + cs * dz, width, height, depth, glow, yaw + angle, finish, profile);
     const print = (dx: number, y: number, dz: number, width: number, height: number, tile: number, flat = false) =>
       prints.push({ x: x + cs * dx + sn * dz, y, z: z - sn * dx + cs * dz, width, height, yaw, tile, flat });
     const darkWood = districtId === 'crown-hill' ? 0x76806c : timber;
@@ -315,7 +320,9 @@ export function dressCityStreets(root: THREE.Group, box: CityBox, details: reado
       p(0, .70, .383, .43, .27, .025, cream);
       for (const dx of [-.25, .25]) p(dx, .51, .40, .07, .63, .045, accent);
     }
-    dressFurnitureGrain(box, item);
+    dressFurnitureGrain(itemBox, item);
+    if (register) register(item, parts);
+    else for (const part of parts) box(...part);
     // Ground traces are supplied by street-context against the real receiver.
     // A generic .169 m scrap here floated above the .07 m court surface.
   }

@@ -56,6 +56,9 @@ import { readVehicleBuild, readWorkshop, validateWorkshopOwnership } from './wor
 import { readClassifieds, validateClassifiedsOwnership } from './classifieds-save';
 import { readLottery } from './lottery-save';
 import { readPager, snapshotPager } from './pager-save';
+import { readPartner, savePartner } from './partner-save';
+import { createStreetDamage, snapshotStreetDamage } from './street-damage';
+import { readStreetDamage } from './street-damage-save';
 import { LOTTERY_PRIZE_CARS, isLotteryPrizeVehicle } from '../lottery';
 import { ferryBoardingWindow } from '../city-content';
 import { HOLDUP_COOLDOWN, HOLDUP_TARGETS, holdupTarget, type HoldupProgress } from '../holdups';
@@ -843,6 +846,7 @@ function readStreet(value: unknown, seed: number): StreetHistory {
 /** Street memories travel with play time while mission progress stays at the last committed checkpoint. */
 export function serializeSave(state: GameState): string {
   const checkpoint = structuredClone(state.checkpoint);
+  checkpoint.partner = savePartner(state, checkpoint);
   checkpoint.animals = animalSnapshot(state.animals);
   checkpoint.animalInjury = structuredClone(state.animalInjury);
   // Exercise and digestion belong to played time without moving a mission's retry point.
@@ -851,7 +855,8 @@ export function serializeSave(state: GameState): string {
   // local footing whenever an already-committed holiday is saved or auto-saved.
   if (checkpoint.lottery?.vacation.trip && state.lottery.vacation.trip)
     checkpoint.lottery.vacation.trip = { ...state.lottery.vacation.trip };
-  return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint, stats: { ...state.stats }, time: state.time, street:state.street.history, pager: snapshotPager(state.pager) });
+  return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint, stats: { ...state.stats }, time: state.time,
+    street: state.street.history, pager: snapshotPager(state.pager), streetDamage: snapshotStreetDamage(state.streetDamage) });
 }
 /** Never deletes or replaces bad input. Callers can preserve it and offer another slot. */
 export function decodeSave(raw: string, world: WorldDefinition) {
@@ -988,6 +993,9 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   const industrial = readIndustrial(cp.industrial, paid, fail);
   const lottery = readLottery(cp.lottery, seed, paid, time, world, readVehicle, fail);
   const rare = readRare(cp.rare, world, readVehicle, fail), protagonists = readProtagonists(cp.protagonists, world, fail);
+  const partner = readPartner(cp.partner, world, time, fail);
+  if (partner && partner.phase !== 'idle' && (!protagonists || partner.leader !== protagonists.active))
+    fail('The partnership belongs to another active protagonist.');
   if (cp.protagonistVehicles !== undefined && (!Array.isArray(cp.protagonistVehicles) || cp.protagonistVehicles.length > 2)) fail('Invalid protagonist vehicles.');
   if (cp.helicopters !== undefined && (!Array.isArray(cp.helicopters) || cp.helicopters.length > HELIPADS.length)) fail('Invalid helipad fleet.');
   const helicopters = cp.helicopters === undefined ? undefined : (cp.helicopters as unknown[]).map(v => readVehicle(v, world, 'Helipad aircraft', 0));
@@ -1227,6 +1235,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     if (rare?.active && (city.active || sideJob?.active || county?.work || story.stage !== 'done' && !story.stage.endsWith('_offer') || retaliation && !['meeting','terms','done'].includes(retaliation.stage))) fail('The rare encounter overlaps another activity.');
   }
   const checkpoint: Checkpoint = {
+    partner,
     workshop,
     classifieds,
     industrial,
@@ -1249,14 +1258,16 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     distance: number(st.distance, 'Distance', 0, 1e9), collisions: number(st.collisions, 'Collisions', 0, 1e8, true), topSpeed: number(st.topSpeed, 'Top speed', 0, 300),
     pursuitsEscaped: number(st.pursuitsEscaped, 'Pursuits', 0, 1e8, true), completedJobs: number(st.completedJobs, 'Completed jobs', 0, 1e8, true),
   };
-  return {seed,time,checkpoint,stats,history:readStreet(data.street,seed),pager:readPager(data.pager,seed)};
+  return {seed,time,checkpoint,stats,history:readStreet(data.street,seed),pager:readPager(data.pager,seed),
+    streetDamage:readStreetDamage(data.streetDamage,world,fail)};
 }
 
 export function restoreSave(raw: string, world: WorldDefinition): GameState {
-  const {seed,time,checkpoint,stats,history,pager}=decodeSave(raw,world);
+  const {seed,time,checkpoint,stats,history,pager,streetDamage}=decodeSave(raw,world);
   const failures=checkpoint.mission.failures;
   const state = createGame(world, seed);
   state.street = newStreet(seed, history);
+  state.streetDamage = createStreetDamage(streetDamage);
   state.checkpoint = checkpoint; state.stats = stats; state.time = time; state.tick = Math.floor(state.time * 60);
   resetCheckpoint(state, world, false, true);
   state.pager = pager;

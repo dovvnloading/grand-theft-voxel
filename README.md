@@ -35,6 +35,8 @@ Take the wheel. Follow the next call. Work a fare between jobs, cut through a di
 
 **Mara and Kian are permanent playable leads.** Press **T**, or use the character button, to switch during free roam. Each keeps their position, health and vehicle. An activity holds its current lead until that visit ends; the pause menu lets you leave a rare encounter while keeping choices and damage already committed.
 
+**Ride Together gives the other lead a place beside you.** Open **Pause → Ride Together · Partner**, arrange a meeting and join up on foot. Your partner follows through the streets, takes a real passenger seat when you stop, and can hold position or help defend you. Injuries matter: reach a downed partner and hold **E**, controller **Y** or touch **USE** for three seconds to help them up. A live partner card and map marker keep their actual position, condition and orders clear; outings, assists and rescues survive saving. [Companion controls and behavior](docs/ride-together.md)
+
 **Twenty-five rare encounters belong to their own characters:** thirteen for Mara in Vesper Bay and twelve for Kian in Bellwether County. A haircut needs headlights, two drivers need somebody willing to reverse, a farm game takes its crown far too seriously, and three bells can become a tune the player composed. Some encounters end in minutes. Others return on later visits, leaving changed equipment, people, vehicles and personal memories. Discoveries appear in that character’s journal; undiscovered stories are never a completion checklist. [Encounter systems and controls](docs/rare-encounters.md)
 
 | Behind the wheel | Out on the street | Between the calls |
@@ -58,6 +60,10 @@ The visitor edition previews the opening city's public places without loading a 
 ### Get away with the car
 
 Thread an Aster hatchback through traffic, carry a load in a Union Panel, or feel the extra weight of a Crown Regent. Each vehicle has its own grip, acceleration and turning behavior. Bring it back straight and the job can pay better. Bring it back bent and you may be working for the repair bill.
+
+**The street gives way under the impact.** Bins, newspaper boxes, benches, café furniture, bicycles and working-yard stock can break beneath the car. A lamp or hydrant takes considerably more force. The car loses momentum and takes damage when it pushes through; glancing scrapes can leave the object standing. Gunfire, melee and explosions use the same structural damage, including opponents' shots. Broken cover leaves a real opening for movement and subsequent shots.
+
+**The aftermath belongs to the city.** Lamps topple and extinguish their light; hydrants throw a pressure spray that spreads a wet patch under the tires. Authored furniture tumbles with its small details, wood sheds splinters, and metal, glass and scattered paper have their own sounds. Damage survives saving, loading and mission retries. Maintenance restores old fixtures only after you leave and the space is clear. [Reactive streets: behavior, scope and implementation](docs/reactive-streets.md)
 
 **The other drivers have their own temperaments.** Cautious locals, relaxed cruisers, commuters, assertive drivers, hotheads and professionals differ in speed, following distance, acceleration and patience. They anticipate crossing traffic and pedestrians, slow for corners, and attempt passes when the road is clear. Hit or repeatedly cut off the wrong driver and a short pursuit can follow; a hothead may brake-check or bump the offending car. Others get frightened and hurry away along the road. Their horns come from actual decisions, and grudges expire. [Traffic behavior and tuning](docs/traffic-drivers.md)
 

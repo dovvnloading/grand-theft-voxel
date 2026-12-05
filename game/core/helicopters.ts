@@ -6,7 +6,9 @@ import { worldCollisionIndex } from '../navigation';
 import { stepVehicleWear, vehicleDamageHandling } from './vehicle-damage';
 import { policeIdentifies } from './police-identification';
 import { policeHuntEvidence, policeHuntOrder, reportPoliceHuntProgress } from './police-hunt';
-import type { Collider, GameEvent, GameInput, GameState, HelicopterState, Vec2, VehicleState, ViewBounds, WorldDefinition } from './types';
+import { damageNpc } from './actors';
+import { partnerActor } from './partner';
+import type { Collider, GameEvent, GameInput, GameState, HelicopterState, NpcState, Vec2, VehicleState, ViewBounds, WorldDefinition } from './types';
 
 export const FLIGHT_CEILING = 112;
 export const HELICOPTER_ROTOR_RADIUS = 5.1;
@@ -434,6 +436,7 @@ interface AirShotContact {
   time: number;
   kind: 'none' | 'concrete' | 'metal' | 'flesh' | 'bystander';
   vehicle?: VehicleState;
+  actor?: NpcState;
 }
 
 function segmentPerson(from: Vec2, fromY: number, to: Vec2, toY: number, person: Vec2, radius: number, top = 1.9): [number, number] | null {
@@ -449,9 +452,9 @@ function segmentPerson(from: Vec2, fromY: number, to: Vec2, toY: number, person:
 /** The rendered tracer and damage use the same first solid three-dimensional contact. */
 function traceAirShot(state: GameState, shooter: VehicleState, from: Vec2, fromY: number, to: Vec2, toY: number, world: WorldDefinition): AirShotContact {
   let hit: AirShotContact = { time: 1, kind: 'none' };
-  const accept = (interval: [number, number] | null, kind: AirShotContact['kind'], vehicle?: VehicleState) => {
+  const accept = (interval: [number, number] | null, kind: AirShotContact['kind'], vehicle?: VehicleState, actor?: NpcState) => {
     if (interval && (interval[0] < hit.time - 1e-7 || hit.kind === 'none' && interval[0] <= hit.time))
-      hit = { time: interval[0], kind, vehicle };
+      hit = { time: interval[0], kind, vehicle, actor };
   };
   for (const block of nearbyObstacles(world, from, to))
     accept(clipHeight(segmentBox(from, to, block), fromY, toY, 0, block.height), 'concrete');
@@ -468,11 +471,14 @@ function traceAirShot(state: GameState, shooter: VehicleState, from: Vec2, fromY
   }
   if (!state.player.vehicleId) accept(segmentPerson(from, fromY, to, toY, state.player, .65,
     state.foot.cover?.low ? 1.38 + state.foot.cover.exposure * .52 : 1.9), 'flesh');
-  // As with a foot officer, a crossing civilian or partner cancels the discharge.
+  // Uninvolved people cancel a discharge. The companion is a physical target,
+  // subject to the same first-contact and height clipping as the player.
   for (const person of state.crowd) if (person.health > 0)
     accept(segmentPerson(from, fromY, to, toY, person, .53), 'bystander');
+  const companion = partnerActor(state);
   for (const person of state.peds) if (person.health > 0 && !['riding', 'safe', 'downed'].includes(person.mode))
-    accept(segmentPerson(from, fromY, to, toY, person, .53), 'bystander');
+    accept(segmentPerson(from, fromY, to, toY, person, .53), person === companion ? 'flesh' : 'bystander', undefined,
+      person === companion ? person : undefined);
   return hit;
 }
 
@@ -519,8 +525,13 @@ function fireAirSupport(state: GameState, car: VehicleState, dt: number, world: 
   const targetCar = contact.vehicle, hit = contact.kind === 'flesh' || !!targetCar;
   const dx = end.x - from.x, dz = end.z - from.z, length = Math.hypot(dx, dz) || 1;
   hooks.emit('combat', 'helicopter_shot', { ref: car.id, x: car.x, z: car.z, y: fromY,
-    shot: { weapon: 'carbine', fromX: from.x, fromZ: from.z, fromY, toX: end.x, toZ: end.z, toY,
+    shot: { weapon: 'carbine', instigatorId: car.id, originX: from.x, originZ: from.z,
+      fromX: from.x, fromZ: from.z, fromY, toX: end.x, toZ: end.z, toY,
       hitKind: contact.kind } });
+  if (contact.actor) {
+    damageNpc(state, contact.actor, 7, 'firearm', dx / length, dz / length, .22, hooks.emit, world, car.id);
+    return;
+  }
   if (hit && (targetCar?.health ?? state.player.health) > 0) {
     const before = targetCar?.health ?? state.player.health;
     if (targetCar) hooks.hitVehicle(targetCar, state.wanted.tier >= 5 ? 6 : 4.5, dx / length, dz / length);

@@ -1,4 +1,5 @@
 import type { GameState, Vec2 } from './core/types';
+import { partnerView } from './core/partner';
 import type { Sign } from './ui-art';
 import { activePosition, objectiveFor } from './core/simulation';
 import { CITY_DISTRICTS, CITY_LANDMARKS, districtAt } from './city-content';
@@ -208,6 +209,11 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
       position: access ?? car, icon: 'car', description: 'Your registered car stays where you left it. Bell Auto can recover it into storage.',
       status: car.health <= 0 ? 'WRECKED · WORKSHOP RECOVERY AVAILABLE' : car.driver ? 'IN USE' : `PARKED · ${Math.ceil(car.health)}% CONDITION` });
   }
+
+  const partner = state.partner?.phase !== 'idle' ? partnerView(state) : null;
+  if (partner?.active && partner.target) add({ id: `partner:${partner.lead}`, name: `${partner.name} · Ride Together`,
+    category: 'personal', position: partner.target, icon: 'companion', description: partner.detail,
+    status: partner.statusLabel, available: true });
 
   for (const race of STREET_RACES) {
     const run = state.racing.active?.raceId === race.id ? state.racing.active : null;

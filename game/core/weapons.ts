@@ -1,14 +1,16 @@
 import { coverAimLine, coverCanFire, playerFireHeight } from './cover';
+import { impactStreetProp, blastStreetProps } from './street-damage';
 import { freshLoadout, snapshotLoadout, WEAPON_AMMO, WEAPONS, type Equipment, type Loadout, type WeaponId } from '../arsenal';
 import { supplyLead } from '../supplies';
 import { worldCollisionIndex } from '../navigation';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { vehicleComponentAimLine } from './vehicle-component-targeting';
+import { streetPropAimLine } from './street-prop-targeting';
 import { damageCivilian, type CrowdPedestrian } from './crowd';
 import { damageNpc, type ActorEmit } from './actors';
 import { applyPlayerDamage, clipProjectileHeight, hasCombatStatus, PROJECTILE_HEIGHT } from './combat';
 import { clearWeaponLock, createWeaponLock, guideRocket, seekerLineOfSight, stepWeaponLock } from './weapon-targeting';
-import { animalAimLine, animalBody, animalTargets, clearAnimalContact, clearBodyContact, emitAnimalDamage, isAnimalTarget, projectileCoverHeight, type AnimalTarget } from './animal-targeting';
+import { animalAimLine, animalBody, animalTargets, clearAnimalContact, clearBodyContact, emitAnimalDamage, isAnimalTarget, projectileCoverHeight, projectileCoverDimensions, type AnimalTarget } from './animal-targeting';
 import type {
   ArsenalState,
   Flight,
@@ -68,7 +70,7 @@ interface Hooks {
   emit: ActorEmit;
 }
 type Target = VehicleState | NpcState | CrowdPedestrian | AnimalTarget;
-type Hit = Vec2 & { length: number; nx: number; nz: number; solid: boolean; target?: Target };
+type Hit = Vec2 & { length: number; nx: number; nz: number; solid: boolean; target?: Target; worldId?: string };
 const surfaceOf = (target?: Target): NonNullable<ArsenalTrace['surface']> => target ? ('kind' in target ? 'metal' : 'actor') : 'stone';
 const position = (p: Vec2): Vec2 => ({ x: p.x, z: p.z });
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -147,11 +149,12 @@ function wallHit(world: WorldDefinition, from: Vec2, dx: number, dz: number, lim
   for (const b of boxes) {
     const span = clipProjectileHeight(y, endY, limit, 0, projectileCoverHeight(b));
     if (!span || span[0] > hit.length) continue;
+    const [width, depth] = projectileCoverDimensions(b, y, endY);
     const face = slab(from.x + dx * span[0] - b.x, from.z + dz * span[0] - b.z,
-      dx, dz, b.width, b.depth, Math.min(hit.length, span[1]) - span[0]);
+      dx, dz, width, depth, Math.min(hit.length, span[1]) - span[0]);
     if (face) face.length += span[0];
     if (face && face.length <= hit.length)
-      Object.assign(hit, face, { x: from.x + dx * face.length, z: from.z + dz * face.length, solid: true });
+      Object.assign(hit, face, { x: from.x + dx * face.length, z: from.z + dz * face.length, solid: true, worldId: b.id });
   }
   return hit;
 }
@@ -246,6 +249,7 @@ function burst(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, direct?: T
           directionX: dx, directionZ: dz, damage: lost, fatal: s.player.health <= 0, strength: 1 - self / radius } });
     }
   }
+  blastStreetProps(s, w, f, radius, WEAPONS[f.weapon].damage, h.emit, 'player');
 }
 function advance(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, dt: number): boolean {
   f.age += dt;
@@ -309,6 +313,8 @@ function advance(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, dt: numb
   f.travel += Math.min(remainingRange, f.weapon === 'roman-candle' ? Math.hypot(hit.length, f.y - previousY) : hit.length);
   if (disc && hit.solid) {
     if (hit.target) damage(s, w, h, hit.target, WEAPONS[f.weapon].damage, 'firearm', f, .5, { x: hit.x, z: hit.z, y: f.y });
+    else if (hit.worldId) impactStreetProp(s, w, hit.worldId, { source: 'firearm', damage: WEAPONS[f.weapon].damage,
+      dx: f.dx, dz: f.dz, strength: .55, instigatorId: 'player' }, h.emit);
     effect(h, f, f.weapon, 'bounce', undefined, undefined, surfaceOf(hit.target));
     if (++f.bounces > 2 || (hit.nx === 0 && hit.nz === 0)) return false;
     const dot = f.dx * hit.nx + f.dz * hit.nz;
@@ -342,10 +348,15 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId, poi
     traces: ArsenalTrace[] = [];
   const projectile = id === 'dead-letter' || id === 'roman-candle' || id === 'depth-charge' || id === 'eventide';
   const sourceY = s.foot.cover?.low ? playerFireHeight(s) : id === 'roman-candle' ? PROJECTILE_HEIGHT : projectile ? 1.1 : 1.05;
-  const pitch = id === 'depth-charge' || id === 'eventide' || id === 'roman-candle' && a.lock.locked ? { range: spec.range, endHeight: sourceY, slope: 0 }
+  const targetPitch = id === 'depth-charge' || id === 'eventide' || id === 'roman-candle' && a.lock.locked ? { range: spec.range, endHeight: sourceY, slope: 0 }
     : vehicleComponentAimLine(s, w, from, Math.sin(angle), -Math.cos(angle), spec.range, sourceY, pointerDistance,
       (() => { const animal = animalAimLine(s, w, from, Math.sin(angle), -Math.cos(angle), spec.range, sourceY, pointerDistance);
         return s.foot.cover?.low && !animal.slope ? coverAimLine(s, Math.sin(angle), -Math.cos(angle), spec.range, pointerDistance) : animal; })());
+  const pitch = projectile ? targetPitch : streetPropAimLine(w, from, Math.sin(angle), -Math.cos(angle), spec.range, sourceY,
+    pointerDistance, targetPitch, line => {
+      const hit = trace(s, w, h, from, Math.sin(angle), -Math.cos(angle), line.range, sourceY, undefined, line.endHeight);
+      return { distance: hit.length, body: !!hit.target, worldId: hit.worldId };
+    });
   if (projectile && a.flights.length >= 24) { a.cooldown = .15; return; }
   const clearanceY = s.foot.cover?.low ? sourceY : id === 'roman-candle' ? PROJECTILE_HEIGHT : 1.05;
   const muzzleClearance = trace(s, w, h, from, Math.sin(angle), -Math.cos(angle), 2.5,
@@ -379,6 +390,7 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId, poi
   } else {
     const hits = new Map<Target, { amount: number; hit?: Vec2 & { y?: number } }>(),
       rays = id === 'coachlight' ? 7 : 1;
+    const propHits = new Map<string, { amount: number; dx: number; dz: number }>();
     const vehicleHits: { target: VehicleState; hit: Vec2 & { y?: number }; amount: number }[] = [];
     for (let i = 0; i < rays; i++) {
       const baseSpread =
@@ -396,6 +408,10 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId, poi
         const previous = hits.get(hit.target);
         hits.set(hit.target, { amount: (previous?.amount ?? 0) + spec.damage,
           hit: previous?.hit ?? { x: hit.x, z: hit.z, y: sourceY + pitch.slope * hit.length } });
+      } else if (hit.worldId) {
+        const previous = propHits.get(hit.worldId);
+        propHits.set(hit.worldId, { amount: (previous?.amount ?? 0) + spec.damage,
+          dx: Math.sin(angle + spread), dz: -Math.cos(angle + spread) });
       }
       if (id === 'relay' && hit.target) {
         let last = hit.target;
@@ -416,6 +432,10 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId, poi
     }
     for (const [target, hit] of hits) damage(s, w, h, target, hit.amount, id === 'relay' ? 'electric' : 'firearm', from, .5, hit.hit);
     for (const hit of vehicleHits) damage(s, w, h, hit.target, hit.amount, 'firearm', from, .5, hit.hit);
+    for (const [propId, hit] of propHits) impactStreetProp(s, w, propId, {
+      source: id === 'relay' ? 'electric' : 'firearm', damage: hit.amount,
+      dx: hit.dx, dz: hit.dz, strength: id === 'coachlight' ? .8 : .45, instigatorId: 'player',
+    }, h.emit);
   }
   a.bloom = Math.min(1, a.bloom + (id === 'switchback' ? .12 : id === 'coachlight' ? .36 : .22));
   effect(h, s.foot.cover?.low ? { ...from, y: sourceY } as Vec2 : from, id, 'shot', traces, angle, undefined, muzzleClearance, projectile ? a.shots : undefined);
