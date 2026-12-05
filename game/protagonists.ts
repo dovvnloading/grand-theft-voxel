@@ -26,6 +26,7 @@ export function activeProtagonist(s: GameState): Protagonist {
 /** Ordinary travel may refresh its checkpoint only outside active encounters.
  * Flight is valid saved transport; it does not permit handing control to another lead. */
 export function checkpointTravelReason(s: GameState): string | null {
+  if (s.rivals?.operation && s.rivals.operation.phase !== 'marked') return 'Finish or abandon the crew operation before switching characters.';
   if (s.trafficLaw?.stop) return 'Resolve the traffic stop before saving travel or switching characters.';
   if (s.rampage?.active) return 'Finish or abandon the Rampage before switching characters.';
   if (s.rail?.ride) return 'Leave the train at a station before switching characters.';

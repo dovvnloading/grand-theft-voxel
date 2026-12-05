@@ -22,6 +22,8 @@ import './pager.css';
 import { activeProtagonist } from './protagonists';
 import { pagerCall } from './core/simulation';
 import { partnerOrder } from './core/simulation';
+import { rivalOrder } from './core/simulation';
+import type { RivalAction } from './rival-types';
 import type { PartnerAction } from './partner-types';
 import { erasePagerMessage, markPagerRead, pagerMeetingLines, pagerUnread, trackPagerMessage } from './core/pager';
 import type { PagerCallResult } from './pager-types';
@@ -270,6 +272,7 @@ let storedStreetDamageTime = 0;
 let storedBusinessRevision = 0, storedBusinessTime = 0, storedWardrobeRevision = 0;
 let storedWorkshopRevision = 0, storedPagerRevision = 0;
 let storedClassifiedsRevision = 0;
+let storedRivalRevision = 0;
 let storedPartner = '';
 let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
@@ -462,6 +465,7 @@ const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'c
 // These paused-menu transactions can start work, move the player, or replace a
 // checkpoint. They must not bypass a live roadside encounter.
 const TRAFFIC_STOP_BLOCKED_ACTIONS = new Set([
+  'rival-command',
   'workshop-commit', 'cabinet-store', 'cabinet-take', 'restaurant-buy',
   'lottery-buy', 'lottery-reveal', 'lottery-claim', 'clothing-buy', 'clothing-equip',
   'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health',
@@ -490,6 +494,7 @@ function resumeInventory(loaded = false): void {
   storedInventoryRevision = state.arsenal.inventoryRevision;
   storedPagerRevision = state.pager.revision;
   storedStreetRevision = state.street.revision;
+  storedRivalRevision = state.rivals.revision;
   if (loaded) storedAnimalRevision = state.animals.revision;
   storedRareRevision = state.rare.revision;
   storedBusinessRevision = state.businesses.revision;
@@ -509,7 +514,7 @@ function businessIncomeRunning(): boolean {
 function inventoryNeedsSave(): boolean {
   if (checkpointSavePending) return true;
   if (state.yard) return false;
-  return partnerReceipt() !== storedPartner || state.streetDamage.revision !== storedStreetDamageRevision || state.streetDamage.records.length > 0 && state.streetDamage.time - storedStreetDamageTime > 1 ||
+  return state.rivals.revision !== storedRivalRevision || partnerReceipt() !== storedPartner || state.streetDamage.revision !== storedStreetDamageRevision || state.streetDamage.records.length > 0 && state.streetDamage.time - storedStreetDamageTime > 1 ||
     state.pager.revision !== storedPagerRevision || JSON.stringify(state.lottery) !== storedLottery || JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
     state.workshop.revision !== storedWorkshopRevision || state.classifieds.revision !== storedClassifiedsRevision || workshopTravelNeedsSave() ||
     holdupReceipt() !== storedHoldupReceipt || (!!activeVehicle(state)?.flight || isWatercraft(activeVehicle(state))) && !checkpointTravelReason(state) ||
@@ -544,6 +549,7 @@ function saveCheckpoint(): boolean {
     storedInventoryRevision = state.arsenal.inventoryRevision;
     storedPagerRevision = state.pager.revision;
     storedStreetRevision = state.street.revision;
+    storedRivalRevision = state.rivals.revision;
     storedStreetDamageRevision = state.streetDamage.revision;
     storedStreetDamageTime = state.streetDamage.time;
     storedAnimalRevision = state.animals.revision;
@@ -919,6 +925,10 @@ function handleAction(action: string, value?: string): void {
   if (action.startsWith('pool-')) { poolAction(action, value); return; }
   if (action === 'pager' || action.startsWith('pager-')) { pagerAction(action, value); return; }
   if (action === 'partner') { screen('partner'); ui.partner.render(state); return; }
+  if (action === 'rivals') {
+    if (!started || state.yard) return;
+    screen('rivals'); ui.rivals.open(state); return;
+  }
   if (action === 'partner-command') {
     const actions: readonly string[] = ['invite', 'summon', 'follow', 'hold', 'defensive', 'passive', 'dismiss', 'track'];
     if (!value || !actions.includes(value)) return;
@@ -947,6 +957,24 @@ function handleAction(action: string, value?: string): void {
     screen('game');
     ui.notify('Resolve the traffic stop before starting work, travelling, or using a service.', 'TRAFFIC STOP', 6);
     return;
+  }
+  if (action === 'rival-command') {
+    if (!started || !value || ui.screen !== 'rivals') return;
+    const [command, gangId, extra] = value.split(':');
+    if (!gangId || extra !== undefined || !['mark', 'cancel', 'sell', 'expose', 'route-sell', 'route-expose'].includes(command)) return;
+    const result = rivalOrder(state, WORLD, gangId, command as RivalAction);
+    if (result.ok) {
+      if (command === 'mark' || command === 'route-sell' || command === 'route-expose') {
+        clearActivityRoutes(true); ui.routeToHelipad();
+        ui.storeWaypoint = undefined; ui.locker.waypoint = undefined;
+        ui.pager.phoneTarget = null; state.pager.tracked = null;
+        state.trackHome = false; state.venueWaypoint = null;
+        state.city.trackedContractId = null; state.businesses.trackedId = null;
+        screen('game');
+      }
+      saveCheckpoint();
+    } else ui.notify(result.message, 'UNDERWORLD RIVALS', 6);
+    ui.rivals.render(state); return;
   }
   if (action === 'classifieds') { openClassifieds(); return; }
   if (action === 'classifieds-clear-route') { ui.classifiedsWaypoint = false; return; }
@@ -1613,6 +1641,20 @@ function classifiedsEvent(event: GameEvent): void {
 }
 function handleEvent(event: GameEvent): void {
   if (!campaignSelectionCurrent()) return;
+  if (event.key.startsWith('rival_') && !event.shot && !event.impact && !event.effect) {
+    if (event.key === 'rival_handoff') {
+      if (ui.screen === 'game') { screen('rivals'); ui.rivals.open(state); audio.play('forms'); }
+      return;
+    }
+    if (event.type === 'dialogue') {
+      if (event.text) ui.streetCaption(event.text, event.speaker ?? 'UNDERWORLD RIVALS');
+    } else {
+      if (event.text) ui.notify(event.text, 'UNDERWORLD RIVALS', 7);
+      audio.play(event.key === 'rival_sold' ? 'cash' : event.key === 'rival_stolen' ? 'alert' : 'notice');
+      saveCheckpoint();
+    }
+    return;
+  }
   if (event.key.startsWith('partner_') && !event.shot && !event.impact && !event.effect) {
     // In-character lines play as captions; instructions and status changes stay notices.
     if (event.text && event.speaker) ui.queueDialogue([{ speaker: event.speaker, text: event.text }]);
@@ -2660,6 +2702,7 @@ function frame(now: number): void {
       (now - inventorySaveAt >= 5000 && holdupReceipt() !== storedHoldupReceipt) ||
       (state.animals.revision !== storedAnimalRevision && now - inventorySaveAt >= 5000) ||
       (state.street.revision !== storedStreetRevision && now - inventorySaveAt >= 30000) ||
+      (state.rivals.revision !== storedRivalRevision && now - inventorySaveAt >= 5000) ||
       (state.streetDamage.revision !== storedStreetDamageRevision && now - inventorySaveAt >= 10000) ||
       (state.businesses.revision !== storedBusinessRevision && now - inventorySaveAt >= 5000) ||
       (state.workshop.revision !== storedWorkshopRevision && now - inventorySaveAt >= 5000) ||

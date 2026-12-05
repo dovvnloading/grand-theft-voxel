@@ -420,6 +420,8 @@ export interface GameState {
   partner?: import('../partner-types').PartnerState;
   /** The street keeps impact damage across mission retries; debris remains presentation-only. */
   streetDamage: import('../street-damage').StreetDamageState;
+  /** Rival identities, crew power and committed memories travel with played time, across retries. */
+  rivals: import('../rival-types').RivalState;
   /** Dispatched crews and calls are transient; acquired vehicles save normally. */
   emergency?: import('../emergency-response').EmergencyResponseState;
   workshop: import('../workshop').WorkshopState;

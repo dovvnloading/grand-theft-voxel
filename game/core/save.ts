@@ -59,6 +59,8 @@ import { readPager, snapshotPager } from './pager-save';
 import { readPartner, savePartner } from './partner-save';
 import { createStreetDamage, snapshotStreetDamage } from './street-damage';
 import { readStreetDamage } from './street-damage-save';
+import { createRivals, snapshotRivals } from './rivals';
+import { readRivals } from './rival-save';
 import { LOTTERY_PRIZE_CARS, isLotteryPrizeVehicle } from '../lottery';
 import { ferryBoardingWindow } from '../city-content';
 import { HOLDUP_COOLDOWN, HOLDUP_TARGETS, holdupTarget, type HoldupProgress } from '../holdups';
@@ -856,7 +858,8 @@ export function serializeSave(state: GameState): string {
   if (checkpoint.lottery?.vacation.trip && state.lottery.vacation.trip)
     checkpoint.lottery.vacation.trip = { ...state.lottery.vacation.trip };
   return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint, stats: { ...state.stats }, time: state.time,
-    street: state.street.history, pager: snapshotPager(state.pager), streetDamage: snapshotStreetDamage(state.streetDamage) });
+    street: state.street.history, pager: snapshotPager(state.pager), streetDamage: snapshotStreetDamage(state.streetDamage),
+    rivals: snapshotRivals(state.rivals) });
 }
 /** Never deletes or replaces bad input. Callers can preserve it and offer another slot. */
 export function decodeSave(raw: string, world: WorldDefinition) {
@@ -1259,15 +1262,18 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     pursuitsEscaped: number(st.pursuitsEscaped, 'Pursuits', 0, 1e8, true), completedJobs: number(st.completedJobs, 'Completed jobs', 0, 1e8, true),
   };
   return {seed,time,checkpoint,stats,history:readStreet(data.street,seed),pager:readPager(data.pager,seed),
-    streetDamage:readStreetDamage(data.streetDamage,world,fail)};
+    streetDamage:readStreetDamage(data.streetDamage,world,fail), rivals:readRivals(data.rivals,time,fail)};
 }
 
 export function restoreSave(raw: string, world: WorldDefinition): GameState {
-  const {seed,time,checkpoint,stats,history,pager,streetDamage}=decodeSave(raw,world);
+  const {seed,time,checkpoint,stats,history,pager,streetDamage,rivals}=decodeSave(raw,world);
   const failures=checkpoint.mission.failures;
   const state = createGame(world, seed);
   state.street = newStreet(seed, history);
   state.streetDamage = createStreetDamage(streetDamage);
+  // Rival identities and settled outcomes belong to the played city. Restoring
+  // mission footing must not resurrect an old captain or repay a spent ledger.
+  state.rivals = createRivals(seed, rivals);
   state.checkpoint = checkpoint; state.stats = stats; state.time = time; state.tick = Math.floor(state.time * 60);
   resetCheckpoint(state, world, false, true);
   state.pager = pager;

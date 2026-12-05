@@ -1,5 +1,7 @@
 import { chapterNumber } from './regions/chapter';
 import { partnerView } from './core/partner';
+import { drawRivalsMap, rivalsMapDescription } from './ui-rivals';
+import { RIVAL_EXPOSE, RIVAL_FENCE } from './rival-content';
 import { isFarShore } from './regions/finale';
 import { REGIONS,GATEWAYS,stageForChapter } from './regions/world';
 import { BOARDWALK_WHEEL } from './boardwalk';
@@ -200,6 +202,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
         : `${racing.definition.title}. Position ${racing.position} of ${racing.total}. Next gate ${(racing.run.passed % racing.definition.route.length) + 1} of ${racing.definition.route.length}. Numbered circles identify rivals by place.` : '';
   const mapLabel = `${full ? 'Harbor and street atlas. Anchors mark seven boardable marinas and dock ladders. Boat silhouettes mark water traffic; crimson silhouettes identify police boats in pursuit. Helicopters mark landing sites. Crane hooks mark industrial dispatch boards' : marine || swimming ? 'Navigable harbor near your position. Anchors mark dock ladders and berths' : 'Streets near your position'}. ${state.industrial.active && work ? work.title + '. ' + work.stage : racingDescription || (marine || swimming ? 'A dashed route leads through navigable water to a landing.' : 'Current objective route shown.')}`;
   const accessibleMapLabel = mapLabel + (partner?.active ? ` The companion marker locates ${partner.name}: ${partner.statusLabel}.` : '')
+    + rivalsMapDescription(state)
     + (state.rampage?.offers.length || state.rampage?.active ? ' Skull badges mark rotating Rampage contracts. The dashed ring marks an active contract zone. Diamonds mark demolition targets.' : '') + policeHuntMapDescription(state);
   if (canvas.getAttribute('aria-label') !== accessibleMapLabel) canvas.setAttribute('aria-label', accessibleMapLabel);
   if (racing && (places || racing.run)) {
@@ -480,6 +483,12 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       ctx.fillStyle = ink; ctx.fillText(label, sx + 18 * symbolScale, sz + 2 * symbolScale);
     }
     ctx.restore();
+  }
+  drawRivalsMap(ctx, state, x, z, full, symbolScale);
+  const rivalOperation = state.rivals?.operation;
+  if (still && rivalOperation && !state.safehouse.inside && !state.venue) {
+    const positions = rivalOperation.phase === 'carried' ? [RIVAL_FENCE.at, RIVAL_EXPOSE.at] : [rivalOperation.meeting];
+    for (const at of positions) mark(x(at.x), z(at.z), 24 * symbolScale);
   }
   const dockLabels = ['FERRY', 'NETTERS', 'BREAKWATER', 'BLUE HOUR', 'LIFEBOAT', 'BRINE', 'PATROL'];
   if (places) for (const [index, dock] of MARINAS.entries()) {

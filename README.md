@@ -304,6 +304,14 @@ Between jobs you might walk into a hold-up or catch someone pulling a driver awa
 
 Crown guards can pass a sighting to someone within earshot. Break their view and you can watch them reach the spot where they last saw you, stop and look around. In street fights, the second collector gives the first room to swing, then steps in while their partner recovers.
 
+### Underworld Rivals: the next time you meet
+
+**The street crews have people who can come back.** Recurring collectors keep their names, appearances, injuries and memories of your encounters. Surviving gunfire can teach one to use cover; a beating can teach another to counter your fists. A collector who gets away with the take can rise through the crew. Fatal damage ends that identity, and somebody else may take the empty chair.
+
+**Go after the business behind the person.** Open **Pause → Underworld Rivals**, build intelligence through actual street encounters, then mark a crew's collection meeting. Slip past the lookouts or fight through them, take the physical ledger and escape its police alarm. At the handoff, choose **Augie's $2,600** or **Community Radio**, which exposes the accounts and suppresses that crew's street activity. Both decisions leave a lasting record.
+
+The dossier shows who you know, how they have adapted, the crew's grip and your active operation. Its routes lead to real places; its buttons never replace the street encounter. Rival history and settled outcomes survive mission retries. [Underworld Rivals: controls, consequences and save behavior](docs/underworld-rivals.md)
+
 ### Make the next repair bill
 
 **Bellwether County** opens after all six opening missions and all ten distinct Night Work stories in the same shift. In Switchyard, drive east over the County 8 bridge or board the free coach near Vesper Freight Exchange. At Latchford, meet Nell Sayer on foot outside the weigh office to sign *Short Weight*. The coach runs both ways. The mission journal tracks your county pass.

@@ -82,7 +82,7 @@ function containmentSceneEligible(s: GameState): boolean {
     || s.regional?.memorial?.active || s.regional?.pendingStatement || s.rare.active || s.industrial.active) return false;
   if (s.city.freeRoam || s.rampage.active || s.racing.active || s.city.active
     || armoredBusy(s) || HEIST_BUSY_STAGES.includes(s.heist.stage)) return true;
-  return cityCanStart(s, true);
+  return cityCanStart(s, true, true);
 }
 
 /** One existing ground slot, never an extra responder. Failed placement releases

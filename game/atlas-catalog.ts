@@ -1,5 +1,6 @@
 import type { GameState, Vec2 } from './core/types';
 import { partnerView } from './core/partner';
+import { RIVAL_EXPOSE, RIVAL_FENCE, RIVAL_LIMITS, rivalMeeting } from './rival-content';
 import type { Sign } from './ui-art';
 import { activePosition, objectiveFor } from './core/simulation';
 import { CITY_DISTRICTS, CITY_LANDMARKS, districtAt } from './city-content';
@@ -112,6 +113,25 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
   const vehicle = state.vehicles.find(car => car.id === state.player.vehicleId);
   const currentPosition = activePosition(state);
   const owner = activeProtagonist(state);
+
+  // These addresses enter the catalogue only after the player spends a real
+  // lead. Inspecting a symbol never chooses a handoff or starts an operation.
+  const collection = state.rivals?.operation;
+  if (collection && !state.safehouse.inside && !state.venue) {
+    if (collection.phase !== 'carried') add({ id:'rival:collection',
+      name:rivalMeeting(collection.gangId)?.name ?? 'Crew collection', category:'activities',
+      position:collection.meeting, icon:'journal', district:districtName(collection.district),
+      status:collection.phase === 'marked' ? 'COLLECTION MARKED' : 'LEDGER AT THE MEETING',
+      description:'Your accepted crew operation. Approach from another block, reach the physical ledger on foot, then get clear. Review the operation in Pause → Underworld Rivals.' });
+    else {
+      add({ id:'rival:sell', name:`Ledger buyer · ${RIVAL_FENCE.name}`, category:'activities',
+        position:RIVAL_FENCE.at, icon:'cash', status:collection.handoff === 'sell' ? 'SELECTED HANDOFF' : 'ALTERNATIVE HANDOFF',
+        description:`${RIVAL_FENCE.place}. Sell the stolen ledger for $${RIVAL_LIMITS.payout.toLocaleString('en-US')}. Choose Route to the buyer in Underworld Rivals, then arrive on foot with pursuit clear. This atlas entry does not sell the ledger.` });
+      add({ id:'rival:expose', name:'Expose the ledger · Community Radio', category:'activities',
+        position:RIVAL_EXPOSE.at, icon:'radio', status:collection.handoff === 'expose' ? 'SELECTED HANDOFF' : 'ALTERNATIVE HANDOFF',
+        description:`${RIVAL_EXPOSE.place}. Expose the accounts to weaken the crew and reduce its street activity for ${RIVAL_LIMITS.suppression / 60} minutes. No cash is paid. Choose Route to the radio in Underworld Rivals, then arrive on foot with pursuit clear.` });
+    }
+  }
 
   add({ id: 'workshop', name: WORKSHOP_LOCATION.name, category: 'services',
     position: vehicle ? WORKSHOP_LOCATION.bay : WORKSHOP_LOCATION.counter, icon: 'bell-auto',
