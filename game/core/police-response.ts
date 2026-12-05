@@ -23,3 +23,11 @@ export function responseProfile(tier: number): Readonly<PoliceResponseProfile> {
   const level = Number.isFinite(tier) ? Math.floor(tier) : 1;
   return PROFILES[Math.max(0, Math.min(PROFILES.length - 1, level - 1))];
 }
+
+/** Systemic hunts allow time to travel, inspect and change tactics. Authored
+ * missions retain their existing clocks; no coverage result extends a hunt. */
+export function pursuitSearchDuration(tier: number, coordinated: boolean): number {
+  if (!coordinated) return responseProfile(tier).searchDuration;
+  const level = Number.isFinite(tier) ? Math.floor(tier) : 1;
+  return [24, 32, 40, 48, 56][Math.max(0, Math.min(4, level - 1))];
+}

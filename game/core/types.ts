@@ -143,6 +143,8 @@ export type WantedPhase = 'clear' | 'alert' | 'pursuit' | 'search' | 'cooldown';
 export interface WantedState {
   /** Transient evidence for systemic pursuits. Authored chases retain their own rules. */
   identity?: import('../police-identification').PoliceIdentificationState;
+  /** Per-pursuit evidence, coordinated assignments and reactive behavior execution. */
+  hunt?: import('../police-hunt').PoliceHuntState;
   sightedAt?: number; travelHeading?: number;
   dispatchIn?: number; civilianReport?: boolean;
   /** Dispatch/search clocks are transient and belong to this pursuit only. */
