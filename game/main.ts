@@ -3064,6 +3064,7 @@ function frame(now: number): void {
   const listener = vehicle ?? current.player;
   const drivingThrottle = (current.yard?.lead === 'kian'||drivingFridayLift(current)) && sampled.yardWork ? 0 : sampled.throttle;
   const driving = vehicle ? vehicleFeedback(vehicle, drivingThrottle, sampled.handbrake) : undefined;
+  ui.drivingFeedback = vehicle && driving ? { id: vehicle.id, sample: driving } : undefined;
   const lift = current.yard?.lift;
   const yardPump = current.yard && lift ? Math.sign(current.yard.forkHeight - current.yard.previousForkHeight)
     / (1 + Math.hypot(lift.x - listener.x, lift.z - listener.z) * .095) : fridayPump(current);

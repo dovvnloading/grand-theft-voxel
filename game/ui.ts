@@ -140,6 +140,8 @@ export class GameUI {
   readonly pool: PoolUI;
   readonly lottery: LotteryUI;
   storeWaypoint?: WeaponStore | ClothingStore;
+  /** This frame's driving feedback from main, resolved from the same throttle and brake as the engine sound (#91). */
+  drivingFeedback?: { id: string; sample: ReturnType<typeof vehicleFeedback> };
   private helipadWaypoint?: Helipad;
   private rare: RareUI;
   private racing: RacingUI;
@@ -989,12 +991,26 @@ export class GameUI {
       this.refs['objective-count'].textContent = { ready: 'AIRCRAFT READY', occupied: 'IN USE', away: 'AWAY FROM PAD', unavailable: 'UNAVAILABLE' }[status];
       this.refs['objective-count'].classList.remove('urgent', 'stroke-ready');
     }
+    // A store or supply route that is the guided goal describes that stop, not the paused mission (#92).
+    const routeStop = atlasPlan || workshopWaypoint || classifiedsWaypoint ? undefined
+      : storeWaypoint ? { kind: clothingStore(storeWaypoint.id) ? 'CLOTHING STORE' : 'BRASS & IRON', name: storeWaypoint.name,
+        detail: `Walk in and press ${interactionKey} to browse.` }
+      : waypoint ? { kind: 'SUPPLY RUN', name: waypoint.place, detail: `Walk in and press ${interactionKey} to pick up supplies.` } : undefined;
+    if (routeStop && !helipadWaypoint) {
+      const paused = objective.title && navigationTarget !== objective.target ? ` Clear the route to resume: ${objective.title}.` : '';
+      this.refs['objective-id'].textContent = 'ROUTE · ' + routeStop.kind;
+      this.refs['objective-title'].textContent = routeStop.name;
+      this.refs['objective-detail'].textContent = routeStop.detail + paused;
+      this.refs['objective-count'].textContent = 'ON ROUTE';
+      this.refs['objective-count'].classList.remove('urgent', 'stroke-ready');
+    }
     if (this.screen === 'businesses') this.businesses.render(state);
-    this.refs['mission-progress'].style.width = `${helipadWaypoint ? 0 : objective.progress * 100}%`;
+    this.refs['mission-progress'].style.width = `${helipadWaypoint || routeStop ? 0 : objective.progress * 100}%`;
     const speed = Math.round(Math.abs(vehicle?.speed ?? 0) * (marine ? 1.94384449 : 3.6));
     this.refs['speed-unit'].textContent = marine ? 'KNOTS' : 'KM/H';
     this.refs.speed.textContent = String(speed).padStart(2, '0');
-    const driving = vehicle ? vehicleFeedback(vehicle) : undefined;
+    const shared = this.drivingFeedback;
+    const driving = vehicle ? shared?.id === vehicle.id ? shared.sample : vehicleFeedback(vehicle) : undefined;
     this.refs.gear.textContent = flight ? flight.grounded ? 'PAD' : 'AIR' : driving?.gear ?? '—';
     this.refs['engine-rpm'].textContent = driving?.running ? `${(Math.round(driving.rpm / 100) / 10).toFixed(1)} × 1000 RPM` : 'ENGINE OFF';
     this.refs['engine-revs'].style.width = `${(driving?.revs ?? 0) * 100}%`;
