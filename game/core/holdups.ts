@@ -8,6 +8,7 @@ import { hasCombatStatus } from './combat';
 import { clearFootSegment } from './foot-navigation';
 import { venueCanStand } from './venues';
 import type { GameEvent, GameInput, GameState, Objective, Vec2, WorldDefinition } from './types';
+import { CASH_LIMIT } from './cash';
 
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -75,7 +76,7 @@ function unavailable(s: GameState, target: HoldupTarget): string | null {
     || s.palace && s.palace.phase !== 'finished') return 'Finish the current job before starting a hold-up.';
   if (hasCombatStatus(s, 'player', 'burn') || hasCombatStatus(s, 'player', 'stun')
     || s.combat.projectiles.length || s.arsenal.flights.length) return 'Wait until the immediate danger has passed.';
-  if (!Number.isFinite(s.player.cash) || s.player.cash + target.payout > 10_000_000) return 'You cannot carry any more cash.';
+  if (!Number.isFinite(s.player.cash) || s.player.cash + target.payout > CASH_LIMIT) return 'You cannot carry any more cash.';
   return null;
 }
 
@@ -175,7 +176,7 @@ export function stepHoldup(s: GameState, input: GameInput, dt: number, world: Wo
       x: reportAt.x, z: reportAt.z });
   }
   if (active.elapsed < HOLDUP_SECONDS || !s.holdups.pending) return;
-  const cash = Math.max(0, Math.min(target.payout, 10_000_000 - Math.floor(s.player.cash)));
+  const cash = Math.max(0, Math.min(target.payout, CASH_LIMIT - Math.floor(s.player.cash)));
   s.player.cash += cash;
   s.holdups.pending.cashTaken = cash;
   s.holdups.active = null;

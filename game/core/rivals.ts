@@ -14,6 +14,7 @@ import { streetLineOfSight } from './street-senses';
 import { pointVehicleContact } from './vehicle-footprint';
 import type { CrimeCast, CrimeOutcome, CrimeScene } from './crime-types';
 import type { DamageImpact, GameState, NpcState, Objective, Vec2, WorldDefinition } from './types';
+import { CASH_LIMIT } from './cash';
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 const gap = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -228,7 +229,7 @@ export function rivalActionReason(s: GameState, w: WorldDefinition, gangId: stri
   const destination = action === 'sell' ? RIVAL_FENCE : RIVAL_EXPOSE;
   if (gap(s.player, destination.at) > 3.6 || !clearFootSegment(s.player, destination.at, w, .12)) return `Visit ${destination.place} on foot.`;
   if (s.crime.scenes.some(scene => scene.phase !== 'resolved' && scene.rivalOperationId !== op.id && (scene.engaged || scene.playerTarget && scene.discovered))) return 'Get clear of the street threat before making the handoff.';
-  if (action === 'sell' && (!Number.isFinite(s.player.cash) || s.player.cash + RIVAL_LIMITS.payout > 10_000_000)) return 'There is no room for the ledger payment.';
+  if (action === 'sell' && (!Number.isFinite(s.player.cash) || s.player.cash + RIVAL_LIMITS.payout > CASH_LIMIT)) return 'There is no room for the ledger payment.';
   return null;
 }
 export function performRivalAction(s: GameState, w: WorldDefinition, h: RivalHooks, gangId: string, action: RivalAction): boolean {

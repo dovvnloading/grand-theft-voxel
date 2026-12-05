@@ -2521,7 +2521,7 @@ function handleEvent(event: GameEvent): void {
   if (event.type === 'reward') {
     // Every payment counts its bills; the mission chord follows separately once the scene ends.
     audio.play('cash');
-    ui.notify(`+$${event.value ?? 0}`, 'PAYMENT RECEIVED', 4, 'cash');
+    ui.notify(event.text ?? `+$${event.value ?? 0}`, 'PAYMENT RECEIVED', event.text ? 6 : 4, 'cash');
   }
   if (event.type === 'vehicle') {
     // Two-wheelers have no door: a stand kick and a seat take its place.

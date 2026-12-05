@@ -23,6 +23,7 @@ import { worldIncidentJob, type FirePatch, type IncidentCast, type IncidentCastR
   type WorldIncidentFamily, type WorldIncidentFire, type WorldIncidentOutcome, type WorldIncidentProgress, type WorldIncidentScene,
   type WorldIncidentState, type WorldIncidentStats, type WorldIncidentView } from './world-incident-types';
 import type { DamageImpact, GameEvent, GameInput, GameState, NpcState, Objective, Vec2, VehicleState, ViewBounds, WorldDefinition } from './types';
+import { creditCash } from './cash';
 
 /**
  * Doc 53: the city has problems of its own. One scene at a time, three families
@@ -478,8 +479,8 @@ function linesFor(cast: IncidentCast | undefined, lines: readonly string[]): rea
 }
 function addDeed(scene: WorldIncidentScene, deed: WorldIncidentDeed): void { if (!scene.deeds.includes(deed)) scene.deeds.push(deed); }
 function pay(s: GameState, scene: WorldIncidentScene, amount: number): number {
-  const cash = Math.max(0, Math.round(amount));
-  s.player.cash += cash; scene.cash += cash;
+  const cash = creditCash(s, Math.max(0, Math.round(amount)));
+  scene.cash += cash;
   return cash;
 }
 function charges(s: GameState, id: 'medkit' | 'repair-kit'): number {
