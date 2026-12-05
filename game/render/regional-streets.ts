@@ -4,6 +4,11 @@ import { dressFixture } from './regional-fixtures';
 import { charterExchange, foundersSupper, netmarketChute, strandArcade, type RegionalStreetShift, type StreetActivity } from './regional-trade';
 import { strandShop } from '../regions/coast-and-charter';
 import { exchangeWater, viaductDirections, viaductTurn } from './exchange-viaduct';
+import { dressInlandArchitecture } from './regional-inland-architecture';
+import { dressCoastalArchitecture } from './regional-coastal-architecture';
+import { addRegionalLandscape } from './regional-landscape';
+import { dressRegionalForecourt, dressRegionalRoad } from './regional-street-grain';
+import { dressRegionalFixtureDetail } from './regional-fixture-detail';
 import { CityBatch, glowTexture } from './city';
 import { Finish, type CityUniforms } from './city-surfaces';
 import { at, frontDoorX, gap, type Lot, type Region, type Road } from '../regions/atlas';
@@ -47,8 +52,10 @@ function counterHours(l:Lot,block:THREE.Group):ShopHours {
   return {body,screen,counter,closed,id:l.id};
 }
 function lettering(group:THREE.Group,text:string,x:number,y:number,z:number,width:number,ink='#f7ebc8',ground='#24423d',front=1,pitch=.70){
-  const canvas=document.createElement('canvas');canvas.width=768;canvas.height=112;
-  const ctx=canvas.getContext('2d')!;ctx.fillStyle=ground;ctx.fillRect(0,0,768,112);
+  const canvas=document.createElement('canvas');
+  // Small fascia and road signs do not need landmark-sized texture allocations.
+  const scale=width<=5.5?.5:1;canvas.width=768*scale;canvas.height=112*scale;
+  const ctx=canvas.getContext('2d')!;ctx.scale(scale,scale);ctx.fillStyle=ground;ctx.fillRect(0,0,768,112);
   ctx.strokeStyle=ink;ctx.lineWidth=3;ctx.strokeRect(7,7,754,98);ctx.fillStyle=ink;
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 65px Arial, sans-serif';ctx.fillText(text,384,60,728);
   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;
@@ -81,18 +88,18 @@ function frontage(batch:CityBatch,g:THREE.Group,l:Lot,r:Region):StreetActivity|u
       for(let i=0;i<spans;i++){const xx=x-w/2+(i+.5)*sw;b(0x657a78,xx,h+.81,z,sw*.74,1.24,d*.67,0,0,Finish.skylight);}
       b(0x82513c,x-w*.32,h+3.8,z-f*d*.25,1.6,7.3,1.6,0,0,Finish.brick);
       b(0x534d46,x-w*.32,h+7.45,z-f*d*.25,2,.45,2);
-    }else b(0x818b87,x-w*.22,h+1.05,z,3.4,1.8,2.3,0,0,Finish.steel);
+    }else if(l.form!=='barn')b(0x818b87,x-w*.22,h+1.05,z,3.4,1.8,2.3,0,0,Finish.steel);
     if(l.id==='salt-ice')activity=netmarketChute(batch,g,lettering);
   }else if(l.form==='terrace'||l.form==='court'||l.form==='cottage'){
     const companyHouse=/^upper-(clay|company)\d+$/.test(l.id);
     const roof=companyHouse?[0x79685b,0x62766e,0x775b51,0x66727b][n%4]:coast?0x677f80:0x665c53;
-    b(roof,x,h+.85,z,w+1,1.5,d+1,0,0,wood?Finish.zinc:Finish.slate,[.38,.92,0,0]);
+    if(r.id!=='saltmere'&&r.id!=='charter')b(roof,x,h+.85,z,w+1,1.5,d+1,0,0,wood?Finish.zinc:Finish.slate,[.38,.92,0,0]);
     const bays=Math.max(2,Math.floor(w/6));
     for(let i=0;i<bays;i++){
       const px=x-w/2+(i+.5)*w/bays;
       b(companyHouse?[0xafac87,0x9b7367,0x87998c,0xb9a78c][(n+i)%4]:0xb9a78c,px,2.6,face+f*.94,w/bays-1,.23,2.1);
       b(0x716b5b,px-w/bays*.32,1.35,face+f*1.7,.2,2.5,.2);
-      if(i%2===0)b(0x82543e,px,h+1.7,z-f*d*.2,1.1,2.5,1.3,0,0,Finish.brick);
+      if(i%2===0&&l.id!=='charter-pool')b(0x82543e,px,h+1.7,z-f*d*.2,1.1,2.5,1.3,0,0,Finish.brick);
     }
     if(l.form==='court')b(0x736c60,x,h+2.05,z,Math.max(3,w*.25),2.5,d*.44,0,0,Finish.brick);
     if(companyHouse){
@@ -162,9 +169,10 @@ function frontage(batch:CityBatch,g:THREE.Group,l:Lot,r:Region):StreetActivity|u
     // These were painted on pitched roofs for rail and waterfront traffic.
     const roofNames:Record<string,string>={'north-market':'SISTERS • COVERED MARKET','north-clock':'FOUNDRY No. 3','north-canteen':'SHIFT CANTEEN','salt-ice':'NETMARKET ICE','clay-depot':'COUNTY TRANSIT','charter-freight':'EXHIBITION • GOODS IN','charter-venue':'CHARTER EXHIBITION'};
     if(roofNames[l.id]){
-      const label=roofNames[l.id],rw=Math.min(w*.86,Math.max(11,label.length*.8));
-      const roofY=industrial&&(l.form==='mill'||l.form==='ice')?h+1.55:h+.51;
-      lettering(g,label,x+(l.id==='north-clock'?w*.12:0),roofY,z+f*d*.31,rw,'#ddd5b7',coast?'#4c6a71':'#555e54',1,Math.PI/2);
+      const label=roofNames[l.id],clock=l.id==='north-clock';
+      const rw=Math.min(w*(clock?.48:.86),Math.max(11,label.length*.8));
+      const roofY=industrial&&(l.form==='mill'||l.form==='ice')&&!clock?h+1.55:h+.51;
+      lettering(g,label,x+(clock?w*.12:0),roofY,z+f*d*(clock?.43:.31),rw,'#ddd5b7',coast?'#4c6a71':'#555e54',1,Math.PI/2);
     }
     if(l.id==='north-clock'){
       const tower=x-w*.28;b(0x86614c,tower,h+5,z,6,10,6,0,0,Finish.brick);
@@ -176,6 +184,10 @@ function frontage(batch:CityBatch,g:THREE.Group,l:Lot,r:Region):StreetActivity|u
       b(0xdbc29b,mx,h+13.4,z,1,.55,1,.45);
     }
   }
+  const plate=lettering.bind(null,g);
+  dressInlandArchitecture(batch,l,r,plate);
+  dressCoastalArchitecture(batch,l,r,plate);
+  dressRegionalForecourt(batch,l,r,plate);
   return activity;
 }
 function intersection(batch:CityBatch,p:Vec2,r:Road,urban:boolean){
@@ -290,7 +302,10 @@ export class RegionalStreets {
        }
      }
      if(i>0)this.add(a.x,a.z,b=>intersection(b,a,r,!!region&&region.id!=='upper'));
-     this.add((a.x+p.x)/2,(a.z+p.z)/2,b=>lane(b,a,p,r,region));
+     this.add((a.x+p.x)/2,(a.z+p.z)/2,(b,g)=>{
+       lane(b,a,p,r,region);
+       if(region)dressRegionalRoad(b,region,r,a,p,lettering.bind(null,g),i===0);
+     });
    });
    if(stage>0)exchangeWater(base);
    for(const r of REGIONS.slice(0,stage)){
@@ -309,8 +324,12 @@ export class RegionalStreets {
      });
      for(const f of fixtures(r))this.add(f.x,f.z,(b,g)=>{
        if(f.kind==='board')this.billboard(b,g,REGIONS.indexOf(r),f.x,f.z);
-       else dressFixture(b,f,(text,x,y,z,w)=>lettering(g,text,x,y,z,w));
+       else {
+         dressFixture(b,f,(text,x,y,z,w)=>lettering(g,text,x,y,z,w));
+         dressRegionalFixtureDetail(b,f);
+       }
      });
+     addRegionalLandscape(r,(x,z,draw)=>this.add(x,z,draw));
    }
    for(const gate of GATEWAYS){
      const open=REGIONS.findIndex(r=>r.id===gate.region)<stage;
