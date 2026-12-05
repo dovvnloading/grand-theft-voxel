@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { vehicleWheelLayout } from '../core/vehicle-damage';
 import { COUNTY_EDGE, countyDrivingSurface, isCountyWorld } from '../bellwether';
+import { renderSurface, surfaceTop } from './surface-height';
 import { marineWaterAt } from '../core/marine-navigation';
 import { MARINE_WATER_LEVEL } from '../marine-world';
 import type { GameEvent, GameState, Vec2, VehicleState, ViewBounds, WorldDefinition } from '../core/types';
@@ -197,8 +198,8 @@ export class VehicleEffects {
     return !b || x >= b.minX - margin && x <= b.maxX + margin && z >= b.minZ - margin && z <= b.maxZ + margin;
   }
   private floor(x: number, z: number): number {
-    return this.world.roads.vertical.some(road => Math.abs(x - road) < this.world.roads.width / 2)
-      || this.world.roads.horizontal.some(road => Math.abs(z - road) < this.world.roads.width / 2) ? .103 : .181;
+    // Same surface rule as tracks and stains, so county marks neither hover nor sink (#104).
+    return surfaceTop(renderSurface(this.world.roads, x, z), [.103, .181], .018);
   }
   private particle(kind: 'smoke' | 'fire' | 'sparks' | 'debris', x: number, y: number, z: number, vx: number, vy: number, vz: number,
     size: number, life: number, color: number, stretch = 1, shade = 1,

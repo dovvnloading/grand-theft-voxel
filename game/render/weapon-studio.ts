@@ -20,14 +20,21 @@ export class WeaponStudio {
   private yaw = 0;
   private pitch = 0;
   private pointer: { id: number; x: number; y: number } | null = null;
+  private pendingFrame = 0;
+  /** Pointer drags accumulate yaw and pitch; the preview redraws at most once per display frame (#108). */
+  private scheduleRender(): void {
+    if (this.pendingFrame) return;
+    this.pendingFrame = requestAnimationFrame(() => { this.pendingFrame = 0; this.render(); });
+  }
   private abort = new AbortController();
   private observer: ResizeObserver;
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({
       alpha: true,
       antialias: true,
-      powerPreference: 'high-performance',
-      preserveDrawingBuffer: true,
+      // Nothing reads this canvas back, and a small turntable does not need the discrete GPU.
+      powerPreference: 'low-power',
+      preserveDrawingBuffer: false,
     });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.setClearColor(0, 0);
@@ -80,7 +87,7 @@ export class WeaponStudio {
         this.pitch = THREE.MathUtils.clamp(this.pitch + (e.clientY - p.y) * 0.008, -0.58, 0.67);
         p.x = e.clientX;
         p.y = e.clientY;
-        this.render();
+        this.scheduleRender();
       },
       options,
     );
@@ -141,6 +148,8 @@ export class WeaponStudio {
     this.renderer.render(this.scene, this.camera);
   }
   dispose(): void {
+    if (this.pendingFrame) cancelAnimationFrame(this.pendingFrame);
+    this.pendingFrame = 0;
     this.observer.disconnect();
     this.abort.abort();
     if (this.prop) disposeWeaponModel(this.prop);
