@@ -3,6 +3,7 @@ import { physicalRareViews, rareView } from '../core/rare-events';
 import { maraRareView } from '../core/rare-mara';
 import { maraRareAnchor } from '../rare-mara';
 import { rareDefinition } from '../rare-events';
+import { isAmbition } from '../ambitions';
 import type { GameState, Vec2 } from '../core/types';
 import type { RareCastView, RareId, RareRun, RareView } from '../rare-types';
 import { createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, type StreetWardrobe } from './models';
@@ -39,7 +40,7 @@ function physicalCast(state:GameState):Map<string,RareActorLook>{
     // Actor meshes can be created while their scenery is outside the camera's radius.
     // Resolve their identity directly so approaching later cannot reveal a generic LOCAL.
     for(const actor of rareView(state,id).actors??[])if(living.has(actor.id))cast.set(actor.id,{...actor,event:id});
-    if(!id.startsWith('M'))continue;
+    if(!id.startsWith('M')||isAmbition(id))continue;
     const active=state.rare.active?.id===id?state.rare.active:null;
     const record=state.rare.records[id],memory=active??record,definition=rareDefinition(id)!;
     if(!memory)continue;
@@ -125,6 +126,52 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
   };
   const board=()=>{for(const x of [-.9,.9])b(x,.95,0,.12,1.9,.13,wood);b(0,1.65,0,2.1,1.3,.14,wood);b(0,1.66,-.08,1.95,1.15,.025,ink);for(let i=0;i<3;i++)b(-.16,1.94-i*.25,-.105,1.3,.055,.018,paper);b(.7,2.13,-.115,.25,.25,.02,accent);};
   switch(kind){
+    case 'ambition-booth':{
+      // Portable acoustic screens leave the player's approach and camera side open.
+      const frame=0x9499a3,cloth=0x515363,lining=0x6d6478;
+      b(0,.87,-1.2,3.2,1.6,.14,cloth);b(0,1.69,-1.2,3.28,.06,.19,frame);
+      for(const x of [-1.6,1.6]){
+        b(x,.87,-1,.14,1.6,.55,cloth);b(x,1.69,-1,.19,.06,.63,frame);
+        for(const z of [-1.2,-.78]){b(x,.88,z,.055,1.65,.055,frame);b(x,.06,z,.36,.1,.23,0x353943);}
+      }
+      for(const x of [-1.06,-.53,0,.53,1.06])for(const y of [.45,.98,1.48])b(x,y,-1.12,.46,.4,.035,lining);
+      b(1.13,.62,.23,.68,.08,.56,0x353943);for(const x of [.89,1.37])b(x,.32,.23,.04,.6,.4,frame);
+      b(1.13,.73,.23,.57,.14,.43,0x353943);b(1.13,.81,.19,.4,.025,.22,0xe6dfcf);
+      for(const x of [1.03,1.23])b(x,.83,.19,.1,.02,.1,0x515363);
+      b(1.12,.83,.36,.3,.018,.035,0x8f789a);
+      b(1.53,1.8,-1.15,.22,.16,.16,variant==='recording'?0xb95d57:0x5a3d43);
+      b(-.92,1.31,-1.08,.57,.24,.035,0xe6dfcf);b(-.92,1.33,-1.055,.39,.035,.016,0x515363);
+      break;}
+    case 'ambition-riser':
+      b(0,.008,0,3.2,.016,2.4,0x745e55);b(0,.019,0,3.02,.008,2.22,0x515363);
+      for(const x of [-.2,.2])b(x,.026,.58,.11,.006,.27,0xe6dfcf);
+      b(0,.026,1.08,.74,.006,.035,0xa26556);break;
+    case 'ambition-monitor':
+      b(0,.28,0,.68,.53,.46,0x353943);b(0,.29,.238,.55,.4,.023,0x25262e);
+      b(0,.27,.254,.3,.3,.018,0x515363);b(0,.27,.269,.14,.14,.014,0x353943);
+      b(0,.56,0,.28,.035,.08,0x9499a3);b(-.25,.1,-.3,.045,.025,.25,0x25262e);break;
+    case 'ambition-stool':
+      for(const x of [-.23,.23])for(const z of [-.23,.23])b(x,.22,z,.045,.44,.045,0x9499a3);
+      b(0,.46,0,.6,.06,.6,0x745e55);b(0,.493,0,.53,.008,.53,0x6d6478);break;
+    case 'ambition-mic':
+      b(0,.06,0,.7,.1,.12,0x353943);b(0,.06,0,.12,.1,.7,0x353943);
+      b(0,.84,0,.065,1.55,.065,0x9499a3);b(0,1.63,-.07,.1,.1,.34,0x353943);
+      b(0,1.65,-.24,.15,.14,.25,0x25262e);b(0,1.65,-.12,.16,.15,.045,0x8f789a);
+      b(.15,.08,.28,.34,.025,.04,0x25262e);b(.32,.08,.42,.04,.025,.3,0x25262e);break;
+    case 'ambition-tape':
+      table(1.1,.75,.72);
+      if(variant==='empty')break;
+      b(0,.84,0,.74,.12,.46,0x353943);b(0,.907,0,.6,.013,.33,0xe6dfcf);
+      for(const x of [-.19,.19]){b(x,.92,0,.12,.012,.12,0x9499a3);b(x,.929,0,.045,.01,.045,0x353943);}
+      b(0,.924,-.11,.32,.012,.018,0x8f789a);b(0,.925,.13,.42,.012,.022,0x353943);break;
+    case 'ambition-setlist':
+      table(1.05,.8,.72);
+      if(variant==='empty')break;
+      b(0,.8,0,.46,.016,.62,0xe6dfcf);b(0,.815,-.23,.32,.008,.025,0x353943);
+      for(const z of [-.192,-.166])b(-.01,.819,z,.31,.008,.01,0x515363);
+      for(let i=0;i<3;i++)b(-.015,.817,-.08+i*.09,.29-i*.025,.008,.012,0x515363);
+      b(.17,.821,-.1,.035,.012,.04,0xa26556);b(.16,.821,.08,.055,.012,.04,0xa26556);
+      b(.18,.825,-.27,.045,.018,.12,0x8f789a);break;
     case 'barber-chair':case 'chair':
       b(0,.13,0,1.25,.23,1.2,iron);b(0,.5,0,.23,.66,.23,steel);b(0,.91,0,1.2,.2,1.05,accent);b(0,1.49,.43,1.22,1.05,.18,accent);
       for(const x of [-.65,.65]){b(x,1.12,0,.12,.36,.72,steel);b(x,1.32,0,.2,.1,.83,rubber);}b(0,.53,-.68,.86,.09,.45,steel);b(0,1.98,.43,.69,.22,.24,rubber);break;

@@ -131,6 +131,10 @@ import { createGame, createYardRehearsal, prepareSimulation, stepGame, deliverHo
 import { checkpointTravelReason, protagonistSwitchReason } from './protagonists';
 import { rareDefinition } from './rare-events';
 import { encounterSign } from './chapter-sign';
+import { AMBITION_DIALOGUE, isAmbition, type AmbitionId } from './ambitions';
+import { finishAmbitionScene, interruptAmbitionScene, finishAmbitionMemory, interruptAmbitionMemory } from './core/ambitions';
+import { rareAnchor, rareAvailable } from './core/rare-events';
+import type { RareRecord } from './rare-types';
 import { createMercerChapter, createRetaliationChapter, createBoardwalkVisit } from './core/chapter';
 import { loadCheckpoint, loadCurrentShift, storeCheckpoint, SAVE_PREFIX, HIGH_WATER_REVIEW_PREFIX, REGIONAL_REVIEW_PREFIX, MERCER_SAVE_PREFIX, RATE_SAVE_PREFIX, BOARDWALK_SAVE_PREFIX } from './storage';
 import { cancelCityContract, cityCanStart, type CityHooks } from './core/city-life';
@@ -270,6 +274,18 @@ let warmStoryJob = '';
 let activeSavePrefix = restored.prefix;
 let selectedEnding:FerryDestination|null=null, pendingCredits=false;
 let currentStatement:{state:GameState;cue:keyof typeof regionalStatements}|undefined;
+type AmbitionCaptionScene = {
+  state:GameState;owner:GameState['protagonists']['active'];cue:string;revision:number;sequence:number;
+} & ({kind:'visit';run:NonNullable<GameState['rare']['active']>}|{kind:'memory';id:AmbitionId;record:RareRecord});
+let currentAmbitionScene:AmbitionCaptionScene|undefined;
+let quietAmbitionRun:GameState['rare']['active']=null;
+function interruptAmbitionCaptions():void {
+  const pending=currentAmbitionScene;if(!pending)return;
+  ui.cancelSceneCaptions(pending.sequence);
+  if(pending.kind==='visit')interruptAmbitionScene(pending.state,pending.cue);
+  else interruptAmbitionMemory(pending.state,pending.cue);
+  currentAmbitionScene=undefined;
+}
 let storedHoldupReceipt = '';
 let storedNoScriptRevision = -1;
 let checkpointSavePending = false;
@@ -1630,12 +1646,14 @@ function pagerEvent(event: GameEvent): void {
     if (message && message.lead === activeProtagonist(state)) {
       audio.pagerAlert(); input.rumble(); ui.pager.glance(state, message.id);
       // The lead reads it and thinks one line to themselves.
-      const thought = pagerThought(message);
+      // Personal invitations carry their own voice; the generic rare-event
+      // thought assumes a troubling old acquaintance and does not fit a first break.
+      const thought = message.source==='rare'&&isAmbition(String(message.data.event??''))?null:pagerThought(message);
       if (thought) {
         const thoughtState = state;
         const line = { speaker: `${message.lead.toUpperCase()} · THINKING`, text: thought.text }, length = pagerThoughtLength(thought.id);
         // A beat after the tone, while they read it; the take decodes in that time.
-        if (length) { audio.opening?.prepare(thought.id, pagerThoughtRecording(thought.id)); window.setTimeout(() => { if (started && state === thoughtState) ui.queueRecordedDialogue(thought.id, pagerThoughtRecording(thought.id), [{ ...line, start: 0, end: length }]); }, 1100); }
+        if (length) { audio.opening?.prepare(thought.id, pagerThoughtRecording(thought.id)); window.setTimeout(() => { if (started && state === thoughtState&&message.lead===activeProtagonist(state)&&!currentAmbitionScene&&!(state.rare.active&&isAmbition(state.rare.active.id))) ui.queueRecordedDialogue(thought.id, pagerThoughtRecording(thought.id), [{ ...line, start: 0, end: length }]); }, 1100); }
         else ui.queueDialogue([line]);
       }
     }
@@ -1646,7 +1664,7 @@ function pagerEvent(event: GameEvent): void {
     if (event.text) ui.notify(event.text, 'PAYPHONE', 4);
   } else if (event.key === 'pager_meet') {
     const lines = pagerMeetingLines(state, Number(event.ref));
-    if (lines.length) ui.queueDialogue(lines, true);
+    if (lines.length) ui.queueDialogue(lines, !currentAmbitionScene&&!(state.rare.active&&isAmbition(state.rare.active.id)));
     saveCheckpoint();
   } else if (event.key === 'pager_paid') {
     audio.play('cash'); if (event.text) ui.notify(event.text, 'PAGER · ENVELOPE', 5); saveCheckpoint();
@@ -1677,11 +1695,16 @@ function pagerAction(action: string, value?: string): void {
 /** The call plays out on the street: keypad and ring first, then the conversation. */
 function playCall(result: PagerCallResult): void {
   screen('game');
-  const callState = state;
+  const callState = state,callOwner=activeProtagonist(state),callRevision=ui.dialogueInterruptionRevision;
   const message = result.message!, lines = result.lines;
   const talk = lines.reduce((sum, line) => sum + Math.max(3, Math.min(6.5, 1.8 + line.text.length * .052)), 0);
   const answerIn = audio.telephone(message.phone.replace(/\D/g, '').slice(-7), result.rings, result.answer, talk);
-  window.setTimeout(() => { if (started && state === callState && lines.length) ui.queueDialogue(lines, true); }, Math.max(0, answerIn) * 1000);
+  window.setTimeout(() => {
+    // A call made earlier can connect after a personal scene has started.
+    // Keep that scene queued so its completion still means the captions finished.
+    if (started && state === callState && activeProtagonist(state)===callOwner&&ui.dialogueInterruptionRevision===callRevision&&lines.length)
+      ui.queueDialogue(lines, !currentAmbitionScene&&!(state.rare.active&&isAmbition(state.rare.active.id)));
+  }, Math.max(0, answerIn) * 1000);
   ui.pager.phoneTarget = null;
   saveCheckpoint();
 }
@@ -2116,6 +2139,30 @@ function handleEvent(event: GameEvent): void {
     if (ui.screen === 'businesses' && business) ui.showBusinesses(state, business.id);
     return;
   }
+  if (event.key === 'ambition_scene') {
+    const cue=event.ref,lines=cue?AMBITION_DIALOGUE[cue]:undefined;
+    // Recordings attach to these stable cues later. Captions keep the full
+    // exchange readable now and remain in the conversation transcript.
+    if(!cue||!lines?.length)return;
+    const owner=activeProtagonist(state),run=state.rare.active;
+    const visit=run&&isAmbition(run.id)&&run.owner===owner&&run.text.pendingCue===cue?run:undefined;
+    let memory:{id:AmbitionId;record:RareRecord}|undefined;
+    if(!run&&rareAvailable(state))for(const [id,record] of Object.entries(state.rare.records)){
+      if(isAmbition(id)&&record?.completed&&record.text.pendingMemoryCue===cue&&rareDefinition(id)?.owner===owner){memory={id,record};break;}
+    }
+    // A cue emitted before an interruption in this simulation frame must not
+    // leave orphaned captions over the next activity or protagonist.
+    if(!visit&&!memory)return;
+    const previous=currentAmbitionScene;
+    const sameCue=previous&&previous.state===state&&previous.cue===cue&&previous.owner===owner&&
+      (previous.kind==='visit'?previous.run===visit:previous.record===memory?.record);
+    if(previous&&sameCue&&previous.revision===ui.dialogueInterruptionRevision)return;
+    if(previous&&sameCue){ui.cancelSceneCaptions(previous.sequence);currentAmbitionScene=undefined;}
+    else interruptAmbitionCaptions();
+    const playback={state,owner,cue,sequence:ui.queueSceneCaptions(lines),revision:ui.dialogueInterruptionRevision};
+    currentAmbitionScene=visit?{...playback,kind:'visit',run:visit}:{...playback,kind:'memory',...memory!};
+    return;
+  }
   if (event.key === 'rare_checkpoint') { saveCheckpoint(); return; }
   // A long-event decision is only real once it is stored; otherwise it is undone on the spot.
   if (event.key === 'rare_commit') {
@@ -2135,7 +2182,8 @@ function handleEvent(event: GameEvent): void {
   }
   if (event.key.startsWith('rare_') && event.type !== 'combat') {
     const encounter = event.ref ? rareDefinition(event.ref) : undefined;
-    const noticeSign = encounter?.long ? encounterSign(encounter.id) : 'pager';
+    const ambition=!!encounter&&isAmbition(encounter.id);
+    const noticeSign = ambition ? 'companion' : encounter?.long ? encounterSign(encounter.id) : 'pager';
     if (event.key.startsWith('rare_pay_')) return;
     if (event.key === 'rare_line' && event.cue && ui.queueLongCue(event.cue, event.value === 1)) {
       // Long-event cues carry their whole exchange; the event text is only the first line.
@@ -2144,14 +2192,17 @@ function handleEvent(event: GameEvent): void {
     } else if (event.key === 'rare_bell') {
       audio.rareBell(event.value ?? 0, { x: event.x ?? state.player.x, z: event.z ?? state.player.z }, state.player);
       if (event.text) ui.streetCaption(event.text);
+    } else if (event.key === 'rare_started' && ambition) {
+      ui.notify(encounter.title,'AMBITIONS',5,noticeSign);
     } else if (event.key === 'rare_started' && encounter?.long) {
       const chapter = Math.min(2, state.rare.active?.episode ?? 0), plan = encounter.long.chapters[chapter];
       ui.notify(plan.title + ' · ' + plan.directions, encounter.title.toUpperCase() + ' · CHAPTER ' + (chapter + 1) + '/3', 9, noticeSign);
     } else if (event.key === 'rare_started') {
       ui.notify(encounter?.directions ?? event.text ?? '', encounter?.title.toUpperCase() ?? 'ENCOUNTER', 8);
     } else if (event.key === 'rare_settled') {
-      ui.notify(event.text ?? '', encounter?.title.toUpperCase() ?? 'ENCOUNTER', 9, noticeSign); saveCheckpoint();
-    } else if (event.text) ui.notify(event.text, encounter?.title.toUpperCase() ?? 'ON THE STREET', event.key === 'rare_offer' ? 8 : 5, noticeSign);
+      if(ambition&&(event.value??0)>0)audio.play('handoff');
+      ui.notify(event.text ?? '', ambition?'AMBITIONS · '+encounter.title:encounter?.title.toUpperCase() ?? 'ENCOUNTER', 9, noticeSign); saveCheckpoint();
+    } else if (event.text) ui.notify(event.text, ambition?'AMBITIONS · '+encounter.title:encounter?.title.toUpperCase() ?? 'ON THE STREET', event.key === 'rare_offer' ? 8 : 5, noticeSign);
     return;
   }
   if(event.key.startsWith('hw_')){
@@ -2885,16 +2936,39 @@ function frame(now: number): void {
     completeWitnessStatement(state,WORLD,currentStatement.cue);
     currentStatement=undefined;
   }
+  if(currentAmbitionScene){
+    const pending=currentAmbitionScene;
+    const sceneAt=rareAnchor(state,pending.kind==='visit'?pending.run.id:pending.id);
+    const sameSource=pending.kind==='visit'
+      ?pending.run===state.rare.active&&pending.run.text.pendingCue===pending.cue
+      :rareAvailable(state)&&state.rare.records[pending.id]===pending.record&&pending.record.text.pendingMemoryCue===pending.cue;
+    if(!started||pending.state!==state||pending.owner!==activeProtagonist(state)||!sameSource||
+      pending.revision!==ui.dialogueInterruptionRevision||state.recoveryTimer>0||state.player.health<=0||state.wanted.phase!=='clear'||
+      state.venue||state.safehouse.inside||state.player.swimming||state.player.vehicleId||
+      Math.hypot(state.player.x-sceneAt.x,state.player.z-sceneAt.z)>8){
+      interruptAmbitionCaptions();
+    } else if(ui.screen==='game'&&!paused&&!document.hidden&&!ui.sceneCaptionsPending(pending.sequence)){
+      const finished=pending.kind==='visit'?finishAmbitionScene(state,pending.cue):finishAmbitionMemory(state,pending.cue);
+      if(finished)currentAmbitionScene=undefined;
+    }
+  }
   if(pendingCredits&&!ui.dialogueBusy&&ui.screen==='game'){pendingCredits=false;screen('campaign');}
   const climate = currentClimate(current);
   if(started && !paused && current.player.x>612)current.county.sheltering=climateLevel(climate,'rain')>.35 || climateLevel(climate,'snow')>.4;
   const audioPaused = paused || !started || document.hidden;
   const broadcast = started ? nightBroadcast(current) : undefined;
   const ferryQuiet=current.regional?.finale?december||current.regional.finale.beat==='cClerk':['park','window','terminal'].includes(current.regional?.storm?.beat??'');
-  const dispatchSilence=ferryQuiet||!!current.regional?.pendingStatement||memoryBeat(current.highWater?.beat)||current.highWater?.beat==='keep';
+  const quietAmbition=current.rare.active&&isAmbition(current.rare.active.id)&&current.rare.active.episode===2?current.rare.active:null;
+  if(quietAmbition!==quietAmbitionRun){
+    // Also discard score cues queued during the quiet visit, so returning to
+    // ordinary play cannot celebrate the end of a difficult conversation.
+    audio.theme?.clear();
+    quietAmbitionRun=quietAmbition;
+  }
+  const dispatchSilence=!!quietAmbition||ferryQuiet||!!current.regional?.pendingStatement||memoryBeat(current.highWater?.beat)||current.highWater?.beat==='keep';
   const scoreActive = !current.lottery.vacation.trip && !dispatchSilence && !audioPaused && !!audio.theme?.update(dt, scoreHeat(current),
     ui.dialogueBusy || !!broadcast?.live, current.recoveryTimer > 0);
-  audio.setScorePlaying(!started || scoreActive);
+  audio.setScorePlaying(!started || scoreActive || !!quietAmbition);
   if (!audioPaused) radioPriority = Math.max(0, radioPriority - dt);
   const radioStatus = carRadio.update({
     // Recorded broadcasts and the media element both advance on the wall clock.

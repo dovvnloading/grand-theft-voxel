@@ -81,6 +81,7 @@ interface Caption {
   at?: Vec2;
   start: number;
   long?: boolean;
+  sequence?: number;
 }
 import { markup } from './ui-markup';
 import { COUNTY, COUNTY_EDGE, EAST_BANK, countyPlace, countyOpen, countySurface, openCountyWorld } from './bellwether';
@@ -164,6 +165,8 @@ export class GameUI {
   private dialogue: Caption[] = [];
   private currentLine: Caption | null = null;
   private dialogueTime = 0;
+  private dialogueRevision = 0;
+  private captionSequence = 0;
   private toastTime = 0;
   private huntNoticeAt = -Infinity;
   private huntNotice = '';
@@ -545,7 +548,7 @@ export class GameUI {
     this.refs.notification.hidden = true;
   }
   queueDialogue(lines: readonly DialogueLine[], replace = false, scene?: OpeningScene): void {
-    if (replace) { this.voice()?.stop(); this.dialogue = []; this.currentLine = null; }
+    if (replace) { this.dialogueRevision++; this.voice()?.stop(); this.dialogue = []; this.currentLine = null; }
     let index = 0;
     for (const line of lines) {
       const voiced = scene && !line.speaker.startsWith('PAGER') ? scene : undefined;
@@ -558,6 +561,25 @@ export class GameUI {
       this.log.push(line);
     }
     if (this.log.length > 60) this.log.splice(0, this.log.length - 60);
+  }
+  /** A scene finishes with its own last caption, even when another call is queued behind it. */
+  queueSceneCaptions(lines: readonly DialogueLine[]): number {
+    const sequence = ++this.captionSequence, first = this.dialogue.length;
+    this.queueDialogue(lines);
+    for (let i = first; i < this.dialogue.length; i++) this.dialogue[i].sequence = sequence;
+    return sequence;
+  }
+  sceneCaptionsPending(sequence: number): boolean {
+    return this.currentLine?.sequence === sequence || this.dialogue.some(caption => caption.sequence === sequence);
+  }
+  /** A departed scene cannot keep speaking over its replacement; unrelated speech is preserved. */
+  cancelSceneCaptions(sequence: number): void {
+    this.dialogue = this.dialogue.filter(caption => caption.sequence !== sequence);
+    if (this.currentLine?.sequence === sequence) {
+      if (this.currentLine.scene) this.voice()?.stop();
+      this.currentLine = null;
+      this.refs.subtitle.hidden = true;
+    }
   }
   queueNightDialogue(id: string, fallback: DialogueLine, at: Vec2): void {
     const turns = STREET_JOB_TURNS[id];
@@ -609,6 +631,7 @@ export class GameUI {
     this.currentLine = null;
   }
   clearDialogue(clearNotice = false): void {
+    this.dialogueRevision++;
     this.voice()?.stop(); this.dialogue = []; this.currentLine = null; this.lastTestimonyTurn = undefined;
     this.testimonyLive = false; this.log = []; this.bannerTime = 0;
     this.refs['mission-banner'].hidden = true; this.refs.subtitle.hidden = true;
@@ -688,6 +711,8 @@ export class GameUI {
     if(!cue||!(this.currentLine?.scene===cue||this.dialogue.some(line=>line.scene===cue)))return null;
     return beat==='cGangway'?'The clerk is clearing the gangway':beat==='bLeave'?'Reva is still on the line':'Mara’s statement is on air';
   }
+  /** Clears and replacements advance this token; ordinary playback and manual skips do not. */
+  get dialogueInterruptionRevision(): number { return this.dialogueRevision; }
   get dialogueBusy(): boolean {
     const freightBanner = this.bannerTime > 0 && this.refs['mission-banner'].dataset.mission === 'M11';
     return this.testimonyLive || !!this.currentLine || this.dialogue.length > 0 || freightBanner;

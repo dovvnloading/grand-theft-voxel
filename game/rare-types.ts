@@ -4,8 +4,8 @@ import type { GameState, NpcSnapshot, Vec2, VehicleSnapshot, VehicleState } from
 export type Protagonist = 'mara' | 'kian';
 export type LongId = 'LE01' | 'LE02' | 'LE03' | 'LE04' | 'LE05' | 'LE06' | 'LE07' | 'LE08' | 'LE09' | 'LE10' | 'LE11' | 'LE12'
   | 'LE13' | 'LE14' | 'LE15';
-export type RareId = 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'M07' | 'M08' | 'M09' | 'M10' | 'M11' | 'M12' | 'M13'
-  | 'K01' | 'K02' | 'K03' | 'K04' | 'K05' | 'K06' | 'K07' | 'K08' | 'K09' | 'K10' | 'K11' | 'K12' | LongId;
+export type RareId = 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'M07' | 'M08' | 'M09' | 'M10' | 'M11' | 'M12' | 'M13' | 'M14'
+  | 'K01' | 'K02' | 'K03' | 'K04' | 'K05' | 'K06' | 'K07' | 'K08' | 'K09' | 'K10' | 'K11' | 'K12' | 'K13' | LongId;
 export const isLongId = (id: string): id is LongId => /^LE(0[1-9]|1[0-5])$/.test(id);
 /** One playable visit of a long event. Stage names are the stable identity; the run stores their index. */
 export interface LongChapter {
