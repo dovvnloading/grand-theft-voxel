@@ -118,6 +118,14 @@ export function protagonistSwitchReason(s: GameState): string | null {
   return checkpointTravelReason(s);
 }
 
+/** Puts a waiting lead on foot beside their car's door, unhurt: they got out before it burned or
+ * as it was lost. `clear` picks the first side with a walkable path; otherwise they stand at the car. */
+export function evacuateLead(pose: { x: number; z: number; heading: number; vehicleId: string | null }, car: { x: number; z: number; heading: number },
+  clear: (at: { x: number; z: number }) => boolean = () => true): void {
+  const sides = [1, -1].map(side => ({ x: car.x + Math.cos(car.heading) * 2.2 * side, z: car.z - Math.sin(car.heading) * 2.2 * side }));
+  const spot = sides.find(clear) ?? { x: car.x, z: car.z };
+  Object.assign(pose, { x: spot.x, z: spot.z, heading: car.heading, vehicleId: null });
+}
 export function rememberProtagonist(s: GameState): void {
   if (!s.protagonists || s.player.swimming) return;
   const station = railCheckpointPose(s);
@@ -131,6 +139,7 @@ export function rememberProtagonist(s: GameState): void {
       heading: car?.heading ?? s.player.heading, health: s.player.health, vehicleId: car && car.health > 0 ? car.id : null };
   }
   for (const pose of Object.values(s.protagonists.poses)) {
-    if (pose.vehicleId && !s.vehicles.some(v => v.id === pose.vehicleId && v.health > 0)) pose.vehicleId = null;
+    // A lost or wrecked car leaves its waiting lead beside it, not inside the wreck.
+    if (pose.vehicleId && !s.vehicles.some(v => v.id === pose.vehicleId && v.health > 0)) evacuateLead(pose, pose);
   }
 }

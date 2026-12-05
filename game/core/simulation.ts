@@ -143,7 +143,7 @@ import { civilianPaint } from '../vehicle-paint';
 import { distanceToVehicle, maxVehicleRadius, pointVehicleContact, vehicleBounds, vehicleContact, vehicleExitPositions, vehicleObstacleContact, vehicleObstacleCorrections, type VehiclePose } from './vehicle-footprint';
 import { ensureVehicleDamage, extinguishVehicleFire, recordVehicleDamage, repairVehicleDamage, stepVehicleThermals,
   stepVehicleWear, vehicleDamageHandling, vehicleWheelLayout, vehicleWheelAtContact, vehicleNeedsRepair, type VehicleDamageTransition } from './vehicle-damage';
-import { activeProtagonist, checkpointTravelReason, freshProtagonists, protagonistSwitchReason, rememberProtagonist } from '../protagonists';
+import { activeProtagonist, checkpointTravelReason, freshProtagonists, protagonistSwitchReason, rememberProtagonist, evacuateLead } from '../protagonists';
 import { completePartnerSwap, freshPartner, isPartnerActor, partnerActor, partnerCommand, partnerPrompt, interactPartner, partnerObjective, preparePartner, preparePartnerSwap,
   stepPartner, snapshotPartner, restorePartner, suspendPartner, switchIncidentPartner, type PartnerHooks } from './partner';
 import type { PartnerAction } from '../partner-types';
@@ -2032,6 +2032,8 @@ function stepVehicleFires(s: GameState, dt: number, w: WorldDefinition): void {
           : 'ENGINE FIRE — stop, get out and use an extinguisher!' } : {}) });
       if (!occupied && car.driver) {
         if (isWatercraft(car)) displaceMarineSkipper(s, car);
+        // A lead left waiting in the car bails out too, so switching back never reboards a burning car.
+        else if (car.driver === 'mara' || car.driver === 'kian') evacuateLead(s.protagonists.poses[car.driver], car, (p) => clearFootSegment(car, p, w, .2));
         car.driver = null; car.traffic = undefined;
         if (car.role === 'traffic' || car.role === 'police' || car.role === 'marine-police') car.role = 'parked';
         car.siren = false;
@@ -2818,10 +2820,8 @@ function spawnPursuit(s: GameState, w: WorldDefinition, active: number, viewBoun
     const car = vehicle(id, model.kind, 'police', position, heading, model.id);
     if (!clearVehiclePlacement(car, s, w, index)) continue;
     if (!relief && s.vehicles.length >= vehiclePopulationLimit(w)) {
-      const disposable = s.vehicles.findIndex(car => car.id !== s.player.vehicleId && car.id !== 'starter' && car.id !== 'crown' && car.id !== s.sideJob.carId && car.id !== s.city.active?.vehicleId
-        && !s.workshop.cars.some(record => record.id === car.id) && !listedCar(s, car.id)
-        && !s.lottery.ownedCars.includes(car.id) && car.id !== s.regional?.ride && !Object.values(s.protagonists.poses).some(p=>p.vehicleId===car.id)
-        && car.id !== s.story.ride && car.id !== s.highWater?.ride && car.id!==s.highWater?.presentCar?.id && car.id!==EXECUTIVE && car.id!=='reva-relief' && ![s.county.parked?.id,s.county.work?.vehicleId,'three-elms-truck','coop-wagon','growers-pickup','bellwether-coach'].includes(car.id) && !CAMPAIGN_VEHICLE_IDS.some(id => id === car.id) && !car.id.startsWith('m02-') && !policeCarHasFieldCrew(s, car) && (car.role === 'traffic' || car.role === 'parked') && !isHelicopter(car) && !isWatercraft(car) && offCamera(car));
+      // Only genuinely disposable ambient traffic or parked cars make room; with none, the dispatch waits.
+      const disposable = s.vehicles.findIndex(car => !reservedVehicle(s, car) && !policeCarHasFieldCrew(s, car) && (car.role === 'traffic' || car.role === 'parked') && !isHelicopter(car) && !isWatercraft(car) && offCamera(car));
       if (disposable < 0) break;
       s.vehicles.splice(disposable, 1);
     }
@@ -3270,11 +3270,23 @@ function sideTicketRoll(seed: number, completed: number, freight: boolean): numb
   value = Math.imul(value ^ value >>> 15, 0x846ca68b);
   return ((value ^ value >>> 16) >>> 0) / 4294967296;
 }
+/** The one record of vehicles nothing may evict to make room: either lead's car (seated or
+ * reserved), the player's car, contract, story and campaign vehicles, and owned or listed cars.
+ * The dispatch offer counts unless the caller is the dispatch placement itself. */
+function reservedVehicle(s: GameState, car: VehicleState, includeSideOffer = true): boolean {
+  return car.id === s.player.vehicleId || car.driver === 'mara' || car.driver === 'kian'
+    || Object.values(s.protagonists.poses).some(pose => pose.vehicleId === car.id)
+    || includeSideOffer && car.id === s.sideJob.carId || car.id === s.city.active?.vehicleId
+    || car.id === s.businesses.active?.vehicleId || car.id === s.businesses.active?.serviceVehicleId
+    || s.workshop.cars.some(record => record.id === car.id) || listedCar(s, car.id) || s.lottery.ownedCars.includes(car.id)
+    || car.id === s.regional?.ride || car.id === s.story.ride || car.id === s.highWater?.ride || car.id === s.highWater?.presentCar?.id
+    || [EXECUTIVE, 'reva-relief', 'starter', 'crown', s.county.parked?.id, s.county.work?.vehicleId, 'three-elms-truck', 'coop-wagon', 'growers-pickup', 'bellwether-coach'].includes(car.id)
+    || CAMPAIGN_VEHICLE_IDS.some(id => id === car.id) || car.id.startsWith('m02-');
+}
 function ensureSideVehicle(s: GameState, w: WorldDefinition): boolean {
   const id = `side-${s.sideJob.completed}`, existing = s.vehicles.find(car => car.id === id);
   s.sideJob.carId = existing?.id ?? null;
-  const attached = (car: VehicleState) => s.workshop.cars.some(record => record.id === car.id) || s.lottery.ownedCars.includes(car.id) || [s.regional?.ride,...Object.values(s.protagonists.poses).map(p=>p.vehicleId),s.county.work?.vehicleId,s.county.parked?.id,'three-elms-truck','coop-wagon','growers-pickup','bellwether-coach'].includes(car.id) || car.id === s.player.vehicleId || car.id === s.city.active?.vehicleId
-    || car.id === s.story.ride || car.id === s.businesses.active?.vehicleId || car.id === s.businesses.active?.serviceVehicleId || s.peds.some(ped => ped.vehicleId === car.id) || car.driver !== null;
+  const attached = (car: VehicleState) => reservedVehicle(s, car, false) || s.peds.some(ped => ped.vehicleId === car.id) || car.driver !== null;
   const context = { source: 'mission', tag: s.campaign.freightUnlocked ? 'freight' : 'recovery' } as const;
   // A collected or occupied car remains the same contract through unlocks.
   // Only an untouched, unattached offer can be replaced by a freight vehicle.
