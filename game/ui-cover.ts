@@ -16,6 +16,161 @@ const announcements = new WeakMap<HTMLElement, { attached: boolean; blocked: boo
 let coarsePointer: MediaQueryList | undefined;
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
+interface CoverRect { left: number; top: number; right: number; bottom: number }
+interface CoverSize { width: number; height: number }
+interface CoverPlacement {
+  home: HTMLElement;
+  next: ChildNode | null;
+  fieldConsole: HTMLElement | null;
+  panels: HTMLElement[];
+  consoleChildren: HTMLElement[];
+  obstacles: CoverRect[];
+  width: number;
+  height: number;
+  nextMeasure: number;
+  signature: string;
+  content: string;
+  full?: CoverSize;
+  compact?: CoverSize;
+  docked: boolean;
+  canDock: boolean;
+  visible: boolean;
+}
+const placements = new WeakMap<HTMLElement, CoverPlacement>();
+
+function coverPlacement(refs: Record<string, HTMLElement>, hud: HTMLElement): CoverPlacement {
+  let placement = placements.get(hud);
+  if (!placement) {
+    const fieldConsole = refs['vehicle-cluster'].closest<HTMLElement>('.field-console');
+    placement = {
+      home: hud.parentElement!, next: hud.nextSibling, fieldConsole,
+      // Resolve the small, fixed set of HUD surfaces once. Hidden panels have no
+      // collision rectangle; the console's children handle its desktop display:contents.
+      panels: Array.from(refs.hud.querySelectorAll<HTMLElement>(
+        '.rampage-card, .game-header, .wanted, .objective-panel, .encounter-panel, .map-cluster, .notification, .mission-banner')),
+      consoleChildren: fieldConsole ? Array.from(fieldConsole.children).filter((node): node is HTMLElement => node instanceof HTMLElement) : [],
+      obstacles: [], width: 0, height: 0, nextMeasure: 0, signature: '', content: '',
+      docked: false, canDock: false, visible: false,
+    };
+    placements.set(hud, placement);
+  }
+  return placement;
+}
+
+function undockCover(hud: HTMLElement, placement: CoverPlacement): void {
+  if (!placement.docked) return;
+  placement.home.insertBefore(hud, placement.next?.parentNode === placement.home ? placement.next : null);
+  placement.docked = false;
+  delete hud.dataset.docked;
+}
+
+function clearCoverPlacement(hud: HTMLElement): void {
+  const placement = placements.get(hud);
+  if (!placement) return;
+  placement.visible = false;
+  undockCover(hud, placement);
+}
+
+function visibleRect(node: HTMLElement, origin: DOMRect, width: number, height: number): CoverRect | undefined {
+  if (node.hidden) return;
+  const rect = node.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0 || getComputedStyle(node).visibility === 'hidden') return;
+  const result = {
+    left: Math.max(0, rect.left - origin.left), top: Math.max(0, rect.top - origin.top),
+    right: Math.min(width, rect.right - origin.left), bottom: Math.min(height, rect.bottom - origin.top),
+  };
+  if (result.right > result.left && result.bottom > result.top) return result;
+}
+
+function coverPosition(size: CoverSize, x: number, y: number, placement: CoverPlacement): { x: number; y: number } | undefined {
+  const gap = 8, edge = 10;
+  const maxX = placement.width - size.width - edge, maxY = placement.height - size.height - edge;
+  if (maxX < edge || maxY < edge) return;
+  const wantedX = clamp(x - size.width / 2, edge, maxX), wantedY = clamp(y + 23, edge, maxY);
+  const clear = (left: number, top: number) => !placement.obstacles.some(rect =>
+    left < rect.right + gap && left + size.width > rect.left - gap
+    && top < rect.bottom + gap && top + size.height > rect.top - gap);
+  if (clear(wantedX, wantedY)) return { x: wantedX, y: wantedY };
+
+  // Obstacle edges describe every available rectangular gap. Prefer the closest
+  // clear position to the player's feet instead of jumping to a fixed screen corner.
+  const xs = [wantedX, edge, maxX], ys = [wantedY, edge, maxY];
+  for (const rect of placement.obstacles) {
+    xs.push(clamp(rect.left - size.width - gap, edge, maxX), clamp(rect.right + gap, edge, maxX));
+    ys.push(clamp(rect.top - size.height - gap, edge, maxY), clamp(rect.bottom + gap, edge, maxY));
+  }
+  let best: { x: number; y: number } | undefined, distance = Infinity;
+  for (const left of xs) for (const top of ys) {
+    const score = (left - wantedX) ** 2 + (top - wantedY) ** 2;
+    if (score < distance && clear(left, top)) { best = { x: left, y: top }; distance = score; }
+  }
+  return best;
+}
+
+function positionCover(refs: Record<string, HTMLElement>, hud: HTMLElement, x: number, y: number, content: string): void {
+  const placement = coverPlacement(refs, hud), viewport = refs.viewport;
+  const width = viewport.clientWidth, height = viewport.clientHeight;
+  const signature = `${width}/${height}/${placement.panels.map(panel => `${panel.hidden}/${panel.dataset.phase ?? ''}`).join('/')}`;
+  const geometryChanged = signature !== placement.signature || !placement.visible;
+  const contentChanged = content !== placement.content;
+  placement.visible = true;
+  // A docked row stays stable through aiming/reload changes. The mobile console
+  // owns its height; Rampage's existing ResizeObserver reserves that exact space.
+  if (placement.docked && !geometryChanged) return;
+  if (geometryChanged) undockCover(hud, placement);
+  const now = performance.now();
+  if (geometryChanged || now >= placement.nextMeasure) {
+    const origin = viewport.getBoundingClientRect();
+    placement.width = width; placement.height = height;
+    placement.signature = signature; placement.nextMeasure = now + 150;
+    placement.obstacles = [];
+    for (const panel of placement.panels) {
+      const rect = visibleRect(panel, origin, width, height);
+      if (rect) placement.obstacles.push(rect);
+    }
+    const fieldConsole = placement.fieldConsole;
+    const consoleRect = fieldConsole && visibleRect(fieldConsole, origin, width, height);
+    placement.canDock = !!fieldConsole && getComputedStyle(fieldConsole).display === 'grid';
+    if (consoleRect) placement.obstacles.push(consoleRect);
+    else for (const child of placement.consoleChildren) {
+      const rect = visibleRect(child, origin, width, height);
+      if (rect) placement.obstacles.push(rect);
+    }
+  }
+
+  if (geometryChanged || contentChanged || !placement.full) {
+    hud.dataset.compact = 'false';
+    placement.full = { width: hud.offsetWidth, height: hud.offsetHeight };
+    placement.compact = undefined;
+    placement.content = content;
+  }
+  let position = coverPosition(placement.full, x, y, placement);
+  let compact = false;
+  if (!position) {
+    compact = true;
+    if (!placement.compact) {
+      hud.dataset.compact = 'true';
+      placement.compact = { width: hud.offsetWidth, height: hud.offsetHeight };
+    }
+    position = coverPosition(placement.compact, x, y, placement);
+  }
+  hud.dataset.compact = String(compact);
+  if (position) {
+    hud.style.transform = `translate(${position.x.toFixed(1)}px, ${position.y.toFixed(1)}px)`;
+    return;
+  }
+  if (placement.canDock && placement.fieldConsole) {
+    placement.fieldConsole.prepend(hud);
+    placement.docked = true;
+    hud.dataset.docked = 'true';
+    hud.style.transform = '';
+    return;
+  }
+  // An exceptionally small viewport can have no free pixels between its panels.
+  // Keep the live announcement and control feedback without covering another HUD.
+  hud.hidden = true;
+}
+
 /** Reads simulation-owned cover. The HUD never invents a usable face or firing lane. */
 export function updateCoverUI(refs: Record<string, HTMLElement>, state: GameState, playing: boolean,
   bindings: Bindings, gamepad: boolean, project: Projection): void {
@@ -38,7 +193,7 @@ export function updateCoverUI(refs: Record<string, HTMLElement>, state: GameStat
         : previous?.attached ? 'Left cover.' : '';
     announcements.set(hud, { attached, blocked, time: state.time });
   }
-  if (!available) return;
+  if (!available) { clearCoverPlacement(hud); return; }
 
   coarsePointer ??= typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : undefined;
   const touch = !gamepad && !!coarsePointer?.matches;
@@ -65,13 +220,6 @@ export function updateCoverUI(refs: Record<string, HTMLElement>, state: GameStat
   if (hud.getAttribute('aria-label') !== accessibleLabel) hud.setAttribute('aria-label', accessibleLabel);
 
   const point = project(state.player.x, state.player.z, .18);
-  if (!point.visible) { hud.hidden = true; return; }
-  // Keep the instrument close to the feet and out of the aiming lane. Screen
-  // limits leave room for touch controls and prevent text clipping at an edge.
-  const width = refs.viewport.clientWidth, height = refs.viewport.clientHeight;
-  const half = Math.min(134, Math.max(84, width / 2 - 12));
-  const bottom = touch ? 156 : 78;
-  const x = clamp(point.x, half + 8, Math.max(half + 8, width - half - 8));
-  const y = clamp(point.y + 23, 92, Math.max(92, height - bottom));
-  hud.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translateX(-50%)`;
+  if (!point.visible) { hud.hidden = true; clearCoverPlacement(hud); return; }
+  positionCover(refs, hud, point.x, point.y, `${status}/${label}/${detail}/${coverKey}`);
 }

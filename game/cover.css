@@ -60,3 +60,19 @@
   .cover-detail { margin-top: 2px; }
   .cover-exposure { margin-top: 4px; }
 }
+
+/* If the open space is too narrow for instruction text, keep the state and key
+   together on one line. The complete instruction remains in the accessible name. */
+.cover-guidance[data-compact="true"] { padding: 4px 7px; }
+.cover-guidance[data-compact="true"] .cover-detail,
+.cover-guidance[data-compact="true"] .cover-exposure { display: none; }
+.cover-guidance[data-compact="true"] .cover-heading { gap: 6px; }
+.cover-guidance[data-docked="true"] {
+  position: static;
+  inset: auto;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  transform: none;
+}
+.cover-guidance[data-docked="true"] .cover-heading { min-height: 18px; }
