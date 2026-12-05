@@ -88,7 +88,7 @@ import type { PoliceSightObservation, SuspectObservation } from '../police-ident
 import { availableOfficer, deployFootOfficer, ensurePoliceCrew, firedOnPeople, isCatalogFirearm, isStreetFirearm, noScriptPartnerPoliceContact, officerCanSee, patrolCanSee, patrolExitForPursuit, stepFootOfficer, subduePlayer, updatePoliceCrews } from './police-pursuit';
 import { createTrafficLaw, performTrafficAction, stepTrafficLaw, trafficInteractionPrompt, trafficLawEnabled, trafficLawState, trafficOfficerDoor,
   type TrafficLawHooks, type TrafficStopAction } from './traffic-law';
-import { prepareTrafficControls, trafficControlDecision } from './traffic-controls';
+import { prepareTrafficControls, trafficApproachDistance, trafficControlDecision, trafficStopBarrier } from './traffic-controls';
 import { pursuitSearchDuration, responseProfile } from './police-response';
 import { createPoliceContainment } from '../police-containment';
 import { containmentReservedSlots, containmentVehicleInput, isContainmentVehicle, retirePoliceContainment,
@@ -2315,6 +2315,21 @@ function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: num
       brake = Math.max(brake, clamp((forward - safeSpeed) / 5, 0, 1));
     } else if (throttle > 0) throttle *= 1 - hazard * .28;
   }
+  const stopBarrier = trafficStopBarrier(s, car);
+  if (stopBarrier) {
+    // Brake earlier when actual tires, weather or damaged brakes cannot deliver
+    // the ordinary controller's comfortable approach to the stop bar.
+    const gap = Math.max(0, trafficApproachDistance(car, stopBarrier) - .65);
+    const approachSpeed = Math.max(0, car.vx * stopBarrier.forward.x + car.vz * stopBarrier.forward.z);
+    const availableBrake = Math.max(.3, spec.brakeForce * vehicleDamageHandling(car, s.time).braking * road.braking);
+    const requiredBrake = approachSpeed * approachSpeed / (2 * Math.max(.08, gap));
+    if (approachSpeed >= Math.sqrt(2 * availableBrake * .55 * gap) - .15) throttle = Math.min(0, throttle);
+    if (requiredBrake > availableBrake * .45) {
+      throttle = Math.min(0, throttle);
+      brake = Math.max(brake, clamp(requiredBrake / availableBrake + .06, .1, 1));
+    }
+    if (gap < .25) { throttle = 0; brake = 1; }
+  }
   vehicleComponentEvents(s, car, stepVehicleWear(car, dt, { throttle, brake, handbrake: input.handbrake, offroad,
     lateralSpeed: car.vx * -fz + car.vz * fx }));
   const condition = vehicleDamageHandling(car, s.time);
@@ -2332,6 +2347,8 @@ function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: num
   car.heading += car.steering * spec.turnRate * (.4 + condition.grip * .6) * road.steering * (car.id === TEST_CAR && s.campaign.testSport ? 1.14 : 1) * clamp(forward / 6.5, -1, 1) / (1 + Math.abs(forward) / spec.topSpeed * 0.55) * dt * (input.handbrake ? 1.28 : 1);
   car.heading += (condition.pull + condition.wobble) * clamp(forward / 12, -1, 1) * dt;
   car.heading = Math.atan2(Math.sin(car.heading), Math.cos(car.heading));
+  // A long bus must not swing its front bumper over a held bar while queued.
+  if (stopBarrier && trafficApproachDistance(car, stopBarrier) < .12) car.heading = car.previous.heading;
   const nx = Math.sin(car.heading), nz = -Math.cos(car.heading), rx = -nz, rz = nx;
   let longitudinal = car.vx * nx + car.vz * nz, lateral = car.vx * rx + car.vz * rz;
   // Tire capacity is shared by acceleration/braking and cornering. Lifting off
@@ -2355,6 +2372,18 @@ function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: num
   // the car moving. Releasing the pedal still lets the normal rest lock engage.
   const poweringOnSnow = road.snow > .08 && car.health > 0 && Math.abs(throttle) > .08 && !brake && !input.handbrake;
   if (!poweringLift && !poweringOnSnow && Math.abs(car.vx) + Math.abs(car.vz) < .025) { car.vx = 0; car.vz = 0; }
+  if (stopBarrier && dt > 0) {
+    // Last-resort swept stop: constrain this driver's next forward step. Normal
+    // braking stops .65m back, so the .12m limit only catches a large frame, ice
+    // or a low-speed overshoot. Collisions still retain their physical response.
+    const available = Math.max(0, trafficApproachDistance(car, stopBarrier) - .12);
+    const along = car.vx * stopBarrier.forward.x + car.vz * stopBarrier.forward.z;
+    if (along * dt > available) {
+      const excess = along - available / dt;
+      car.vx -= stopBarrier.forward.x * excess; car.vz -= stopBarrier.forward.z * excess;
+      longitudinal = car.vx * nx + car.vz * nz; brake = 1; throttle = 0;
+    }
+  }
   car.x += car.vx * dt; car.z += car.vz * dt;
   const preImpactX = car.vx, preImpactZ = car.vz, contact = resolveVehicleWorld(s, car, w, index);
   damageVehicle(s, car, contact.impulse, contact.point?.x ?? car.x, contact.point?.z ?? car.z, car.vx - preImpactX, car.vz - preImpactZ, false, contact.surface, contact.point); car.speed = Math.hypot(car.vx, car.vz);
@@ -2638,6 +2667,14 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
   const forwardSpeed = car.vx * fx + car.vz * fz;
   c.throttle = forwardSpeed < desiredSpeed ? policing ? .62 : .75 : 0;
   c.brake = forwardSpeed > desiredSpeed + (policing ? .6 : 2) ? policing ? .85 : .65 : 0;
+  if (roadAuthority) {
+    // Scheduled buses use this follower. Its old 2m/s coast band let a bus roll
+    // over a red bar even when the authority demanded a complete stop.
+    const error = desiredSpeed - forwardSpeed;
+    c.throttle = error > .05 ? clamp(error * .25 + .07, 0, .75) : 0;
+    c.brake = error < -.15 ? clamp(-error * .38, .08, 1) : 0;
+    if (desiredSpeed < .15) { c.throttle = 0; c.brake = 1; }
+  }
   car.stuckTimer = car.speed < 1 && !yielding ? car.stuckTimer + dt : 0;
   if (yielding) car.reverseTimer = 0;
   if (car.stuckTimer > 2.4) { car.reverseTimer = 1.15; car.stuckTimer = 0; }

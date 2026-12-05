@@ -8,7 +8,7 @@ import { distanceToVehicle } from './vehicle-footprint';
 import { ensureTrafficDriver, isAmbientTrafficDriver, provokeTrafficDriver, requestTrafficHorn, tickTrafficTemper } from './traffic-personality';
 import { senseTraffic, trafficManeuverClear, trafficPathClear, type TrafficObservation } from './traffic-perception';
 import { buildTrafficPath, onTrafficRoad, sampleTrafficPath, trafficAngle, trafficRoadRoute, type TrafficPath, type TrafficPathSample } from './traffic-routing';
-import { trafficControlDecision, trafficControlWillYield } from './traffic-controls';
+import { rememberTrafficPath, trafficControlDecision, trafficControlWillYield } from './traffic-controls';
 import type { GameInput, GameState, Vec2, VehicleState, WorldDefinition } from './types';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -393,6 +393,7 @@ export function trafficInput(s: GameState, car: VehicleState, dt: number, w: Wor
       controls.throttle = -.48; controls.brake = 0; controls.steer *= -.65;
     } else { controls.throttle = 0; controls.brake = 1; car.reverseTimer = 0; }
   }
+  rememberTrafficPath(s, car, memory.pass?.path ?? path, memory.pass ? memory.pass.cursor ?? 0 : sample.cursor);
   return controls;
 }
 

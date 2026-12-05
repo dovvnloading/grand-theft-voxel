@@ -148,6 +148,8 @@ Four regional stations broadcast beyond the city: **Shift Change** (91.7 FM, Nor
 
 **Traffic with temperaments and rules.** Cautious locals, commuters, hotheads and professionals drive with different speed, patience and following distance. Cut off the wrong one and you may get a short chase. Traffic lights, all-way stops and posted limits govern the junctions. A patrol that sees you run a red light can pull you over: pay the fine with **E**, refuse with **Q**, or run and turn a ticket into a pursuit. [Traffic drivers](docs/traffic-drivers.md) · [Traffic law](docs/traffic-law-enforcement.md)
 
+**Signals that light the street.** Detailed steel masts carry recessed signal lenses, shaped visors and curb repeaters. Active lenses feed HDR bloom, colored pavement spill and the existing wet-road reflections; nearby fixtures cast their current signal color onto vehicles and street surfaces. Drivers stop with their front bumper behind the bar, yield to oncoming traffic when turning left, and wait for room beyond the junction before entering.
+
 ### On foot and under fire
 
 **Two arsenals.** The **field arsenal** (**B**) holds **45 weapons and field items** plus unarmed combat: melee implements, handguns, compact automatics, rifles, shotguns, precision and heavy weapons, throwables, and utility gear such as medkits, armor, repair kits and extinguishers. A new campaign starts with three firearms, a knife, a bat and essential field gear. The **street locker** (**L**) tracks eight street weapons, from the Mercer P9 to the Undertow gravity well. You collect each one at its address once the story or city contracts unlock it. [Arsenal guide](docs/27-arsenal-expansion.md)

@@ -111,6 +111,7 @@ import { railRidePose, railTrain } from '../core/rail-transit';
 import { nearestTransitDistance, sampleTransitPose, TRANSIT_RAIL_HEIGHT } from '../rail-transit';
 import { TrainFleet } from './trains';
 import { TrafficControlSet } from './traffic-controls';
+import { worldClock } from '../world-clock';
 
 interface Pose { x: number; z: number; heading: number; altitude?: number; pitch?: number; roll?: number }
 interface Particle { position: THREE.Vector3; velocity: THREE.Vector3; life: number; maxLife: number; size: number; color: THREE.Color }
@@ -1290,10 +1291,16 @@ export class GameRenderer {
     this.updateCamera(Math.sin(time * 74) * shake);
     this.atmosphere.update(climate, state.time, this.focus, this.viewHeight, this.canvas.height, this.quality === 'low', this.reducedMotion, this.reducedFlashes, titleMode ? undefined : state.player, !titleMode&&!state.city.freeRoam&&regionalMorning(state.regional), !titleMode&&isDecember(state.regional?.finale));
     frameSun(this.sun, this.camera, this.focus, this.surfaceUniforms);
+    // Update the lenses and their registered light sources together before the
+    // practical pool selects this frame's illumination. Pauses keep the phase.
+    this.trafficControls.update(playableWorld(state, WORLD), state.time, this.groundViewBounds(),
+      !!state.yard || !!yardFloor || farShore, {
+        darkness: !titleMode && december ? 0 : worldClock(state.time).darkness,
+        wetness: wetSurface, snowCover: snowSurface, quality: this.quality,
+      });
     this.practicalLighting.update(this.focus, dt, this.quality, !!state.yard || !!yardFloor);
     this.vehicleLighting.update(state, this.actors, displayedPosition, playableWorld(state,WORLD), dt, this.quality,
       titleMode || !!state.yard || !!yardFloor, this.reducedFlashes, this.reducedMotion);
-    this.trafficControls.update(playableWorld(state, WORLD), state.time, this.groundViewBounds(), !!state.yard || !!yardFloor || farShore);
     if (railExterior && state.rail) this.trains.update(state.rail, displayedPosition, state.time, alpha,
       { quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.helicopterEffects.update(state, this.actors, playableWorld(state,WORLD), view, dt, this.reducedMotion, this.quality, titleMode, this.camera);
