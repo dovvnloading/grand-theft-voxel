@@ -13,7 +13,7 @@ const root = document.querySelector<HTMLElement>('#app')!;
 root.classList.add('atlas-viewer');
 root.innerHTML = `<header class="atlas-viewer-header">
   <div><span class="eyebrow">RISING TIDES: SYNDICATE</span><h1>Vesper Survey &amp; Travel</h1></div>
-  <a class="atlas-viewer-game">Play Rising Tides <span aria-hidden="true">↗</span></a>
+  <a class="atlas-viewer-game">Play Rising Tides ${sign('right')}</a>
 </header>
 <section class="atlas-viewer-notice" aria-label="About this atlas">
   <strong>Visitor edition · Browse only</strong>
@@ -23,10 +23,10 @@ root.innerHTML = `<header class="atlas-viewer-header">
 <main id="map-screen" class="modal map-panel" aria-labelledby="map-title">
   <header class="menu-mast">
     <img class="mast-art" src="${interfaceArt('display/menus/chart.webp')}" alt="">
-    <div class="mast-type"><span class="mast-imprint">VESPER BAY / VISITOR EDITION</span><h2 id="map-title">The city is yours to explore.</h2></div>
+    <div class="mast-type"><span class="mast-imprint">VESPER BAY / VISITOR EDITION</span><h2 id="map-title">Harbor &amp; street atlas</h2></div>
   </header>
   <div class="full-map-layout">
-    <div class="full-map-frame"><canvas id="full-map" width="800" height="700" aria-label="Interactive Vesper Bay visitor atlas"></canvas><span class="map-north">N<br>${sign('heading')}</span></div>
+    <div class="full-map-frame"><canvas id="full-map" width="800" height="700" aria-label="Interactive Vesper Bay visitor atlas"></canvas><span class="map-north" aria-label="North">${sign('compass')} N</span></div>
     <aside><h3>A few good addresses.</h3><p>Find shops, restaurants, repair points, local work, public transport and waterfront stops. Select a place to inspect its route, or click open ground to keep your own pin.</p><h3>A visitor’s starting point.</h3><p>Routes begin at the opening car in Vesper Bay. This edition shows the public city at the start of the game; it does not read a campaign or reveal undiscovered encounters. Live navigation and newly opened regions are available while playing.</p><h3>Your travel notebook.</h3><p>Favorites and named pins are kept in this browser and shared with the game. Only places available in the current map appear. Campaign checkpoints are separate.</p></aside>
   </div>
 </main>

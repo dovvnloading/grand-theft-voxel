@@ -39,7 +39,7 @@ export const pausePanel = `<section id="pause-screen" class="modal shift-menu" r
       <div class="shift-links">${commands.map(([action, icon, label]) => `<button data-action="${action}">${sign(icon)}<span>${label}</span></button>`).join('')}</div>
       <div class="shift-exits"><button data-action="recover">${sign('reset')} <span id="recover-label">Restore checkpoint</span></button><button data-action="quit">${sign('left')} Main menu</button></div>
     </nav>
-    <figure class="shift-map"><canvas id="pause-map" width="600" height="250" aria-label="Streets and route near your position"></canvas><figcaption>${sign('heading')} <span id="pause-district"></span></figcaption></figure>
+    <figure class="shift-map"><canvas id="pause-map" width="600" height="250" aria-label="Streets and route near your position"></canvas><figcaption>${sign('compass')} <span id="pause-district"></span></figcaption></figure>
   </div>
   ${campaignDialog}
 </section>`;

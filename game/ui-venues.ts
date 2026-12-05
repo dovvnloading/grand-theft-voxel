@@ -6,6 +6,7 @@ import { WORLD } from './world';
 import { venueArcadeMeter, venueAccessReason, venueEntryReason } from './core/venues';
 import { menuHeading } from './ui-menu-print';
 import { sign } from './ui-art';
+import { venueEmblem } from './venue-sign';
 import { restaurantByVenue, RESTAURANTS } from './food';
 import { restaurantSign } from './restaurant-sign';
 import { nutritionReadout } from './nutrition';
@@ -40,7 +41,7 @@ export const venuesDialog = `<section id="venues-screen" class="modal venues-pan
     ${([['all', 'All places', 'door'], ['food', 'Restaurants', 'dining'], ['lottery', 'Lottery retailers', 'ticket'], ['night', 'After dark', 'vinyl'], ['shops', 'Shops', 'till'], ['city', 'City life', 'harbor']] as const).map(([id, label, icon]) => `<button data-action="venue-filter" data-value="${id}" aria-pressed="${id === 'all'}">${sign(icon)}${label}</button>`).join('')}
   </nav>
   <div class="venues-list" aria-label="Places to visit">${VENUES.map(venue => `<article class="venue-card" data-venue-group="${group(venue)}" data-venue-food="${!!restaurantByVenue(venue.id)}" data-venue-lottery="${!!lotteryRetailer(venue.id)}" data-venue-id="${venue.id}">
-    <div class="venue-card-plan">${sign(restaurantByVenue(venue.id) ? 'dining' : lotteryRetailer(venue.id) ? 'ticket' : group(venue) === 'night' ? 'vinyl' : 'door')}${plan(venue)}</div>
+    <div class="venue-card-plan">${sign(venueEmblem(venue))}${plan(venue)}</div>
     <div class="venue-card-copy"><span class="venue-district">${escape(district(venue))}</span><h3>${escape(venue.name)}</h3><p class="venue-subtitle">${escape(venue.subtitle)}</p><p class="venue-description">${escape(venue.description)}</p>
     ${menuNote(venue)}<div class="venue-card-meta"><span id="venue-hours-${venue.id}">${venue.liveHours ? 'Live ' + hours(venue) : 'Public room · Open'}</span><span>${escape(venue.address)}</span>${tills.has(venue.id) ? '<span class="venue-till-note">Staffed cash counter / Police response</span>' : ''}</div>
     <button data-action="venue-route" data-value="${venue.id}" id="venue-route-${venue.id}" aria-pressed="false" aria-describedby="venue-route-note"><span id="venue-distance-${venue.id}">Route to entrance</span>${sign('right')}</button></div>

@@ -1,3 +1,5 @@
+import { CHART_INK as INK } from './map-ink';
+export { CHART_INK } from './map-ink';
 import type { Vec2, ViewBounds } from './core/types';
 import { CITY_BLOCKS, WORLD } from './world';
 import { addressSeed, blockLanes } from './urban-plan';
@@ -46,31 +48,18 @@ export interface ChartBox { x: number; y: number; w: number; h: number }
 /** Only territory the campaign has opened is surveyed. */
 export interface ChartAccess { county: boolean; regions: readonly Region[] }
 
-const INK = {
-  sea: '#131c2a', shelf: ['#172234', '#1b293e', '#21314a'], lane: '#86a2cf', coast: '#8a93a4', inland: '#2c4469',
-  grid: '#c9d6f0', city: '#3a3c41', county: '#3d4838', beyond: '#0e1219', hedge: '#2c3a2b',
-  casing: '#1a1b1f', track: '#857f73', street: '#8f9299', primary: '#d8d9dd', bridge: '#b3bccd', paint: '#6f7279',
-  rail: '#c5c8ce', tie: '#25272b', transit: '#a9bdf0', transitCasing: '#10131a', station: '#f2f4f8',
-  park: '#345039', memorial: '#3b4a41', garden: '#45503e', tree: '#4c7151', beach: '#857c6c', timber: '#6c6157', apron: '#54575d', hull: '#737882',
-  pavement: '#52555c', alley: '#63666d', path: '#8c8873', shore: '#42443f',
-  plain: ['#565b63', '#635d59', '#666972', '#6b5f6c'], named: ['#7d838d', '#8c847e', '#8f929c', '#94819a'],
-  yard: '#4c5057', fence: '#7d8087', outline: '#222429',
-  label: '#eceae4', halo: '#12151b', water: '#93abd2', rural: '#d3d8c9', stop: '#cdd8f6', band: '#0d1118', reference: '#b4bdcc',
-} as const;
-/** Every map of the bay, an island or the far shore is drawn in these inks. */
-export const CHART_INK = INK;
 const DISTRICT_TONE: Record<CityDistrictId, string> = {
-  breakwater: '#35404d', 'low-ward': '#4a3c38', switchyard: '#44443a',
-  'municipal-core': '#3d4352', 'crown-hill': '#4f4b40', blackglass: '#433847',
+  breakwater: '#45434b', 'low-ward': '#514d53', switchyard: '#49464e',
+  'municipal-core': '#59565e', 'crown-hill': '#625e65', blackglass: '#4a454d',
 };
-const REGION_TONE: Record<RegionId, string> = { northbank: '#403d3a', upper: '#3f4937', saltmere: '#44433d', charter: '#3d4047' };
+const REGION_TONE: Record<RegionId, string> = { northbank: '#565159', upper: '#49454c', saltmere: '#5f5b62', charter: '#504c55' };
 const FIELD_TONE: Record<LandUse, string> = {
-  stubble: '#5a5745', plough: '#4b423a', hay: '#525d3e', pasture: '#43593d', oilseed: '#646842', wood: '#2d452f',
+  stubble: '#726d73', plough: '#565058', hay: '#69646c', pasture: '#5b575f', oilseed: '#807b80', wood: '#37343b',
 };
-const PADDOCK_TONE = ['#525d3e', '#43593d', '#5a5745', '#4a5a40'];
+const PADDOCK_TONE = [FIELD_TONE.hay, FIELD_TONE.pasture, FIELD_TONE.stubble, FIELD_TONE.plough];
 
 /** The legend is generated from the inks the sheet is actually drawn with. */
-export interface ChartKeyEntry { label: string; kind: 'road' | 'line' | 'area'; color: string; edge?: string; dashed?: boolean }
+export interface ChartKeyEntry { label: string; kind: 'road' | 'line' | 'area'; color: string; edge?: string; dashed?: boolean; texture?: 'furrows' | 'wood' }
 export const CHART_KEY: readonly ChartKeyEntry[] = [
   { label: 'Through road', kind: 'road', color: INK.primary, edge: INK.casing },
   { label: 'Street', kind: 'road', color: INK.street, edge: INK.casing },
@@ -83,12 +72,33 @@ export const CHART_KEY: readonly ChartKeyEntry[] = [
   { label: 'Building', kind: 'area', color: INK.plain[2] },
   { label: 'Park', kind: 'area', color: INK.park },
   { label: 'Gardens', kind: 'area', color: INK.garden },
-  { label: 'Farmland', kind: 'area', color: FIELD_TONE.hay },
-  { label: 'Woodland', kind: 'area', color: FIELD_TONE.wood },
+  { label: 'Farmland', kind: 'area', color: FIELD_TONE.hay, texture: 'furrows' },
+  { label: 'Woodland', kind: 'area', color: FIELD_TONE.wood, texture: 'wood' },
   { label: 'Beach', kind: 'area', color: INK.beach },
   { label: 'Pier or deck', kind: 'area', color: INK.timber },
   { label: 'Shallows', kind: 'area', color: INK.shelf[2] },
 ];
+
+/** Only the mainland has survey squares and rail networks. Each island has its own printed key. */
+export const SURVEY_KEYS: Record<'mainland' | 'saltwind' | 'far-shore', readonly ChartKeyEntry[]> = {
+  mainland: CHART_KEY,
+  saltwind: [
+    { label: 'Shallows', kind: 'area', color: INK.shelf[2] },
+    { label: 'Beach', kind: 'area', color: INK.beach },
+    { label: 'Island ground', kind: 'area', color: INK.garden },
+    { label: 'Palms', kind: 'area', color: INK.tree },
+    { label: 'Building', kind: 'area', color: INK.named[2] },
+    { label: 'Jetty', kind: 'area', color: INK.timber },
+  ],
+  'far-shore': [
+    { label: 'Street', kind: 'road', color: INK.street, edge: INK.casing },
+    { label: 'Lane', kind: 'area', color: INK.alley },
+    { label: 'Footpath', kind: 'area', color: INK.path },
+    { label: 'Housing', kind: 'area', color: INK.plain[1] },
+    { label: 'Passenger quay', kind: 'area', color: INK.timber },
+    { label: 'Shallows', kind: 'area', color: INK.shelf[2] },
+  ],
+};
 
 /** Fixed sheet squares give every place the same reference at any zoom or chapter. */
 const SHEET = { west: -600, north: -3000, cell: 200 } as const;
@@ -294,7 +304,7 @@ function waysFor(access: ChartAccess): OpenWays {
   return result;
 }
 
-const sans = (weight: number) => (px: number) => `${weight} ${px}px "Segoe UI", system-ui, -apple-system, Arial, sans-serif`;
+const sans = (weight: number) => (px: number) => `${weight} ${px}px Arial, sans-serif`;
 const serif = (px: number) => `italic 600 ${px}px Georgia, "Times New Roman", serif`;
 const clamp = (low: number, value: number, high: number) => Math.max(low, Math.min(high, value));
 
@@ -407,7 +417,7 @@ function drawNames(ctx: CanvasRenderingContext2D, view: ChartView, access: Chart
     const at = view.still || !anchor ? centre(area) : anchor, wide = area.maxX - area.minX, deep = area.maxZ - area.minZ;
     return settle(words, SEATS.map(([fx, fz]) => ({ x: at.x + fx * wide, z: at.z + fz * deep })), style, area);
   };
-  const territory: Lettering = { face: sans(800), size: clamp(10, 8 + zoom * 15, 15), ink: INK.label, tracking: zoom < .2 ? .1 : .2 };
+  const territory: Lettering = { face: px => `${px}px Impact, "Arial Narrow", sans-serif`, size: clamp(10, 8 + zoom * 15, 15), ink: INK.label, tracking: zoom < .2 ? .1 : .2 };
   const quarter: Lettering = { face: sans(700), size: 10.5, ink: INK.label, tracking: .2, alpha: .92 };
   if (zoom < .75) {
     if (zoom < .3) seat('VESPER BAY', CITY_BOUNDS, territory);
@@ -528,6 +538,31 @@ function drawNames(ctx: CanvasRenderingContext2D, view: ChartView, access: Chart
   
 }
 
+// Two small, single-ink screens distinguish cultivated land from woods even in grayscale.
+const landPatterns = new WeakMap<CanvasRenderingContext2D, { furrows: CanvasPattern | null; wood: CanvasPattern | null }>();
+function landScreens(ctx: CanvasRenderingContext2D, ratio: number, originX: number, originZ: number) {
+  let patterns = landPatterns.get(ctx);
+  if (!patterns) {
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = 8;
+    const brush = tile.getContext('2d');
+    if (!brush) return;
+    brush.strokeStyle = '#f0eef038'; brush.lineWidth = 1;
+    brush.beginPath(); brush.moveTo(-1, 1); brush.lineTo(1, -1);
+    brush.moveTo(-1, 9); brush.lineTo(9, -1); brush.moveTo(7, 9); brush.lineTo(9, 7); brush.stroke();
+    const furrows = ctx.createPattern(tile, 'repeat');
+    brush.clearRect(0, 0, 8, 8); brush.fillStyle = '#f0eef045';
+    brush.fillRect(1, 1, 1.5, 1.5); brush.fillRect(5, 5, 1.5, 1.5);
+    patterns = { furrows, wood: ctx.createPattern(tile, 'repeat') };
+    landPatterns.set(ctx, patterns);
+  }
+  // The print moves with the field while its stroke stays legible at each pixel density.
+  const pitch = 8 * ratio;
+  const matrix = { a: ratio, d: ratio, e: originX % pitch, f: originZ % pitch };
+  patterns.furrows?.setTransform(matrix); patterns.wood?.setTransform(matrix);
+  return patterns;
+}
+
 function drawChart(ctx: CanvasRenderingContext2D, view: ChartView, access: ChartAccess): void {
   const { w, h, s, u, zoom, X, Z, west, east, north, south, seen, within } = frame(view);
   const box = (x: number, z: number, width: number, depth: number) => ctx.rect(X(x - width / 2), Z(z - depth / 2), width * s, depth * s);
@@ -572,6 +607,7 @@ function drawChart(ctx: CanvasRenderingContext2D, view: ChartView, access: Chart
     ctx.fillStyle = green.park ? INK.park : INK.memorial; ctx.beginPath();
     box(green.block.x, green.block.z, green.block.width, green.block.depth); ctx.fill();
   }
+  const screens = zoom >= .6 && (access.county || regions.length) ? landScreens(ctx, u, X(0), Z(0)) : undefined;
   if (access.county) {
     ctx.fillStyle = INK.county; ctx.beginPath(); trace(COUNTY_LAND, true); ctx.fill();
     ctx.save(); ctx.beginPath(); trace(COUNTY_LAND, true); ctx.clip();
@@ -579,6 +615,8 @@ function drawChart(ctx: CanvasRenderingContext2D, view: ChartView, access: Chart
     for (const field of FIELD_PARCELS) {
       if (!seen(field.x, field.z, 95)) continue;
       ctx.fillStyle = FIELD_TONE[field.use]; ctx.beginPath(); pairs(field.sides, true); ctx.fill();
+      const screen = field.use === 'wood' ? screens?.wood : screens?.furrows;
+      if (screen) { ctx.fillStyle = screen; ctx.fill(); }
       if (zoom >= .3) ctx.stroke();
     }
     ctx.strokeStyle = INK.inland; ctx.fillStyle = INK.inland; ctx.lineWidth = Math.max(1.2 * u, 3.7 * s); ctx.lineCap = 'round';
@@ -598,6 +636,7 @@ function drawChart(ctx: CanvasRenderingContext2D, view: ChartView, access: Chart
       if (!seen(field.x, field.z, 50)) continue;
       ctx.fillStyle = PADDOCK_TONE[(Math.round(field.x / 54) + Math.round(field.z / 42)) & 3];
       ctx.beginPath(); box(field.x, field.z, field.width, field.depth); ctx.fill();
+      if (screens?.furrows) { ctx.fillStyle = screens.furrows; ctx.fill(); }
     }
     if (detail.streams.length) {
       ctx.fillStyle = INK.inland; ctx.beginPath();

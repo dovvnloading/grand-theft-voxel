@@ -29,12 +29,18 @@ const serviceNames = [
   'belt-pager', 'citation', 'emergency', 'plate-id',
 ] as const;
 
-export type Sign = typeof signNames[number] | typeof cityNames[number] | typeof serviceNames[number];
+const surveyNames = [
+  'turn-left', 'continue-straight', 'turn-around', 'rejoin-route',
+  'locate', 'itinerary', 'map-key', 'compass',
+  'boat-bearing', 'aircraft-bearing', 'map-search', 'arrival',
+] as const;
+
+export type Sign = typeof signNames[number] | typeof cityNames[number] | typeof serviceNames[number] | typeof surveyNames[number];
 export const interfaceArt = (name: string) => (import.meta.env?.BASE_URL ?? './') + 'interface/' + name;
 
 interface SignPlate { file: string; cell: number; rows: number; }
 const plates = new Map<Sign, SignPlate>();
-for (const [names, file] of [[signNames, 'signs.webp'], [cityNames, 'display/city-signs.webp'], [serviceNames, 'display/motor-and-city-signs.webp']] as const) {
+for (const [names, file] of [[signNames, 'signs.webp'], [cityNames, 'display/city-signs.webp'], [serviceNames, 'display/motor-and-city-signs.webp'], [surveyNames, 'display/survey-signs.webp']] as const) {
   names.forEach((name, cell) => plates.set(name, { file, cell, rows: names.length / 4 }));
 }
 
@@ -56,7 +62,7 @@ const stamps = new Map<string, HTMLCanvasElement>();
 let arrived = 0;
 /** Counts sign sheets as they load, so a map painted once knows when its placeholders are stale. */
 export const signArtEpoch = (): number => arrived;
-export function paintSign(ctx: CanvasRenderingContext2D, name: Sign, x: number, y: number, size: number, ink = '#ffffff') {
+export function paintSign(ctx: CanvasRenderingContext2D, name: Sign, x: number, y: number, size: number, ink = '#ffffff', backing: string | null = '#1e1e21') {
   const { file, cell } = signPlate(name);
   let sheet = sheets.get(file);
   if (!sheet) {
@@ -65,10 +71,12 @@ export function paintSign(ctx: CanvasRenderingContext2D, name: Sign, x: number, 
     sheet.src = interfaceArt(file);
     sheets.set(file, sheet);
   }
-  ctx.fillStyle = '#1e1e21';
-  ctx.beginPath();
-  ctx.arc(x, y, size / 2, 0, Math.PI * 2);
-  ctx.fill();
+  if (backing) {
+    ctx.fillStyle = backing;
+    ctx.beginPath();
+    ctx.arc(x, y, size / 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
   if (!sheet.naturalWidth) {
     ctx.fillStyle = ink;
     ctx.fillRect(x - 2, y - 2, 4, 4);

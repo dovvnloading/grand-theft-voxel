@@ -79,7 +79,13 @@
 .notification .pager-heading { display: flex; align-items: center; gap: 7px; font-size: 10px; }
 .pager-heading .ui-sign { width: 17px; height: 17px; }
 .map-cluster, .vehicle-cluster { border-top: 2px solid #b6b6b9; }
-.minimap-top { background: #313134; }
+.hud .map-cluster { background: var(--surface); border-color: #99959f; border-top: 2px solid var(--accent); }
+.minimap-top { background: linear-gradient(#201f25db,#201f25e8), var(--menu-stock) center / 280px; }
+.minimap-top > span:first-child, .minimap-top button { display:inline-flex; align-items:center; gap:4px; }
+.minimap-top > span:first-child .ui-sign { width:15px; height:15px; color:var(--accent); }
+.minimap-top #map-district { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.minimap-bottom { color:var(--silver); background:var(--ink); }
+.minimap-bottom > span:last-child .ui-sign { color:var(--accent); }
 .mission-banner strong { font: italic bold clamp(28px, 3.7vw, 64px)/1.05 Georgia, serif; color: var(--highlight); }
 .speed-row > strong { font-style: italic; color: var(--paper); }
 .speed-row #engine-rpm { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }

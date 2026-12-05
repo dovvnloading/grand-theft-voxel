@@ -2,6 +2,9 @@ import type { GameState, Vec2 } from './core/types';
 import { partnerView } from './core/partner';
 import { RIVAL_EXPOSE, RIVAL_FENCE, RIVAL_LIMITS, rivalMeeting } from './rival-content';
 import type { Sign } from './ui-art';
+import { clothierEmblems } from './clothing-sign';
+import { venueEmblem } from './venue-sign';
+import { islandStopSigns } from './atlas-map';
 import { activePosition, objectiveFor } from './core/simulation';
 import { CITY_DISTRICTS, CITY_LANDMARKS, districtAt } from './city-content';
 import { CITY_FINDS, CITY_SERVICES, cityContactPoint, contractsForStage } from './city-activities';
@@ -89,7 +92,7 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
     for (const attraction of ISLAND_ATTRACTIONS) add({ id: `island:${attraction.id}`, name: attraction.name,
       category: attraction.kind === 'return' ? 'travel' : attraction.kind === 'postcard' ? 'activities' : 'services',
       position: attraction, district: ISLAND_NAME, description: attraction.prompt,
-      icon: attraction.kind === 'return' ? 'ferry' : attraction.kind === 'rest' ? 'home' : attraction.kind === 'refresh' ? 'dining' : 'lighthouse',
+      icon: islandStopSigns[attraction.kind],
       status: attraction.postcard && state.lottery.vacation.postcards.includes(attraction.postcard) ? 'POSTCARD COLLECTED' : 'VISITOR STOP' });
     return places;
   }
@@ -155,7 +158,7 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
   for (const store of CLOTHING_STORES) {
     const reason = holdupServiceReason(state, `clothing:${store.id}`);
     add({ id: `clothing:${store.id}`, name: store.name, category: 'shops', position: store.position,
-      approach: point(store.approach), approachPath: store.approachPath.map(point), district: store.district, icon: 'hanger',
+      approach: point(store.approach), approachPath: store.approachPath.map(point), district: store.district, icon: clothierEmblems[store.id],
       description: `${store.address}. ${store.description}`, status: reason ? 'SERVICE SUSPENDED' : 'CLOTHING & FITTING ROOM',
       available: !reason, ...(reason ? { unavailableReason: reason } : {}) });
   }
@@ -166,7 +169,7 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
     const reason = venueEntryReason(state, venue) ?? holdupServiceReason(state, `venue:${venue.id}`);
     const hours = venue.liveHours?.map(hour => `${String(hour).padStart(2, '0')}:00`).join('–');
     add({ id: `venue:${venue.id}`, name: venue.name, category: restaurant ? 'services' : retailer ? 'shops' : 'activities',
-      position, district: districtName(venue.districtId), icon: restaurant ? 'dining' : retailer ? 'ticket' : venue.liveHours ? 'vinyl' : 'door',
+      position, district: districtName(venue.districtId), icon: venueEmblem(venue),
       description: `${venue.address}. ${restaurant ? `${restaurant.specialty}. ${restaurant.menu.length} choices from $${Math.min(...restaurant.menu.map(item => item.price))}.` : venue.description}`,
       status: reason ? 'CLOSED' : restaurant ? 'RESTAURANT · WALK IN' : retailer ? 'LOTTERY & LOCAL SHOP' : hours ? venueIsLive(venue, state.time) ? `LIVE NOW · ${hours}` : `LIVE ${hours} · ROOM OPEN` : 'PUBLIC ROOM · OPEN',
       available: !reason, ...(reason ? { unavailableReason: reason } : {}) });

@@ -131,8 +131,9 @@
 .shift-brief p { color: #414144; font: 14px/1.45 Arial,sans-serif; margin: 0; }
 .shift-map { position: relative; grid-area: map; margin: 0; min-height: 105px; overflow: hidden; background: #2d2d30; }
 .shift-map canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.shift-map figcaption { position: absolute; left: 12px; bottom: 10px; display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: #212124ee; color: #e9e9ec; font: bold 11px/1 var(--typewriter); letter-spacing: .04em; }
-.shift-map figcaption .ui-sign { width: 15px; height: 15px; }
+.shift-map::after { content:""; position:absolute; inset:0; background:var(--menu-paper) center / 380px; opacity:.08; mix-blend-mode:soft-light; pointer-events:none; }
+.shift-map figcaption { z-index:1; border-left:3px solid var(--accent); position: absolute; left: 12px; bottom: 10px; display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: #212124ee; color: #e9e9ec; font: bold 11px/1 var(--typewriter); letter-spacing: .04em; }
+.shift-map figcaption .ui-sign { width: 17px; height: 17px; color: var(--accent); }
 .shift-commands { grid-area: commands; display: flex; flex-direction: column; justify-content: center; padding: clamp(17px,2.6vw,32px); gap: 13px; }
 .shift-resume { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; font: bold 22px/1.2 Arial,sans-serif; color: #262629; background: #d3d3d6; }
 .shift-resume:hover { background: #efeff2; }

@@ -124,7 +124,7 @@ export function drawContainmentMap(ctx: CanvasRenderingContext2D, state: GameSta
     const side = block.bypassSide, half = block.roadWidth / 2;
     const gapOffset = half - block.bypassWidth / 2;
     const gap = { x: block.position.x + right.x * side * gapOffset, z: block.position.z + right.z * side * gapOffset };
-    const spike = block.spike, armed = !!spike?.active, ink = armed ? '#f4b38e' : '#efcf91';
+    const spike = block.spike, armed = !!spike?.active, ink = armed ? '#f59caf' : '#dedde3';
     ctx.save(); ctx.lineCap = 'round';
     // The actual bodies move if rammed. The map must not keep drawing a fixed
     // wall across the place where the car used to be.
@@ -141,13 +141,13 @@ export function drawContainmentMap(ctx: CanvasRenderingContext2D, state: GameSta
     }
     if (spike && (spike.active || spike.extension > 0)) {
       const liveEnd = containmentStripEnd(spike);
-      ctx.strokeStyle = '#ef9f85'; ctx.lineWidth = Math.max(2, 1.7 * symbolScale);
+      ctx.strokeStyle = '#ee6f82'; ctx.lineWidth = Math.max(2, 1.7 * symbolScale);
       ctx.setLineDash([2.2 * symbolScale, 2.2 * symbolScale]);
       ctx.beginPath(); ctx.moveTo(x(spike.a.x), z(spike.a.z)); ctx.lineTo(x(liveEnd.x), z(liveEnd.z)); ctx.stroke();
       ctx.setLineDash([]);
     }
     // A small opening marker identifies the marked bypass, not an invisible wall.
-    ctx.strokeStyle = '#b4d4be'; ctx.lineWidth = 1.5 * symbolScale;
+    ctx.strokeStyle = '#f2f1f3'; ctx.lineWidth = 1.5 * symbolScale;
     const gapSize = Math.max(2.5 * symbolScale, 1.35 * scale);
     ctx.beginPath(); ctx.arc(x(gap.x), z(gap.z), gapSize, 0, Math.PI * 2); ctx.stroke();
     const badge = (full ? 6 : 7) * symbolScale;

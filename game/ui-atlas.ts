@@ -1,22 +1,29 @@
 import type { GameState, Vec2 } from './core/types';
 import { atlasPlaces, type AtlasCategory, type AtlasPlace } from './atlas-catalog';
-import { atlasChartAccess, atlasMapBounds, atlasMapDomain, atlasProject, atlasUnproject, clampAtlasMap, fitAtlasMap, type AtlasMapView } from './atlas-map';
-import { CHART_KEY, chartPlaceName, releaseMainlandChart, sheetReference } from './atlas-cartography';
+import { atlasChartAccess, atlasMapBounds, atlasMapDomain, atlasProject, atlasUnproject, clampAtlasMap, fitAtlasMap, paintBearing, type AtlasMapView } from './atlas-map';
+import { SURVEY_KEYS, chartPlaceName, releaseMainlandChart, sheetReference } from './atlas-cartography';
 import { buildAtlasRoute, atlasNavigationReason, atlasPosition, atlasPointInDomain, type AtlasRoute } from './atlas-routing';
 import { ATLAS_PIN_LIMIT, readAtlasPreferences, writeAtlasPreferences, type AtlasDomain, type AtlasPreferences } from './atlas-preferences';
-import { getNavigationGuidance, type NavigationMode } from './navigation-guidance';
+import { getNavigationGuidance, type NavigationMode, type NavigationCue } from './navigation-guidance';
 import { drawMap } from './ui-map';
-import { paintSign, sign } from './ui-art';
+import { isWatercraft } from './core/watercraft';
+import { CHART_INK } from './map-ink';
+import { paintSign, sign, type Sign } from './ui-art';
 import { drawContainmentMap } from './ui-containment';
 import { drawPoliceHuntContact, policeHuntMapDescription } from './ui-police-hunt';
 
-const CATEGORY: Record<AtlasCategory, { label: string; color: string }> = {
-  story: { label: 'Story', color: '#f3ab7b' },
-  activities: { label: 'Things to do', color: '#d2b578' },
-  services: { label: 'Services', color: '#8cc5b2' },
-  shops: { label: 'Shops', color: '#c2abd3' },
-  travel: { label: 'Travel', color: '#96bcd6' },
-  personal: { label: 'Personal', color: '#e7d9b4' },
+const CATEGORY: Record<AtlasCategory, { label: string; icon: Sign }> = {
+  story: { label: 'Story', icon: 'journal' },
+  activities: { label: 'Things to do', icon: 'flag' },
+  services: { label: 'Services', icon: 'repair' },
+  shops: { label: 'Shops', icon: 'till' },
+  travel: { label: 'Travel', icon: 'train' },
+  personal: { label: 'Personal', icon: 'key' },
+};
+
+const maneuverSign: Record<NavigationCue, Sign> = {
+  left: 'turn-left', right: 'turn-left', straight: 'continue-straight', uturn: 'turn-around',
+  arrive: 'arrival', offroute: 'rejoin-route', unavailable: 'alert',
 };
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 const meters = (n: number | null | undefined) => n == null || !Number.isFinite(n) ? '—' : n < 1000 ? `${Math.round(n)} m` : `${(n / 1000).toFixed(1)} km`;
@@ -93,9 +100,9 @@ export class AtlasController {
     records.append(summary, oldAside); layout.after(records);
     this.index = document.createElement('section'); this.index.className = 'atlas-index';
     this.index.setAttribute('aria-label', 'Destination finder');
-    this.index.innerHTML = `<div class="atlas-index-heading"><span>VESPER SURVEY & TRAVEL</span><b>Find your next stop.</b></div>
-      <label class="atlas-search">${sign('pin')}<input type="search" maxlength="80" placeholder="Place, service or district" aria-label="Search destinations" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
-      <div class="atlas-filters" role="group" aria-label="Destination categories"><button type="button" data-atlas-category="all">All places</button>${Object.entries(CATEGORY).map(([id, item]) => `<button type="button" data-atlas-category="${id}">${item.label}</button>`).join('')}<button type="button" data-atlas-category="saved">☆ Saved</button></div>
+    this.index.innerHTML = `<div class="atlas-index-heading"><span>VESPER SURVEY & TRAVEL</span><b>Destination index</b></div>
+      <label class="atlas-search">${sign('map-search')}<input type="search" maxlength="80" placeholder="Place, service or district" aria-label="Search destinations" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+      <div class="atlas-filters" role="group" aria-label="Destination categories"><button type="button" data-atlas-category="all">All places</button>${Object.entries(CATEGORY).map(([id, item]) => `<button type="button" data-atlas-category="${id}">${sign(item.icon)}${item.label}</button>`).join('')}<button type="button" data-atlas-category="saved">${sign('star')}Saved</button></div>
       <div class="atlas-results-heading"><span class="atlas-count"></span><span>NEAREST FIRST</span></div>
       <div class="atlas-results" aria-label="Matching destinations"></div><section class="atlas-detail" aria-label="Selected destination"></section>`;
     layout.prepend(this.index);
@@ -108,18 +115,23 @@ export class AtlasController {
     this.canvas.setAttribute('role', 'application');
     this.canvas.setAttribute('aria-describedby', 'atlas-map-help');
     const tools = document.createElement('div'); tools.className = 'atlas-tools'; tools.setAttribute('aria-label', 'Map controls');
-    tools.innerHTML = `<button type="button" data-atlas-tool="center" title="Center on player (Home)">${sign('heading')}<span>You</span></button><button type="button" data-atlas-tool="fit" title="Show all accessible regions (End)">${sign('map')}<span>World</span></button><button type="button" data-atlas-tool="route" title="Fit the selected route">${sign('diamond')}<span>Route</span></button><button type="button" data-atlas-tool="key" aria-expanded="false" aria-controls="atlas-legend" title="Show the map key"><span>Key</span></button><span class="atlas-tool-gap"></span><button type="button" data-atlas-tool="out" aria-label="Zoom out">−</button><button type="button" data-atlas-tool="in" aria-label="Zoom in">+</button>`;
+    tools.innerHTML = `<button type="button" data-atlas-tool="center" title="Center on player (Home)">${sign('locate')}<span>You</span></button><button type="button" data-atlas-tool="fit" title="Show all accessible regions (End)">${sign('map')}<span>World</span></button><button type="button" data-atlas-tool="route" title="Fit the selected route">${sign('itinerary')}<span>Route</span></button><button type="button" data-atlas-tool="key" aria-expanded="false" aria-controls="atlas-legend" title="Show the map key">${sign('map-key')}<span>Key</span></button><span class="atlas-tool-gap"></span><button type="button" data-atlas-tool="out" aria-label="Zoom out">−</button><button type="button" data-atlas-tool="in" aria-label="Zoom in">+</button>`;
     this.caption = text('div', 'atlas-map-caption');
     this.tooltip = text('div', 'atlas-tooltip'); this.tooltip.hidden = true;
     this.scale = text('div', 'atlas-distance-scale');
     const center = document.createElement('button'); center.type = 'button'; center.className = 'atlas-pin-center'; center.dataset.atlasTool = 'pin';
     center.innerHTML = `${sign('pin')}<span>Pin map center</span>`;
     this.legend = document.createElement('section'); this.legend.className = 'atlas-legend'; this.legend.id = 'atlas-legend'; this.legend.hidden = true;
-    this.legend.setAttribute('aria-label', 'Map key');
-    this.legend.innerHTML = `<h4>Map key</h4><ul>${CHART_KEY.map(entry => `<li><i class="chart-key chart-key-${entry.kind}${entry.dashed ? ' is-dashed' : ''}" style="--key:${entry.color};--key-edge:${entry.edge ?? 'transparent'}"></i>${entry.label}</li>`).join('')}</ul>
-      <h4>Places</h4><ul>${Object.values(CATEGORY).map(item => `<li><i class="chart-key chart-key-place" style="--key:${item.color}"></i>${item.label}</li>`).join('')}</ul>
-      <p>Letters and numbers along the sheet edge name each square. A place card gives its square.</p>`;
-    this.frame.append(tools, this.legend, this.caption, this.tooltip, this.scale, center);
+    this.legend.setAttribute('aria-label', 'Map key'); this.legend.tabIndex = 0; this.legend.dataset.scrollPanel = '';
+    this.refreshLegend();
+    const strip = document.createElement('div'); strip.className = 'atlas-toolstrip';
+    const north = this.frame.querySelector<HTMLElement>('.map-north')!;
+    strip.append(north, tools);
+    const sheetWindow = document.createElement('div'); sheetWindow.className = 'atlas-sheet-window';
+    sheetWindow.append(this.canvas, this.legend, this.tooltip);
+    const footer = document.createElement('div'); footer.className = 'atlas-folio';
+    footer.append(this.caption, this.scale, center);
+    this.frame.append(strip, sheetWindow, footer);
     if (config.browseOnly) {
       const origin = tools.querySelector<HTMLButtonElement>('[data-atlas-tool="center"]')!;
       origin.querySelector('span')!.textContent = 'Origin'; origin.title = 'Center on the visitor starting point';
@@ -131,7 +143,7 @@ export class AtlasController {
     this.panel.append(this.status);
     this.hud = document.createElement('section'); this.hud.className = 'navigation-slip'; this.hud.hidden = true;
     this.hud.setAttribute('aria-label', 'Navigation guidance');
-    this.hud.innerHTML = '<span class="navigation-arrow" aria-hidden="true"></span><div><span class="navigation-instruction"></span><strong class="navigation-distance"></strong><small class="navigation-destination"></small></div><button type="button" data-action="map" aria-label="Open atlas">↗</button>';
+    this.hud.innerHTML = `<span class="navigation-arrow" aria-hidden="true"></span><div><span class="navigation-instruction"></span><strong class="navigation-distance"></strong><small class="navigation-destination"></small></div><button type="button" data-action="map" aria-label="Open atlas">${sign('map')}</button>`;
     root.querySelector('.map-cluster')!.prepend(this.hud);
     const options = { signal: this.abort.signal };
     this.search.addEventListener('input', () => { this.rowsShown = 24; this.refreshIndex(); this.render(); }, options);
@@ -176,7 +188,20 @@ export class AtlasController {
     this.canvas.addEventListener('focus', () => this.render(), options);
     this.canvas.addEventListener('blur', () => this.render(), options);
     this.panel.addEventListener('keydown', event => this.keydown(event), options);
-    this.resize = new ResizeObserver(() => { if (this.visible) this.resizeCanvas(); }); this.resize.observe(this.frame);
+    this.resize = new ResizeObserver(() => { if (this.visible) this.resizeCanvas(); }); this.resize.observe(this.canvas);
+  }
+
+  private refreshLegend(): void {
+    const terrain = SURVEY_KEYS[this.domain].map(entry =>
+      `<li><i aria-hidden="true" class="chart-key chart-key-${entry.kind}${entry.dashed ? ' is-dashed' : ''}${entry.texture ? ' chart-key-' + entry.texture : ''}" style="--key:${entry.color};--key-edge:${entry.edge ?? 'transparent'}"></i>${entry.label}</li>`
+    ).join('');
+    const journey = this.domain === 'mainland'
+      ? `<li><i class="chart-key chart-key-line is-dashed" style="--key:${CHART_INK.route}"></i>Water route</li><li><i class="chart-key chart-key-line is-dashed" style="--key:${CHART_INK.transfer}"></i>Walk after transfer</li>` : '';
+    this.legend.innerHTML = `<h4>${sign('map-key')} Map key</h4><ul>${terrain}</ul>
+      <h4>Navigation</h4><ul>
+        <li>${sign('heading')} Your position</li><li><i class="chart-key-cluster" aria-hidden="true">2</i> Group of places</li>
+        <li><i class="chart-key chart-key-line" style="--key:${CHART_INK.route}"></i> Route</li>${journey}</ul>
+      ${this.domain === 'mainland' ? '<p>Match a place card’s square to the letters and numbers on the map edge.</p>' : ''}`;
   }
 
   private persist(): void {
@@ -223,7 +248,7 @@ export class AtlasController {
     const nextDomain = atlasMapDomain(state), domainChanged = nextDomain !== this.domain;
     if (domainChanged) {
       if (this.view) this.views.set(this.domain, this.view);
-      this.domain = nextDomain; this.view = this.views.get(nextDomain) ?? null;
+      this.domain = nextDomain; this.refreshLegend(); this.view = this.views.get(nextDomain) ?? null;
       this.selectedId = 'objective'; this.dropped = null; this.previewKey = ''; this.preview = null;
     }
     this.catalogueAge += dt;
@@ -305,10 +330,10 @@ export class AtlasController {
       this.listSignature = signature;
       const children: HTMLElement[] = rows.map(place => {
         const button = document.createElement('button'); button.type = 'button'; button.className = 'atlas-place'; button.dataset.atlasSelect = place.id;
-        button.setAttribute('aria-pressed', String(place.id === this.selectedId)); button.style.setProperty('--place-color', CATEGORY[place.category].color);
+        button.setAttribute('aria-pressed', String(place.id === this.selectedId));
         const icon = text('span', 'atlas-place-icon'); icon.innerHTML = sign(place.icon); icon.setAttribute('aria-hidden', 'true');
         const copy = text('span', 'atlas-place-copy'); copy.append(text('strong', '', place.name), text('small', '', place.district));
-        const meta = text('span', 'atlas-place-meta'); meta.append(text('span', '', meters(distance(position, place.position))), text('small', '', saved.has(place.id) || place.id.startsWith('pin-') ? '★' : !place.available ? 'CLOSED' : CATEGORY[place.category].label));
+        const meta = text('span', 'atlas-place-meta'); meta.append(text('span', '', meters(distance(position, place.position))), text('small', '', saved.has(place.id) || place.id.startsWith('pin-') ? 'SAVED' : !place.available ? 'CLOSED' : CATEGORY[place.category].label));
         button.append(icon, copy, meta); return button;
       });
       if (!rows.length) {
@@ -345,7 +370,7 @@ export class AtlasController {
     const selectionStart = editingPin ? focused.selectionStart : null, selectionEnd = editingPin ? focused.selectionEnd : null;
     this.detail.replaceChildren();
     if (!place) {
-      this.detail.append(text('span', 'atlas-card-eyebrow', 'YOUR NEXT STOP'), text('h3', '', 'A city of possibilities.'), text('p', '', 'Choose a place from the index, select a map symbol, or click an unmarked spot to drop a pin.'));
+      this.detail.append(text('span', 'atlas-card-eyebrow', 'YOUR NEXT STOP'), text('h3', '', 'Choose a destination'), text('p', '', 'Choose a place from the index, select a map symbol, or click an unmarked spot to drop a pin.'));
     } else {
       const saved = this.preferences.favorites.includes(place.id) || place.id.startsWith('pin-');
       const square = this.domain === 'mainland' ? sheetReference(place.position) : '';
@@ -366,7 +391,10 @@ export class AtlasController {
       follow.type = 'button'; follow.dataset.atlasAction = 'follow';
       follow.disabled = place.id !== 'objective' && (!place.available || !!plan?.error || !!reason || !plan?.path.length);
       if (this.config.browseOnly) { follow.textContent = 'Browse only'; follow.disabled = true; }
-      const save = text('button', 'atlas-save', place.id.startsWith('pin-') ? 'Save label' : saved ? '★ Saved' : '☆ Save') as HTMLButtonElement;
+      follow.insertAdjacentHTML('afterbegin', sign('itinerary'));
+      const save = text('button', 'atlas-save', place.id.startsWith('pin-') ? 'Save label' : saved ? 'Saved' : 'Save') as HTMLButtonElement;
+      save.insertAdjacentHTML('afterbegin', sign(place.id.startsWith('pin-') ? 'pin' : 'star'));
+      if (!place.id.startsWith('pin-')) save.setAttribute('aria-pressed', String(saved));
       save.type = 'button'; save.dataset.atlasAction = 'save'; save.setAttribute('aria-label', place.id.startsWith('pin-') ? `Save label for ${place.name}` : saved ? `Unsave ${place.name}` : `Save ${place.name}`);
       if (place.id === 'objective' || place.id === 'custom-pin' && !place.available) save.disabled = true;
       actions.append(follow, save); this.detail.append(actions);
@@ -452,7 +480,7 @@ export class AtlasController {
     this.hud.hidden = !show; if (!show) return;
     const vehicle = state.vehicles.find(vehicle => vehicle.id === state.player.vehicleId);
     const guidance = getNavigationGuidance(atlasPosition(state), route, mode, { heading: vehicle?.heading ?? state.player.heading, destination: target });
-    const cue = guidance.cue, arrows = { left: '↰', right: '↱', straight: '↑', uturn: '↶', arrive: '◎', offroute: '↗', unavailable: '—' };
+    const cue = guidance.cue;
     const transfer = !!plan && distance(plan.target, plan.destination) > 3;
     const instruction = guidance.arrived && transfer ? plan?.finalWalk?.length
       ? mode === 'water' ? 'Land, then continue on foot' : 'Park, then continue on foot'
@@ -460,8 +488,10 @@ export class AtlasController {
     const remaining = guidance.remainingDistance == null ? null : guidance.remainingDistance + length(plan?.finalWalk ?? []);
     const signature = `${cue}:${instruction}:${meters(guidance.distanceToTurn)}:${meters(remaining)}:${destination}:${transfer}`;
     if (signature === this.hudSignature) return; this.hudSignature = signature;
-    this.hud.dataset.cue = cue;
-    this.hud.querySelector('.navigation-arrow')!.textContent = arrows[cue];
+    if (this.hud.dataset.cue !== cue) {
+      this.hud.dataset.cue = cue;
+      this.hud.querySelector('.navigation-arrow')!.innerHTML = sign(maneuverSign[cue]);
+    }
     this.hud.querySelector('.navigation-instruction')!.textContent = instruction;
     this.hud.querySelector('.navigation-distance')!.textContent = guidance.arrived ? transfer ? 'TRANSFER HERE' : mode === 'air' ? 'OVER DESTINATION' : 'YOU ARE HERE' : meters(guidance.distanceToTurn);
     this.hud.querySelector('.navigation-destination')!.textContent = `${destination} · ${meters(remaining)} ${transfer && !plan?.finalWalk?.length ? 'to transfer' : 'remaining'}`;
@@ -584,45 +614,61 @@ export class AtlasController {
       if (group) { const count = group.places.length; group.x = (group.x * count + point.x) / (count + 1); group.y = (group.y * count + point.y) / (count + 1); group.places.push(place); }
       else groups.set(key, { x: point.x, y: point.y, places: [place] });
     }
-    const markerRadius = (marker: MapHit) => marker.places.length > 1 ? 16 : marker.places[0].id === selected?.id ? 17 : 12;
-    const nameTag = (marker: MapHit) => {
-      const place = marker.places[0], label = place.name.length > 32 ? place.name.slice(0, 30) + '…' : place.name;
-      return { label, y: marker.y > 100 ? marker.y - 46 : marker.y + 24 };
-    };
-    const player = atlasProject(atlasPosition(this.state), this.view, this.width, this.height);
-    // Area names on the sheet are set clear of everything this layer is about to draw above them.
-    const avoid = [...groups.values()].flatMap(marker => {
-      const reach = markerRadius(marker) + 3, disc = { x: marker.x - reach, y: marker.y - reach, w: reach * 2, h: reach * 2 };
-      if (marker.places[0].id !== selected?.id) return [disc];
-      const tag = nameTag(marker), width = tag.label.length * 7 + 20;
-      return [disc, { x: marker.x - width / 2, y: tag.y, w: width, h: 24 }];
-    });
-    avoid.push({ x: player.x - 15, y: player.y - 15, w: 30, h: 30 });
-    drawMap(this.canvas, this.state, route, true, selected?.id ?? this.nativeSelection, { ...this.view, avoid });
     const ctx = this.canvas.getContext('2d'); if (!ctx) return;
-    const ratio = this.canvas.width / this.width; ctx.save(); ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    this.hits = [];
     const markers = [...groups.values()].filter(marker => marker.x >= -20 && marker.y >= -20 && marker.x <= this.width + 20 && marker.y <= this.height + 20)
       .sort((a, b) => Number(a.places[0].id === selected?.id) - Number(b.places[0].id === selected?.id));
+    const markerRadius = (marker: MapHit) => marker.places.length > 1 ? 16 : marker.places[0].id === selected?.id ? 17 : 12;
+    const player = atlasProject(atlasPosition(this.state), this.view, this.width, this.height);
+    const avoid = markers.map(marker => {
+      const r = markerRadius(marker) + 3;
+      return { x: marker.x - r, y: marker.y - r, w: r * 2, h: r * 2 };
+    });
+    const chosenMark = markers.find(marker => marker.places[0].id === selected?.id);
+    const labelFont = 'bold 12px Arial, sans-serif';
+    const label = chosenMark ? chosenMark.places[0].name : '';
+    ctx.font = labelFont;
+    const width = Math.min(this.width - 10, Math.ceil(ctx.measureText(label).width) + 20);
+    const tag = chosenMark && {
+      x: Math.max(5, Math.min(this.width - width - 5, chosenMark.x - width / 2)),
+      y: chosenMark.y > 52 ? chosenMark.y - 48 : chosenMark.y + 22,
+      w: width, h: 23,
+    };
+    if (tag) avoid.push(tag);
+    avoid.push({ x: player.x - 15, y: player.y - 15, w: 30, h: 30 });
+    drawMap(this.canvas, this.state, route, true, selected?.id ?? this.nativeSelection, { ...this.view, avoid });
+    const ratio = this.canvas.width / this.width; ctx.save(); ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    if (this.preview?.finalWalk?.length) {
+      ctx.save(); ctx.beginPath();
+      for (const [index, p] of this.preview.finalWalk.entries()) {
+        const point = atlasProject(p, this.view, this.width, this.height);
+        if (index) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y);
+      }
+      ctx.lineCap = 'round'; ctx.setLineDash([4, 5]);
+      ctx.strokeStyle = CHART_INK.halo; ctx.lineWidth = 4; ctx.stroke();
+      ctx.strokeStyle = CHART_INK.transfer; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
+    }
+    this.hits = markers;
     for (const marker of markers) {
-      const place = marker.places[0], chosen = place.id === selected?.id, cluster = marker.places.length > 1;
+      const place = marker.places[0], chosen = marker === chosenMark, cluster = marker.places.length > 1;
       const radius = markerRadius(marker);
-      ctx.beginPath(); ctx.arc(marker.x, marker.y, radius + (chosen ? 4 : 2), 0, Math.PI * 2);
-      ctx.fillStyle = chosen ? '#e995a333' : '#181c20aa'; ctx.fill();
       ctx.beginPath(); ctx.arc(marker.x, marker.y, radius, 0, Math.PI * 2);
-      ctx.fillStyle = chosen ? '#ef9aab' : '#252a2d'; ctx.strokeStyle = cluster ? '#dad5c9' : CATEGORY[place.category].color; ctx.lineWidth = chosen ? 2 : 1.5; ctx.fill(); ctx.stroke();
-      if (cluster) { ctx.font = '700 11px system-ui'; ctx.fillStyle = '#f1ece0'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(marker.places.length), marker.x, marker.y); }
-      else { ctx.globalAlpha = place.available ? 1 : .5; paintSign(ctx, place.icon, marker.x, marker.y, chosen ? 20 : 15, chosen ? '#fff2ee' : '#f0eade'); ctx.globalAlpha = 1; }
-      this.hits.push(marker);
-      if (chosen) {
-        const { label, y } = nameTag(marker);
-        ctx.font = '600 12px system-ui'; const width = ctx.measureText(label).width + 20, x = Math.max(5, Math.min(this.width - width - 5, marker.x - width / 2));
-        ctx.fillStyle = '#eee8dc'; ctx.fillRect(x, y, width, 24); ctx.fillStyle = '#292c2d'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, x + width / 2, y + 12);
+      ctx.fillStyle = cluster ? CHART_INK.stock : chosen ? CHART_INK.selected : CHART_INK.halo;
+      ctx.strokeStyle = cluster ? CHART_INK.type : chosen || place.id === 'objective' ? CHART_INK.route : CHART_INK.reference;
+      ctx.lineWidth = chosen ? 2.5 : 1.5; ctx.fill();
+      if (!cluster && !place.available) ctx.setLineDash([3, 3]);
+      ctx.stroke(); ctx.setLineDash([]);
+      if (cluster) {
+        ctx.font = 'bold 13px "Courier New", monospace'; ctx.fillStyle = CHART_INK.type;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(marker.places.length), marker.x, marker.y);
+      } else {
+        paintSign(ctx, place.icon, marker.x, marker.y, chosen ? 25 : 18, place.available ? CHART_INK.label : CHART_INK.reference, null);
       }
     }
-    if (this.preview?.finalWalk?.length) {
-      ctx.beginPath(); for (const [index, p] of this.preview.finalWalk.entries()) { const point = atlasProject(p, this.view, this.width, this.height); index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y); }
-      ctx.strokeStyle = '#f1c9bd'; ctx.lineWidth = 2; ctx.setLineDash([4, 5]); ctx.stroke(); ctx.setLineDash([]);
+    if (tag) {
+      ctx.fillStyle = CHART_INK.stock; ctx.fillRect(tag.x, tag.y, tag.w, tag.h);
+      ctx.fillStyle = CHART_INK.selected; ctx.fillRect(tag.x, tag.y, 3, tag.h);
+      ctx.fillStyle = CHART_INK.type; ctx.font = labelFont; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, tag.x + tag.w / 2 + 1, tag.y + tag.h / 2, Math.max(1, tag.w - 12));
     }
     if (this.domain === 'mainland') {
       // Evidence stays above destination markers; physical roadblocks and the
@@ -637,8 +683,9 @@ export class AtlasController {
     }
     if (player.x >= 0 && player.x <= this.width && player.y >= 0 && player.y <= this.height) {
       const vehicle = this.state.vehicles.find(vehicle => vehicle.id === this.state!.player.vehicleId);
-      ctx.save(); ctx.translate(player.x, player.y); ctx.rotate(this.state.lottery.vacation.trip?.heading ?? vehicle?.heading ?? this.state.player.heading);
-      ctx.fillStyle = '#181c20'; ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill(); paintSign(ctx, 'heading', 0, 0, 24, '#f7f4eb'); ctx.restore();
+      const icon = this.domain === 'mainland' && isWatercraft(vehicle) ? 'boat-bearing'
+        : this.domain === 'mainland' && vehicle?.flight ? 'aircraft-bearing' : 'heading';
+      paintBearing(ctx, icon, player.x, player.y, this.state.lottery.vacation.trip?.heading ?? vehicle?.heading ?? this.state.player.heading, 24);
     }
     if (document.activeElement === this.canvas) {
       ctx.strokeStyle = '#f5efdf99'; ctx.lineWidth = 1;
@@ -647,7 +694,7 @@ export class AtlasController {
     ctx.restore();
     const raw = 85 / this.view.scale, power = 10 ** Math.floor(Math.log10(raw)), scaleMeters = [10, 5, 2, 1].map(n => n * power).find(n => n <= raw) ?? raw;
     this.scale.textContent = meters(scaleMeters); this.scale.style.setProperty('--scale-width', `${scaleMeters * this.view.scale}px`);
-    this.caption.replaceChildren(text('strong', '', this.domain === 'saltwind' ? 'SALTWIND CAY' : this.domain === 'far-shore' ? 'FAR SHORE' : 'VESPER BAY & BEYOND'), text('span', '', selected ? `${selected.id === this.active?.place.id ? 'ACTIVE ROUTE' : 'ROUTE PREVIEW'} / ${selected.name}` : 'YOUR CITY. YOUR NEXT MOVE.'), text('em', 'atlas-readout', this.readout()));
+    this.caption.replaceChildren(text('strong', '', this.domain === 'saltwind' ? 'SALTWIND CAY' : this.domain === 'far-shore' ? 'FAR SHORE' : 'VESPER BAY & BEYOND'), text('span', '', selected ? `${selected.id === this.active?.place.id ? 'ACTIVE ROUTE' : 'ROUTE PREVIEW'} / ${selected.name}` : 'Select a destination'), text('em', 'atlas-readout', this.readout()));
     const huntDescription = this.domain === 'mainland' ? policeHuntMapDescription(this.state) : '';
     this.canvas.setAttribute('aria-label', `Interactive ${this.domain === 'mainland' ? 'world' : this.domain} atlas. ${this.filtered.length} places match. Arrow keys pan; plus and minus zoom; Enter drops a pin. The destination index provides the same places as buttons.${huntDescription}`);
   }

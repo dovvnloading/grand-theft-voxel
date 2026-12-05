@@ -106,8 +106,8 @@ export function drawPoliceHuntArea(ctx: CanvasRenderingContext2D, state: GameSta
   if (sx + radius < 0 || sz + radius < 0 || sx - radius > ctx.canvas.width || sz - radius > ctx.canvas.height) return;
   const releasing = view.stage === 'release';
   ctx.save();
-  ctx.fillStyle = releasing ? '#c5becb08' : '#e3c79b0e';
-  ctx.strokeStyle = releasing ? '#c5becb70' : '#e3c79bb3';
+  ctx.fillStyle = releasing ? '#c5becb08' : '#e6bac80e';
+  ctx.strokeStyle = releasing ? '#c5becb70' : '#e6bac8b3';
   ctx.lineWidth = 1.25 * symbolScale;
   ctx.setLineDash([5 * symbolScale, 4 * symbolScale]);
   ctx.beginPath(); ctx.arc(sx, sz, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -122,7 +122,7 @@ export function drawPoliceHuntContact(ctx: CanvasRenderingContext2D, state: Game
   const sx = x(view.lastContact.at.x), sz = z(view.lastContact.at.z);
   if (sx < -12 || sz < -12 || sx > ctx.canvas.width + 12 || sz > ctx.canvas.height + 12) return;
   const r = (full ? 5 : 7) * symbolScale;
-  const ink = view.contact ? '#f4a6b2' : view.stage === 'release' ? '#c5becb' : '#e3c79b';
+  const ink = view.contact ? '#f4a6b2' : view.stage === 'release' ? '#c5becb' : '#e6bac8';
   ctx.save(); ctx.lineWidth = 1.5 * symbolScale; ctx.strokeStyle = ink; ctx.fillStyle = '#242128';
   ctx.beginPath(); ctx.arc(sx, sz, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.beginPath();

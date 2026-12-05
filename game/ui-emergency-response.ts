@@ -1,10 +1,10 @@
-import { sign } from './ui-art';
+import { paintSign, sign } from './ui-art';
 import type { GameState, Vec2 } from './core/types';
 import type { EmergencyIncident } from './emergency-response';
 import './emergency-response.css';
 
 const gap = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
-const ink = (call: EmergencyIncident) => call.service === 'medical' ? '#b5d9ce' : '#edb78d';
+const ink = (call: EmergencyIncident) => call.service === 'medical' ? '#dedde3' : '#ee93a3';
 const setText = (node: HTMLElement, value: string) => { if (node.textContent !== value) node.textContent = value; };
 function phaseLabel(call: EmergencyIncident): string {
   if (call.outcome === 'unsafe') return 'SCENE UNSAFE';
@@ -109,11 +109,9 @@ export function drawEmergencyMap(ctx: CanvasRenderingContext2D, state: GameState
     const px = x(call.position.x), pz = z(call.position.z), size = (full ? 7 : 8) * symbolScale;
     if (px < -24 || pz < -24 || px > ctx.canvas.width + 24 || pz > ctx.canvas.height + 24) continue;
     const color = ink(call);
-    ctx.save(); ctx.fillStyle = '#1b2426'; ctx.strokeStyle = color; ctx.lineWidth = 1.6 * symbolScale;
+    ctx.save(); ctx.fillStyle = '#242329'; ctx.strokeStyle = color; ctx.lineWidth = 1.6 * symbolScale;
     ctx.beginPath(); ctx.arc(px, pz, size, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.font = `700 ${Math.round(11 * symbolScale)}px monospace`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = color;
-    ctx.fillText(call.service === 'medical' ? '+' : 'F', px, pz + .5);
+    paintSign(ctx, call.service === 'medical' ? 'medic' : 'emergency', px, pz, size * 1.9, color, null);
     const car = state.vehicles.find(car => car.id === call.vehicleId);
     if (car && car.driver === 'emergency' && gap(car, call.position) > 12) {
       const cx = x(car.x), cz = z(car.z);
@@ -123,7 +121,7 @@ export function drawEmergencyMap(ctx: CanvasRenderingContext2D, state: GameState
         ctx.setLineDash([]); ctx.globalAlpha = 1;
       }
       ctx.save(); ctx.translate(cx, cz); ctx.rotate(car.heading);
-      ctx.fillStyle = '#1b2426';
+      ctx.fillStyle = '#242329';
       ctx.beginPath(); ctx.moveTo(0, -7 * symbolScale); ctx.lineTo(4 * symbolScale, 5 * symbolScale);
       ctx.lineTo(-4 * symbolScale, 5 * symbolScale); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
     }
@@ -131,7 +129,7 @@ export function drawEmergencyMap(ctx: CanvasRenderingContext2D, state: GameState
       const text = `${call.service === 'medical' ? 'MEDICAL' : 'FIRE'} · ${phaseLabel(call)}`;
       ctx.font = `700 ${Math.round(9 * symbolScale)}px monospace`; ctx.textAlign = 'left';
       const width = ctx.measureText(text).width;
-      ctx.fillStyle = '#172023ed'; ctx.fillRect(px + size + 4, pz - 10 * symbolScale, width + 10, 20 * symbolScale);
+      ctx.fillStyle = '#211f25ed'; ctx.fillRect(px + size + 4, pz - 10 * symbolScale, width + 10, 20 * symbolScale);
       ctx.fillStyle = color; ctx.fillText(text, px + size + 9, pz);
     }
     ctx.restore();

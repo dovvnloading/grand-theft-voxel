@@ -787,12 +787,12 @@ export class GameUI {
     const holiday = state.lottery.vacation.trip;
     this.refs.hud.classList.toggle('on-vacation', !!holiday);
     this.refs['map-screen'].classList.toggle('on-vacation', !!holiday);
-    this.refs['map-title'].textContent = holiday ? 'Saltwind Cay' : 'Harbor & street atlas';
+    const island = isFarShore(state.regional?.finale);
+    this.refs['map-title'].textContent = holiday ? 'Saltwind Cay' : island ? 'Far Shore atlas' : 'Harbor & street atlas';
     this.refs['vacation-hud'].hidden = !holiday || this.screen !== 'game';
     this.refs['vacation-postcard-count'].textContent = `${state.lottery.vacation.postcards.length} / 3 postcards collected`;
     const mapScale = this.refs['map-screen'].querySelector<HTMLElement>('.map-scale');
     if (mapScale) mapScale.textContent = holiday ? 'SALTWIND CAY / VISITOR GUIDE' : 'VESPER BAY / CITY, QUAYS & OPEN WATER';
-    const island=isFarShore(state.regional?.finale);
     this.refs.hud.classList.toggle('december-walk', isDecember(state.regional?.finale));
     const ruralBank = !inside && !venue && position.x >= EAST_BANK;
     const region=regionAt(position), crossing=region?undefined:crossingAt(position);

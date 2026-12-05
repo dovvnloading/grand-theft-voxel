@@ -19,13 +19,13 @@ At a distant zoom, nearby markers gather into numbered groups. Select a group to
 The mainland atlas is drawn as a surveyed map sheet rather than a street diagram. It is built from the same world definitions the game uses, so what it shows is where things are.
 
 - **Sea and shore.** Open water, three shelf bands that deepen away from land, a drawn coastline, the tidal channel, pools and field drains, marked boat lanes and the limit of navigation.
-- **Land use.** Each city district carries its own ground tone. Parks, Crown Hill's garden blocks, the county's field patchwork, woodland, beach, piers, decks and aprons are separate inks.
+- **Land use.** Each city district carries its own ground tone. Parks, Crown Hill's garden blocks, the county's field patchwork, woodland, beach, piers, decks and aprons are separate inks. At closer scales, diagonal furrows identify farm fields and stippling identifies woods.
 - **Roads.** Through roads are brightest, streets are quieter and unpaved tracks are drawn as tracks. Bridges carry their own casing. At a distant zoom, side streets thin so the through roads read first. Closer in, the city's pavements, the service lanes inside each block and the garden paths appear, then centre lines that stop short of every junction, then the zebra crossings on each approach.
 - **Rail.** The BAYLINK loop with its stations, and the freight line with ties.
 - **Buildings.** Footprints are tinted by use, and signed premises are lighter than anonymous ones. Yards, fences and street trees appear as you zoom in.
 - **Lettering.** Region, district, water, hamlet, station, road and premises names arrive with zoom and give way to each other instead of overprinting. A name also keeps clear of the symbols above the sheet: place markers, the route and your position. An area name moves to a free seat inside its own area and holds that ground while the sheet is dragged; a name that cannot be read whole is left out. Premises names sit inside their own footprint. City streets have no authored names, so only county and regional roads are lettered.
 
-**Key** in the map tools opens the map key: every line and area ink on the sheet, followed by the place categories.
+Open **Key** on the tool rail to identify the terrain and navigation marks on the current sheet. The mainland, Saltwind Cay and Far Shore each have a local key. A numbered paper circle groups nearby destinations. A crimson ring and paper nameplate mark the selected place.
 
 Letters across the top and numbers down the side divide the sheet into 200 m squares. The caption names the district or water under the cursor, or under the centre of the map without one, with its square, such as `Breakwater · B15`. A selected place's card gives its square too.
 
