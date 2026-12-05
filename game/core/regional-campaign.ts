@@ -58,6 +58,13 @@ export function regionalObjective(s:GameState):Objective|null{
  if(events.get(s)?.beat===b)return {...base,title:step.mode==='winch'?'Taking up the cable':'Hold at the curb',detail:step.mode==='winch'?'Stay beside the drum until Sonny is clear.':'Give the passenger room to reach the door.',target};
  return {...base,title:step.title,detail:step.detail,target};
 }
+/** At a story door the first use from the driver's seat steps out to meet the contact. */
+export function regionalDismount(s:GameState) {
+ const b=regionalBeat(s), car=getCar(s);
+ if(!b || !car || s.city.trackedContractId || s.trackHome || activeProtagonist(s)!==STEPS[b].owner)return false;
+ const mode=STEPS[b].mode;
+ return (mode==='foot'||mode==='winch') && gap(car,closest(car,options(s,b)))<8;
+}
 export function regionalPrompt(s:GameState):string|null{
  const b=regionalBeat(s);if(!b||!actionable(s,b))return null;
  const near=closest(getCar(s)??s.player,options(s,b));

@@ -221,6 +221,15 @@ test('dispatch and repairs move from the evacuated yard to the Bell Auto counter
 test('Guest List admits a first Palace escort and supplies the service vehicle at zero cash',()=>{
   const guest=atBeat('sel');guest.story.first='nia';guest.story.privacy='kept';use(guest,'sel');
   assert.equal(guest.regional?.pass,'invited');
+  position(guest,PLACES.guest,true);
+  interact(guest,WORLD);
+  assert.equal(guest.regional?.beat,'pass');
+  assert.equal(interactionPrompt(guest,WORLD),'Exit vehicle');
+  interact(guest,WORLD);
+  assert.equal(guest.player.vehicleId,null);
+  assert.equal(guest.city.active,null);
+  use(guest,'pass',PLACES.guest);
+  assert.equal(guest.regional?.beat,'done');
   const s=atBeat('sel');s.story.first='kit';s.story.privacy='kept';s.player.cash=0;
   use(s,'sel');assert.equal(s.regional?.pass,'service');
   position(s,PLACES.goods,false);

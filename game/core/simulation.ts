@@ -36,7 +36,7 @@ import { fridayUse, fridayPrompt, fridayObjective, fridayDrive, fridayHandlingSp
 import { isDecember } from '../regions/finale';
 import { stormObjective, stormPrompt, stormUse, stormStep, swapStormDriver,retainGetawayCheckpoint } from './act-vi';
 import { actPrompt, actObjective, useAct, stepAct, resetActTransient } from './act-v';
-import { finishRegionalStatement, regionalObjective, regionalPrompt, stepRegional, useRegional } from './regional-campaign';
+import { finishRegionalStatement, regionalDismount, regionalObjective, regionalPrompt, stepRegional, useRegional } from './regional-campaign';
 import { regionalBeat, freshRegional } from '../regions/chapter';
 import { playableWorld, COACH_ID, COUNTY_EDGE, COUNTY_ROADS, countyDrivingSurface, countyOpen, countySurface, openCountyWorld, isCountyWorld } from '../bellwether';
 import { streamCountyResidents } from './county-residents';
@@ -2204,6 +2204,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   const prep=prepPrompt(s);if(prep)return prep;
   const act=actPrompt(s);if(act)return act;
   const regional=regionalPrompt(s);if(regional)return regional;
+  if(regionalDismount(s))return Math.abs(activeVehicle(s)!.speed)>8?'Slow down to exit':'Exit vehicle';
   const access=crownUse(s);if(access)return access.prompt;
   const high=highPrompt(s);if(high)return high;
   if(memoryBeat(s.highWater?.beat)){
@@ -2293,6 +2294,7 @@ export function interact(s: GameState, w: WorldDefinition) {
   if(s.regional?.stormPrep?.active&&prepUse(s,regionalWorld,regionalHooks(s,regionalWorld)))return;
   if(s.regional && !s.regional.storm && useAct(s,rateCollisionWorld(s,regionalWorld),regionalHooks(s,regionalWorld)))return;
   if(useRegional(s,regionalWorld,regionalHooks(s,w)))return;
+  if(regionalDismount(s)){exitVehicle(s,regionalWorld);return;}
   if(useCrown(s,highHooks(s,w)) || useHigh(s,w,highHooks(s,w)))return;
   if(memoryBeat(s.highWater?.beat)){
     if(s.highWater?.beat==='commute'){
