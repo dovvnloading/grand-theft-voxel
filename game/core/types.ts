@@ -477,6 +477,10 @@ export interface GameState {
   heist: import('../heist-types').HeistState;
   trackHome?: boolean;
   mission: MissionState; campaign: CampaignState; city: CityState; night: NightState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
+  /** Last event id the presentation frame has handled; older events may be trimmed freely. */
+  eventAck?: number;
+  /** Unhandled events lost to the bounded ring, reported in development diagnostics. */
+  eventsDropped?: number;
   /** Doc 53. Optional so authored fixtures need not carry it. */
   worldIncidents?: import('./world-incident-types').WorldIncidentState;
   civic?: import('./civic-types').CivicState;

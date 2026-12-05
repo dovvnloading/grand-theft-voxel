@@ -2925,6 +2925,8 @@ function frame(now: number): void {
   }
   if (started) {
     for (const event of state.events) if (event.id > lastEventId) { handleEvent(event); lastEventId = event.id; }
+    // Tell the simulation what has been shown, so a busy frame never trims an unread receipt.
+    state.eventAck = lastEventId;
     if (preparationAfterTape && !ui.boothRecordingPlaying && ui.screen === 'game') {
       preparationAfterTape = false;
       if (state.regional?.act?.beat === 'preparation') screen('campaign');
@@ -3186,7 +3188,7 @@ frameHandle = requestAnimationFrame(() => { frameHandle = requestAnimationFrame(
 if (import.meta.env.DEV) {
   Object.defineProperty(window, '__LOW_WATER__', { configurable: true, value: {
     snapshot: () => structuredClone(state),
-    diagnostics: () => ({ fps: Math.round(fps), screen: ui.screen, ...renderer?.getStats(), version }),
+    diagnostics: () => ({ fps: Math.round(fps), screen: ui.screen, ...renderer?.getStats(), version, droppedEvents: state.eventsDropped ?? 0 }),
     performance: () => performanceCapture.snapshot(),
     theme: () => audio.theme?.diagnostics(),
   } });
