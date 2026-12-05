@@ -88,6 +88,7 @@ import { DEFAULT_BINDINGS, keyLabel, type Bindings, type PointerPosition } from 
 import { missionCurbRoute } from './core/mission-curb';
 import { mercerDeliveryRoute } from './core/mercer-lane';
 import { drawMap } from './ui-map';
+import { AtlasController } from './ui-atlas';
 import { RailUI } from './ui-rail-transit';
 import { LockerView } from './ui-armory';
 import { AMMO, WEAPON_IDS } from './arsenal';
@@ -110,6 +111,7 @@ const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio', '
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export class GameUI {
+  readonly atlas: AtlasController;
   readonly locker: LockerView;
   readonly weaponStore: WeaponStoreView;
   readonly clothing: ClothingView;
@@ -177,6 +179,18 @@ export class GameUI {
     this.trafficLaw = new TrafficLawUI(root);
     this.industrial = new IndustrialUI(root);
     this.rail = new RailUI(root);
+    this.atlas = new AtlasController(root, {
+      changed: () => {
+        this.routeOrigin = this.routeDestination = null; this.cachedRoute = []; this.routeAge = 2; this.mapFrame = 1;
+      },
+      follow: objective => {
+        if (objective) {
+          this.storeWaypoint = undefined; this.locker.waypoint = undefined; this.workshopWaypoint = false; this.routeToHelipad();
+        }
+        this.onAction('atlas-follow');
+      },
+      notify: message => this.notify(message, 'STREET ATLAS', 5),
+    });
     this.refs['cabinet-filter'].addEventListener('change', () => { if (this.lastState) this.showCabinet(this.lastState); }, { signal: this.abort.signal });
     const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE / CLIMB', interact: 'ENTER / INTERACT', sprint: 'SPRINT / FLIGHT HOVER', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'COVER / SNEAK / FLIGHT DESCEND', command: 'FOLLOW / WAIT / HOLD UP COUNTER', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
     this.refs['binding-list'].innerHTML = Object.entries(actions).map(([action, name]) => `<div><span id="bind-label-${action}">${name}</span><button data-action="bind" data-value="${action}" id="bind-${action}" aria-labelledby="bind-label-${action} bind-${action}">${keyLabel(settings.bindings[action as keyof Bindings])}</button></div>`).join('');
@@ -329,7 +343,7 @@ export class GameUI {
         else drawMap(map, this.lastState, this.cachedRoute, false, this.workshopWaypoint ? 'personal-workshop' : this.storeWaypoint?.id ?? this.helipadWaypoint?.id);
       }
       if (screen === 'map') {
-        drawMap(this.refs['full-map'] as HTMLCanvasElement, this.lastState, this.cachedRoute, true, this.workshopWaypoint ? 'personal-workshop' : this.storeWaypoint?.id ?? this.helipadWaypoint?.id);
+        this.atlas.show(this.lastState, this.cachedRoute, this.workshopWaypoint ? 'personal-workshop' : this.storeWaypoint?.id ?? this.helipadWaypoint?.id);
         this.updateStoreDirectory(this.lastState);
         this.updateHelipadDirectory(this.lastState);
         this.mapFrame = 1;
@@ -349,7 +363,7 @@ export class GameUI {
   }
   private menuControls(): HTMLElement[] {
     const menu = !this.refs['error-screen'].hidden ? this.refs['error-screen'] : this.screen === 'game' ? null : this.refs[(this.screen === 'campaign' ? 'pause' : this.screen) + '-screen'];
-    return [...(menu?.querySelectorAll<HTMLElement>('button,input,select,a[href],summary,[data-scroll-panel]') ?? [])]
+    return [...(menu?.querySelectorAll<HTMLElement>('button,input,select,a[href],summary,[data-scroll-panel],[data-atlas-map]') ?? [])]
       .filter(el => !el.matches(':disabled') && !el.closest('[hidden],[inert]') && el.getClientRects().length > 0);
   }
   /** D-pad/stick navigation shares the same focus order as keyboard navigation. */
@@ -622,6 +636,7 @@ export class GameUI {
       this.mapFrame = 1;
     }
     this.lastState = state; this.updateDialogue(dt,broadcast);
+    this.atlas.update(state, dt, this.screen === 'map');
     if (this.screen === 'weapon-store') this.weaponStore.render(state);
     if (this.screen === 'clothing') this.clothing.render(state);
     if (this.screen === 'workshop') this.workshop.render(state);
@@ -685,10 +700,11 @@ export class GameUI {
     if (storeWaypoint || waypoint || (!flight || flight.grounded && flight.altitude <= .15) && this.helipadWaypoint &&
       Math.hypot(position.x - this.helipadWaypoint.x, position.z - this.helipadWaypoint.z) < this.helipadWaypoint.radius + 1) this.helipadWaypoint = undefined;
     const helipadWaypoint = (state.rampage.active || state.industrial.active || state.racing.active) ? undefined : this.helipadWaypoint;
-    const target = workshopWaypoint ?? storeWaypoint?.position ?? waypoint ?? (helipadWaypoint ? vehicle && !flight ? helipadWaypoint.approach : helipadWaypoint : objective.target);
+    const atlasPlan = this.atlas.navigationPlan(state), atlasWaypoint = atlasPlan ? this.atlas.routeSelection : null;
+    const target = atlasPlan?.target ?? workshopWaypoint ?? storeWaypoint?.position ?? waypoint ?? (helipadWaypoint ? vehicle && !flight ? helipadWaypoint.approach : helipadWaypoint : objective.target);
     // A swimmer needs the nearest ladder; a vessel needs a landing near its land destination.
     // Keep the chart, distance, destination label and world marker on that same water endpoint.
-    const waterLanding = swimming ? nearestMarina(position)
+    const waterLanding = atlasPlan ? undefined : swimming ? nearestMarina(position)
       : marine && (!target || !marineWaterAt(target)) ? nearestMarina(target ?? position) : undefined;
     const navigationTarget = waterLanding?.berth ?? target;
     this.refs['map-clear-helipad'].hidden = !helipadWaypoint;
@@ -727,7 +743,7 @@ export class GameUI {
     this.refs['shift-date'].textContent = isDecember(state.regional?.finale)?'DEC 12, 1998':memoryBeat(state.highWater?.beat)?'OCTOBER 1989':state.regional?.storm?'OCT 31, 1998':state.regional?.act&&!state.city.freeRoam?(chapterNumber(state.regional)<=27?'OCT 28, 1998':chapterNumber(state.regional)<=29?'OCT 29, 1998':'OCT 30, 1998'):seasonMonths[climate.season];
     this.refs.cash.textContent = money(state.player.cash);
     this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
-    this.refs['objective-destination'].textContent = waterLanding ? `${swimming ? 'LADDER' : 'LANDING'} · ${waterLanding.name.toUpperCase()}`
+    this.refs['objective-destination'].textContent = atlasWaypoint ? atlasWaypoint.name.toUpperCase() : waterLanding ? `${swimming ? 'LADDER' : 'LANDING'} · ${waterLanding.name.toUpperCase()}`
       : workshopWaypoint ? 'BELL AUTO · PERSONAL GARAGE'
       : storeWaypoint ? (clothingStore(storeWaypoint.id) ? 'CLOTHING · ' : 'BRASS & IRON · ') + storeWaypoint.name.toUpperCase()
       : waypoint ? 'SUPPLY · ' + waypoint.place.toUpperCase() : helipadWaypoint ? helipadWaypoint.shortName : objective.label;
@@ -926,13 +942,14 @@ export class GameUI {
       this.refs['vehicle-status'].textContent = state.player.sprinting ? 'ISLAND / RUNNING' : 'ISLAND / ON FOOT';
       this.refs['objective-id'].textContent = 'SALTWIND ESCAPES / ON HOLIDAY';
       this.refs['objective-count'].textContent = 'RETURN FARE PAID';
-      this.refs['objective-distance'].textContent = '';
+      this.refs['objective-distance'].textContent = atlasPlan?.path.length ? `${Math.round(routeDistance(atlasPlan.path))} M` : '';
       this.refs['pause-district'].textContent = 'SALTWIND CAY';
       this.mapFrame += dt;
       if (this.mapFrame >= .12) {
-        this.mapFrame = 0; drawMap(this.refs.minimap as HTMLCanvasElement, state, [], false);
-        if (this.screen === 'map') drawMap(this.refs['full-map'] as HTMLCanvasElement, state, [], true);
+        this.mapFrame = 0; drawMap(this.refs.minimap as HTMLCanvasElement, state, atlasPlan?.path ?? [], false);
+        if (this.screen === 'map') this.atlas.draw(state, atlasPlan?.path ?? [], atlasWaypoint?.id);
       }
+      this.atlas.updateGuidance(state, atlasPlan?.path ?? [], 'walk', atlasPlan?.target, atlasWaypoint?.name ?? '', this.screen === 'game' && !!atlasPlan, atlasPlan);
       return;
     }
     if(fridayLift&&state.friday){
@@ -963,6 +980,7 @@ export class GameUI {
       if (this.mapFrame >= .1) {
         this.mapFrame = 0; drawYardMap(this.refs.minimap as HTMLCanvasElement, yard);
       }
+      this.atlas.updateGuidance(state, [], 'walk', undefined, '', false);
       return;
     }
     const journalKey = `${state.safehouse.stage}:${state.safehouse.inside?.room}:${state.safehouse.stowed.length}:${state.safehouse.garage?.id}:${state.trackHome}:${state.mission.stage}:${state.campaign.stage}:${state.campaign.testGate}:${state.campaign.carefulDelivery}:${state.sideJob.active}:${state.sideJob.completed}:${state.city.active?.contractId}:${state.city.active?.step}:${state.city.trackedContractId}:${state.city.found.length}:${state.city.discovered.length}:${state.city.totalEarned}:${state.city.lastResult}`;
@@ -1014,9 +1032,9 @@ export class GameUI {
     if (screenPoint?.visible) {
       marker.style.transform = `translate(${screenPoint.x}px, ${screenPoint.y}px) translate(-50%, -100%)`;
     }
-    const footEncounter = (!!state.rampage.active || !!state.industrial.active || !!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !swimming && !waypoint && !storeWaypoint && !helipadWaypoint && !workshopWaypoint;
+    const footEncounter = (!!state.rampage.active || !!state.industrial.active || !!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !swimming && !waypoint && !storeWaypoint && !helipadWaypoint && !workshopWaypoint && !atlasWaypoint;
     if (footEncounter) this.refs['objective-distance'].textContent = target ? Math.round(Math.hypot(position.x-target.x,position.z-target.z)) + ' M' : '—';
-    if (venue && this.screen === 'game') return;
+    if (venue && this.screen === 'game') { this.atlas.updateGuidance(state, [], 'walk', undefined, '', false); return; }
     this.mapFrame += dt; this.routeAge += dt;
     if (this.mapFrame > .15) {
       this.mapFrame = 0;
@@ -1030,7 +1048,7 @@ export class GameUI {
         const localWalk=target && !vehicle && (onCityStreets(position)&&onCityStreets(target) || Math.hypot(position.x-target.x,position.z-target.z)<100);
         const bayRoute=!!target&&!waypoint&&!storeWaypoint&&!workshopWaypoint&&!!state.friday&&['load','settle','practice'].includes(state.friday.stage);
         const deliveryRoute=target && !waypoint && !storeWaypoint && !workshopWaypoint ? clinicDeliveryRoute(state,position,target,world) ?? mercerDeliveryRoute(state,position,target,world) : undefined;
-                this.cachedRoute = onWater && navigationTarget ? findMarineRoute(position, navigationTarget, vehicle ? resolveVehicleModel(vehicle).spec.width / 2 + .25 : .6)
+                this.cachedRoute = atlasPlan ? atlasPlan.path : onWater && navigationTarget ? findMarineRoute(position, navigationTarget, vehicle ? resolveVehicleModel(vehicle).spec.width / 2 + .25 : .6)
           : deliveryRoute ?? (flight && target ? [position,target] : bayRoute?[position,target!]:storeWaypoint ? findRetailStoreRoute(position, storeWaypoint, world, !!vehicle)
           : target ? localWalk ? findFootRoute(position,target,world) : vehicle && !waypoint && !storeWaypoint && !workshopWaypoint && (state.regional || state.highWater) ? missionCurbRoute(position,target,world) : findStreetRoute(position,target,world) : []);
         this.routeOrigin = { ...position }; this.routeDestination = navigationTarget ? { ...navigationTarget } : null;
@@ -1039,20 +1057,23 @@ export class GameUI {
       const path = this.cachedRoute;
       if(!footEncounter){
         const nearby=target&&state.regional?.storm?Math.hypot(target.x-position.x,target.z-position.z):Infinity;
-        const meters=nearby<=12?nearby:path.length?routeDistance(path):Infinity;
+        const meters=nearby<=12?nearby:path.length?routeDistance(path) + (atlasPlan?.finalWalk ? routeDistance(atlasPlan.finalWalk) : 0):Infinity;
         this.refs['objective-distance'].textContent=Number.isFinite(meters)?Math.round(meters)+' M':'—';
       }
-      if (!footEncounter && onWater) this.refs['objective-distance'].textContent = onWater && path.length
+      if (!footEncounter && onWater && !atlasPlan) this.refs['objective-distance'].textContent = onWater && path.length
         ? `${Math.max(0, Math.round(routeDistance(path)))} M${waterLanding ? swimming ? ' TO LADDER' : ' TO BERTH' : ''}`
         : target && path.length ? Math.max(0, Math.round(routeDistance(path))) + ' M' : '—';
-      const mapSelection = workshopWaypoint ? 'personal-workshop' : waterLanding?.id ?? storeWaypoint?.id ?? helipadWaypoint?.id;
+      const mapSelection = atlasWaypoint?.id ?? (workshopWaypoint ? 'personal-workshop' : waterLanding?.id ?? storeWaypoint?.id ?? helipadWaypoint?.id);
       drawMap(this.refs.minimap as HTMLCanvasElement, state, path, false, mapSelection);
       if (this.screen === 'map') {
-        drawMap(this.refs['full-map'] as HTMLCanvasElement, state, path, true, mapSelection);
+        this.atlas.draw(state, path, mapSelection);
         this.updateStoreDirectory(state);
         this.updateHelipadDirectory(state);
       }
     }
+    this.atlas.updateGuidance(state, this.cachedRoute, atlasPlan?.mode ?? this.routeMode, navigationTarget ?? undefined,
+      atlasWaypoint?.name ?? waterLanding?.name ?? (workshopWaypoint ? 'Bell Auto' : storeWaypoint?.name ?? waypoint?.place ?? helipadWaypoint?.shortName ?? objective.label),
+      this.screen === 'game' && this.refs['arsenal-menu'].hidden && !footEncounter, atlasPlan);
   }
 
   private buildCityBoard(): void {
@@ -1177,5 +1198,5 @@ export class GameUI {
       li.append(document.createTextNode(entry.text), status); return li;
     }));
   }
-  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.containment.dispose(); this.policeIdentification.dispose(); this.emergency.dispose(); this.trafficLaw.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
+  dispose(): void { this.atlas.dispose(); this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.containment.dispose(); this.policeIdentification.dispose(); this.emergency.dispose(); this.trafficLaw.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
 }

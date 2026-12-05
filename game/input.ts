@@ -57,6 +57,8 @@ export class InputController {
   onNavigate: (direction: MenuDirection) => void = () => {};
   onActivate: () => void = () => {};
   onBack: () => void = () => {};
+  /** Atlas camera controls are independent of ordinary menu focus traversal. */
+  onAtlasInput: (panX: number, panY: number, zoom: number, center: boolean, pin: boolean) => boolean = () => false;
   onBinding: ((code: string) => void) | null = null;
   private keys = new Set<string>();
   private pressed = new Set<string>();
@@ -304,6 +306,9 @@ export class InputController {
         if (!this.inVehicle && buttons[12] && !this.lastButtons[12]) { this.onArsenal(); this.menuDirection = 'up'; this.menuRepeatAt = this.now() + 360; }
       }
       if (!wasEnabled && !this.enabled) {
+        if (!this.onBinding) this.onAtlasInput(rx, ry,
+          Number(!!buttons[5] && !this.lastButtons[5]) - Number(!!buttons[4] && !this.lastButtons[4]),
+          !!buttons[3] && !this.lastButtons[3], !!buttons[2] && !this.lastButtons[2]);
         const direction: MenuDirection | null = buttons[12] ? 'up' : buttons[13] ? 'down' : buttons[14] ? 'left' : buttons[15] ? 'right' :
           Math.abs(ay) > .55 ? ay < 0 ? 'up' : 'down' : Math.abs(ax) > .55 ? ax < 0 ? 'left' : 'right' : null;
         const now = this.now();
