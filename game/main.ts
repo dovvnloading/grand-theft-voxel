@@ -1749,6 +1749,10 @@ function handleEvent(event: GameEvent): void {
     ui.notify(event.text, event.key === 'helicopter_lock' ? 'AIR SUPPORT · TAKE COVER' : 'POLICE DISPATCH', 5);
     if (event.key !== 'helicopter_theft') audio.play('alert');
   }
+  if (event.type === 'pursuit' && event.key.startsWith('containment_') && event.text) {
+    ui.notify(event.text, event.key === 'containment_tires' ? 'SPIKE STRIP · EASE OFF' : 'POLICE DISPATCH', 6);
+    if (event.key === 'containment_deployed') audio.play('pager');
+  }
   if (event.key.startsWith('city_') && event.text && event.type !== 'reward') {
     ui.notify(newLeads ? event.text + ' ' + newLeads : event.text, event.key === 'city_district' ? 'DISTRICT DISCOVERED' : event.key === 'city_find' ? 'CITY RECORD' : 'CITY DISPATCH', event.key === 'city_find' || newLeads ? 9 : 6);
     const contract = cityContract(event.ref);
