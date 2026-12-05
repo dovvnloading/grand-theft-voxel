@@ -340,7 +340,7 @@ export class AtlasController {
       const mode = plan?.mode ?? 'walk';
       stats.append(text('strong', '', plan?.path.length ? meters(length(plan.path) + length(plan.finalWalk ?? [])) : '—'), text('span', '', mode === 'air' ? 'FLIGHT BEARING' : mode === 'water' ? 'WATER ROUTE' : mode === 'road' ? 'ROAD ROUTE' : 'WALKING ROUTE'));
       this.detail.append(stats);
-      const message = !place.available ? place.unavailableReason ?? 'This destination is currently unavailable.' : plan?.error ?? (this.config.browseOnly ? 'Starting-point estimate. Start a shift to follow routes from your current location.' : reason ?? plan?.note ?? 'Route preview ready.');
+      const message = !place.available ? place.unavailableReason ?? 'This destination is currently unavailable.' : plan?.error ?? (this.config.browseOnly ? `${plan?.note ?? 'Route preview.'} Estimate from the visitor starting point.` : reason ?? plan?.note ?? 'Route preview ready.');
       const note = text('p', 'atlas-route-note', message); note.classList.toggle('is-blocked', !place.available || !!plan?.error || !!reason); this.detail.append(note);
       if (place.id === 'custom-pin' || place.id.startsWith('pin-')) {
         const label = text('label', 'atlas-pin-name', 'Notebook label');
@@ -568,7 +568,7 @@ export class AtlasController {
       ctx.beginPath(); ctx.arc(marker.x, marker.y, radius, 0, Math.PI * 2);
       ctx.fillStyle = chosen ? '#ef9aab' : '#252a2d'; ctx.strokeStyle = cluster ? '#dad5c9' : CATEGORY[place.category].color; ctx.lineWidth = chosen ? 2 : 1.5; ctx.fill(); ctx.stroke();
       if (cluster) { ctx.font = '700 11px system-ui'; ctx.fillStyle = '#f1ece0'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(marker.places.length), marker.x, marker.y); }
-      else { ctx.globalAlpha = place.available ? 1 : .5; paintSign(ctx, place.icon, marker.x, marker.y, chosen ? 20 : 15, chosen ? '#30242a' : '#f0eade'); ctx.globalAlpha = 1; }
+      else { ctx.globalAlpha = place.available ? 1 : .5; paintSign(ctx, place.icon, marker.x, marker.y, chosen ? 20 : 15, chosen ? '#fff2ee' : '#f0eade'); ctx.globalAlpha = 1; }
       this.hits.push(marker);
       if (chosen) {
         const label = place.name.length > 32 ? place.name.slice(0, 30) + '…' : place.name;
