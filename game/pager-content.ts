@@ -378,25 +378,29 @@ export const PAGER_NOTES = Object.freeze({
 /**
  * What the lead thinks when a page lands: one line to themselves, no reply from anyone.
  * Keyed by contact first, then by source. Story pages carry their own scenes and get none.
+ * Each line is recorded once per lead as `audio/pager/thoughts/<lead>-<key>-<n>.ogg`.
  */
-const PAGER_THOUGHTS: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  denny: ['Denny. Urgent means he wants something, or he owes somebody.', 'Denny again. Alone, he says. It is always alone with him.'],
+export const PAGER_THOUGHTS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  denny: ['Denny. Urgent means he wants something, or he owes somebody.', 'Denny again. Alone, he says. It’s always alone with him.'],
   tess: ['Tess found something. Tess always finds something.', 'If Tess is paging, an engine fell off a truck somewhere.'],
-  kian: ['Kian. Of course it is late.', 'Kian only pages when he cannot say it out loud.'],
-  mara: ['Mara. She would not page this late for nothing.', 'Mara. Better call before she starts to worry.'],
-  dispatch: ['A fare asking for me by name. Somebody remembered.', 'Work, if I want it. Money is money.'],
-  business: ['A regular. That is how a business stays a business.', 'Same customer twice. Maybe I am doing something right.'],
+  kian: ['Kian. Of course it’s late.', 'Kian only pages when he can’t say it out loud.'],
+  mara: ['Mara. She wouldn’t page this late for nothing.', 'Mara. Better call before she starts to worry.'],
+  dispatch: ['A fare asking for me by name. Somebody remembered.', 'Work, if I want it. Money’s money.'],
+  business: ['A regular. That’s how a business stays a business.', 'Same customer twice. Maybe I’m doing something right.'],
   workshop: ['Parts talk. Cheap parts talk louder.'],
-  favor: ['I know that number. Somebody I pulled out of a bad night.', 'Did not expect anyone to remember. Nice when they do.'],
-  fixer: ['No name. Nobody honest pages without a name.', 'That number again. Whatever it is, it is not clean.'],
+  favor: ['I know that number. Somebody I pulled out of a bad night.', 'Didn’t expect anyone to remember. Nice when they do.'],
+  fixer: ['No name. Nobody honest pages without a name.', 'That number again. Whatever it is, it isn’t clean.'],
   personal: ['Someone who knows this number. Not many do.', 'Somebody wants a minute of my night.'],
   acquaintance: ['Coffee at Mercer’s. I could use the company.', 'Someone wants to sit across a table. Been a while.'],
-  rare: ['That again. Thought I had left it behind.', 'Some things do not let go of you.'],
+  rare: ['That again. Thought I’d left it behind.', 'Some things don’t let go of you.'],
   ambient: ['Wrong number. Somebody’s night is going worse than mine.', 'Nobody I know. Let it ring somewhere else.'],
 });
 
-export function pagerThought(m: { id: number; contact: string; source: string }): string | null {
+/** The lead's thought for a page, with the ID of its recording. */
+export function pagerThought(m: { id: number; lead: string; contact: string; source: string }): { id: string; text: string } | null {
   if (m.source === 'story') return null;
-  const lines = PAGER_THOUGHTS[m.contact] ?? PAGER_THOUGHTS[m.source];
-  return lines?.length ? lines[m.id % lines.length] : null;
+  const key = PAGER_THOUGHTS[m.contact] ? m.contact : m.source, lines = PAGER_THOUGHTS[key];
+  if (!lines?.length) return null;
+  const n = m.id % lines.length;
+  return { id: `${m.lead}-${key}-${n}`, text: lines[n] };
 }

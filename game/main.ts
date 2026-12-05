@@ -21,6 +21,9 @@ import { pagerCall } from './core/simulation';
 import { erasePagerMessage, markPagerRead, pagerMeetingLines, pagerUnread, trackPagerMessage } from './core/pager';
 import type { PagerCallResult } from './pager-types';
 import { pagerThought } from './pager-content';
+import thoughtTimes from './pager-thought-times.json';
+const pagerThoughtLength = (id: string): number | undefined => (thoughtTimes as Record<string, number>)[id];
+const pagerThoughtRecording = (id: string): string => 'audio/pager/thoughts/' + id + '.ogg';
 import './crime.css';
 import { stageForChapter,regionAt } from './regions/world';
 import { chapterNumber, REGIONAL_TITLES, type RegionalMission } from './regions/chapter';
@@ -1247,7 +1250,12 @@ function pagerEvent(event: GameEvent): void {
       audio.pagerAlert(); input.rumble(); ui.pager.glance(state, message.id);
       // The lead reads it and thinks one line to themselves.
       const thought = pagerThought(message);
-      if (thought) ui.queueDialogue([{ speaker: `${message.lead.toUpperCase()} · THINKING`, text: thought }]);
+      if (thought) {
+        const line = { speaker: `${message.lead.toUpperCase()} · THINKING`, text: thought.text }, length = pagerThoughtLength(thought.id);
+        // A beat after the tone, while they read it; the take decodes in that time.
+        if (length) { audio.opening?.prepare(thought.id, pagerThoughtRecording(thought.id)); window.setTimeout(() => { if (started) ui.queueRecordedDialogue(thought.id, pagerThoughtRecording(thought.id), [{ ...line, start: 0, end: length }]); }, 1100); }
+        else ui.queueDialogue([line]);
+      }
     }
   } else if (event.key === 'pager_phone') {
     if (!started || ui.screen !== 'game') return;
