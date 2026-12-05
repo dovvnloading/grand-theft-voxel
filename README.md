@@ -188,9 +188,9 @@ New campaigns start **unarmed**, carrying the original three firearms, a knife, 
 
 ### Take cover. Choose the opening.
 
-**Make the street part of the fight.** Hold **C**, controller **LT**, or touch **COVER** beside a broad wall or stopped, unattended car to brace against it. Move along its face, aim or fire to expose a shooting position, then stop aiming or reload to return to shelter. Low obstacles let you duck and rise; tall walls require an opening near a corner. The cover readout and ground marker show your position and whether the opening is blocked.
+**Make the street part of the fight.** With a firearm or throwable drawn, hold **C**, controller **LT**, or touch **COVER** beside a broad wall or stopped, unattended car to brace against it. Move along its face, aim or fire to expose a shooting position, then stop aiming or reload to return to shelter. Low obstacles let you duck and rise; tall walls require an opening near a corner. The cover readout and ground marker show your position and whether the opening is blocked.
 
-**Protection comes from the object in front of you.** Your body and muzzle move into the firing line together, and incoming rounds follow the actual geometry. A side angle can still expose you. Sprint, dodge, interact, move away or release the held action to leave. A car that moves, catches fire or becomes a wreck stops being usable cover.
+**Protection comes from the object in front of you.** Your body and muzzle move into the firing line together, and incoming rounds follow the actual geometry. A side angle can still expose you. Sprint, dodge, interact, move away or release the held action to leave. A car that moves, catches fire or becomes a wreck stops being usable cover. Unarmed sneaking keeps its original free movement.
 
 Armed street-crime opponents and rampage gunmen can use nearby cover too, withdrawing between shots and stepping out through their existing attack warnings. When they lose sight, they work from the last position they observed. Existing saves keep their progress. [Controls, physical rules and tactical scope](docs/52-tactical-cover.md).
 
@@ -516,7 +516,7 @@ Walk over a loose case or ammunition tin on foot. Use **E** at an authorized hea
 | Street weapon locker | L | Click right stick on foot |
 | Draw street weapons 1–8 / holster everything | Shift+1–8 / 0 | Select in the locker |
 | Fire a street sidearm while driving | Mouse / left click or F | Click right stick |
-| Dodge / sneak or brace against cover | Space / hold C | B / hold LT |
+| Dodge / sneak or brace with a ranged weapon | Space / hold C | B / hold LT |
 | Peek from cover | Hold right mouse or fire | Right stick or RT |
 | Enter, exit or interact | E | Y |
 | Companion follow / wait | Q | X on foot |

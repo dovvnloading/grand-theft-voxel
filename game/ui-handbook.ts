@@ -59,10 +59,10 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
       <dt><kbd data-binding="locker">L</kbd> / SHIFT+1–8</dt><dd>Street weapon locker: inspect supply leads or draw a street weapon you have found. 0 holsters everything. Mercer P9 and Quay M12 can also fire from a car with click or R3.</dd>
       <dt><kbd data-binding="reload">X</kbd></dt><dd>Reload from your reserve. Restock on foot at the yard repair bay for $35 when the heat is clear.</dd>
       <dt><kbd data-binding="handbrake">SPACE</kbd></dt><dd>Dodge in your movement direction. Wait for the ready indicator between dodges.</dd>
-      <dt><kbd data-binding="sneak">C</kbd></dt><dd>Hold to sneak, or settle into nearby solid cover. Controller: hold LT. Touch: hold COVER.</dd>
+      <dt><kbd data-binding="sneak">C</kbd></dt><dd>Hold to sneak. With a ranged weapon drawn, settle into nearby solid cover. Controller: hold LT. Touch: hold COVER.</dd>
       <dt><kbd data-binding="command">Q</kbd></dt><dd>Ask Kian to wait or follow within earshot. At a staffed cash counter, hold to demand the till instead.</dd></dl>
       <h3>WORK THE ANGLES</h3>
-      <p>Approach a solid wall or a stationary road vehicle, then hold <kbd data-binding="sneak">C</kbd> / LT / COVER. Move along its face to find a clear firing angle. The cover readout shows when you are tucked in, blocked or exposed.</p>
+      <p>Draw a firearm or throwable, approach a solid wall or a stationary road vehicle, then hold <kbd data-binding="sneak">C</kbd> / LT / COVER. Move along its face to find a clear firing angle. The cover readout shows when you are tucked in, blocked or exposed.</p>
       <p>Hold RMB, aim the right stick, hold a touch aim point or fire to peek. Release your aim and trigger to return to cover. Reloading brings you back in. Rise over low cover or move to a corner at a tall wall; a shot still needs a clear path.</p>
       <p>Release the cover control, sprint, dodge or interact to leave. A moving or burning car stops being a safe anchor. Cover protects the direction it faces: watch your flanks, nearby threats and explosives.</p>` },
     { label: 'Wildlife', icon: 'harbor', content: `<h3>SHARE THE STREETS</h3><p>Look for gulls along Breakwater, rats around yards and service lanes, and cats outside Mercer’s Diner and Blue Hour Arcade. Rook &amp; Venn’s yard has a dog of its own. Walk quietly and give animals room to feed, rest and wander.</p>

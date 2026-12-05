@@ -172,7 +172,8 @@ function rangedWeapon(s: GameState): boolean {
     && !['melee', 'utility'].includes(WEAPONS[s.combat.equipped].mode);
 }
 function unavailable(s: GameState): boolean {
-  return !!s.player.vehicleId || !!s.player.swimming || s.player.health <= 0 || s.recoveryTimer > 0
+  // Preserve ordinary unarmed stealth; a drawn ranged weapon opts into combat cover.
+  return !rangedWeapon(s) || !!s.player.vehicleId || !!s.player.swimming || s.player.health <= 0 || s.recoveryTimer > 0
     || !!s.safehouse.inside || !!s.venue || !!s.county.ride || !!s.yard || !!s.lottery.vacation.trip
     || s.combat.statuses.some(status => status.targetId === 'player' && status.kind === 'stun' && status.remaining > 0);
 }

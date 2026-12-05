@@ -6,9 +6,11 @@ The addition works with the game’s weapon handling, recoil, reloads, vehicle d
 
 ## Taking and leaving cover
 
-Walk close to a broad wall, substantial street obstacle or eligible parked road vehicle, then hold **Sneak**. The default keyboard binding is **C**; a standard controller uses **LT**. On touch, hold **COVER**. Custom keyboard bindings remain authoritative.
+Draw a firearm or throwable, walk close to a broad wall, substantial street obstacle or eligible parked road vehicle, then hold **Sneak**. The default keyboard binding is **C**; a standard controller uses **LT**. On touch, hold **COVER**. Custom keyboard bindings remain authoritative.
 
-While the action stays held, ordinary movement slides along the selected face. Moving firmly away from the surface releases it. Releasing Sneak, sprinting, dodging or interacting also releases the attachment, so the player can leave for a vehicle, a doorway or another position with the existing controls.
+Unarmed, melee and utility equipment retain ordinary sneaking without automatic wall attachment. Holstering a ranged weapon or switching to that equipment releases active cover. This preserves the existing quiet mission routes.
+
+While the action stays held with a ranged weapon drawn, ordinary movement slides along the selected face. Moving firmly away from the surface releases it. Releasing Sneak, sprinting, dodging or interacting also releases the attachment, so the player can leave for a vehicle, a doorway or another position with the existing controls.
 
 | Action | Keyboard / mouse | Standard controller | Touch |
 | --- | --- | --- | --- |
