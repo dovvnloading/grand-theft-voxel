@@ -106,6 +106,7 @@ export function createBoardwalkVisit(world: WorldDefinition): GameState {
   state.regional = { ...freshRegional(), beat: 'baird', copies: true, sale: 'shutter', saleStarted: true,
     denny: 'spared', tenants: 'public' };
   state.county.announced = true; state.county.visited = true; state.county.east = true;
+  state.lottery.announced = true;
   state.protagonists.companionRetired = true;
   Object.assign(state.player, { x: 1806, z: 712, heading: Math.PI, vehicleId: null });
   const car = state.vehicles.find(vehicle => vehicle.id === 'starter');

@@ -40,6 +40,7 @@ import { freshNutrition, nutritionFrame, snapshotNutrition, stepNutrition } from
 import { freshHoldups, snapshotHoldups } from '../holdups';
 import { forfeitHoldup, holdupObjective, secureHoldup, stepHoldup, type HoldupHooks } from './holdups';
 import { lowerCounty, regionalDrivingSurface, regionAt, crossingAt, regionalAccess } from '../regions/world';
+import { onBoardwalk } from '../boardwalk';
 import { STORM_MODELS } from './act-vi-save';
 import {prepPrompt,prepUse,prepStep,prepObjective} from './storm-preparation';
 import { FRIDAY, drivingFridayLift, fridayHandling, fridayPhone } from '../friday-list';
@@ -2972,6 +2973,14 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
     return {mission:'M11',title:'Switch to Mara',detail:'Lot four is settled. Return to Mara in the freight truck.',label:'FREIGHT EXCHANGE',target:null,progress:1};
   const regional=regionalObjective(s);if(regional)return regional;
   const activeHigh=s.highWater?.beat && s.highWater.beat!=='done' ? highObjective(s):null; if(activeHigh)return activeHigh;
+  if (s.city.freeRoam && onBoardwalk(s.player) && cityCanStart(s) && !s.city.active
+    && !s.safehouse.inside && !s.venue && !s.city.trackedContractId && !industrial && !racing
+    && !crimeObjective(s) && !homeObjective(s)
+    && (s.county.survey === 'available' || s.county.survey === 'filed')) {
+    return { title: 'Welcome to Palace Boardwalk',
+      detail: 'Follow the timber promenade past the seaside shops. The wheel and carousel wait at Palace Pier.',
+      target: { x: 1850, z: 762 }, label: 'PALACE PIER', progress: 1 };
+  }
   if (activeProtagonist(s) === 'kian' && !storyBusy(s)) {
     const crime = crimeObjective(s); if (crime && !s.safehouse.inside) return crime;
     const home = homeObjective(s); if (home) return home;
