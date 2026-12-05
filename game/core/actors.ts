@@ -9,7 +9,7 @@ import { damageCivilian, panicCrowd } from './crowd';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
 import { captureHarvesterVictim, harvesterImpact, touchesHarvesterHeader } from './farm-machinery';
 import { applyPlayerDamage, hasCombatStatus } from './combat';
-import { animalBody, animalTargets, clearAnimalContact, emitAnimalDamage } from './animal-targeting';
+import { animalBody, animalTargets, clearAnimalContact, clearBodyContact, emitAnimalDamage } from './animal-targeting';
 import { hearOpponent, partnerPosition, searchWaypoint, seeOpponent, seesOpponent } from './enemy-attention';
 import { hearsAt, streetLineOfSight } from './street-senses';
 import { remember, recognizedOpponent, identifiesLead } from './street-memory';
@@ -191,12 +191,13 @@ export function stepFootActions(s: GameState, input: GameInput, dt: number, worl
   if (!s.player.vehicleId && s.combat.equipped === 'unarmed' && s.arsenal.equipped === 'unarmed' && !changingWeapon && !hasCombatStatus(s, 'player', 'stun') && input.attack && foot.attackCooldown === 0 && foot.dodgeTimer === 0) {
     foot.attackCooldown = .58; foot.attackTimer = .22; s.player.heading = Math.atan2(foot.aimX, -foot.aimZ);
     emit('combat', 'player_strike', { x: s.player.x, z: s.player.z });
+    // A strike must reach the body: walls and any solid vehicle between block it, as for animals (#89).
     const target = s.peds.filter(ped => ped.health > 0 && !['safe', 'riding'].includes(ped.mode) && distance(s.player, ped) < 2.45
       && ((ped.x - s.player.x) * foot.aimX + (ped.z - s.player.z) * foot.aimZ) / Math.max(.1, distance(s.player, ped)) > .25
-      && clearFootSegment(s.player, ped, world, 0)).sort((a, b) => distance(s.player, a) - distance(s.player, b))[0];
+      && clearFootSegment(s.player, ped, world, 0) && clearBodyContact(s, world, s.player, ped, 1.05, 1.05)).sort((a, b) => distance(s.player, a) - distance(s.player, b))[0];
     const civilian = s.crowd.filter(ped => ped.health > 0 && distance(s.player, ped) < 2.45
       && ((ped.x - s.player.x) * foot.aimX + (ped.z - s.player.z) * foot.aimZ) / Math.max(.1, distance(s.player, ped)) > .25
-      && clearFootSegment(s.player, ped, world, 0)).sort((a, b) => distance(s.player, a) - distance(s.player, b))[0];
+      && clearFootSegment(s.player, ped, world, 0) && clearBodyContact(s, world, s.player, ped, 1.05, 1.05)).sort((a, b) => distance(s.player, a) - distance(s.player, b))[0];
     const animal = animalTargets(s).filter(candidate => candidate.health > 0 && animalBody(candidate).bottom < 1.8
       && distance(s.player, candidate) < 2.45
       && ((candidate.x - s.player.x) * foot.aimX + (candidate.z - s.player.z) * foot.aimZ) / Math.max(.1, distance(s.player, candidate)) > .25

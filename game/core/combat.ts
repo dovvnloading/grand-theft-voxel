@@ -7,7 +7,7 @@ import { extinguishVehicleFire, repairVehicleDamage, vehicleNeedsRepair } from '
 import { vehicleComponentAimLine } from './vehicle-component-targeting';
 import { streetPropAimLine } from './street-prop-targeting';
 import { clearWeaponLock, createWeaponLock, guideRocket, seekerLineOfSight, stepWeaponLock, type WeaponLock } from './weapon-targeting';
-import { animalAimLine, animalBody, animalTargets, clearAnimalContact, emitAnimalDamage, isAnimalTarget, projectileCoverHeight, projectileCoverDimensions, rayAnimal, type AnimalTarget } from './animal-targeting';
+import { animalAimLine, animalBody, animalTargets, clearAnimalContact, clearBodyContact, emitAnimalDamage, isAnimalTarget, projectileCoverHeight, projectileCoverDimensions, rayAnimal, type AnimalTarget } from './animal-targeting';
 import { clearAnimalInjury } from './animal-injuries';
 import type { DamageSource, GameEvent, GameEventType, GameInput, GameState, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 
@@ -515,7 +515,10 @@ function melee(s: GameState, weapon: WeaponDefinition, world: WorldDefinition, e
     const dx = target.x - s.player.x, dz = target.z - s.player.z, nx = dx / (distance || 1), nz = dz / (distance || 1);
     const reach = weapon.range + (kind === 'vehicle' ? Math.min(vehicleSpec(target as VehicleState).width, vehicleSpec(target as VehicleState).length) / 2 : .3);
     if (distance > reach || nx * direction.x + nz * direction.z < Math.cos(halfArc)
-      || (kind === 'animal' ? !clearAnimalContact(s, world, s.player, target as AnimalTarget) : coverBlocks(s.player, target, world))) continue;
+      || (kind === 'animal' ? !clearAnimalContact(s, world, s.player, target as AnimalTarget)
+        : kind === 'vehicle' ? coverBlocks(s.player, target, world)
+        // People use the unarmed strike's reachable-contact rule, including vehicles in between (#89).
+        : !clearBodyContact(s, world, s.player, target, 1.05, 1.05))) continue;
     const before = target.health;
     const source = weapon.effect === 'stun' ? 'electric' : 'melee';
     if (kind === 'npc') hooks.damageNpc(target as NpcState, weapon.damage, nx, nz, weapon.impactStrength, source);
