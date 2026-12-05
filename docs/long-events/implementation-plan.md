@@ -215,6 +215,10 @@ Each stage declares one of three interruption policies: safe suspension, committ
 
 The UI must distinguish “Pause this chapter” from “Leave this situation.” Existing M12's special suspension remains compatible, while LE behavior uses the registered policy. Other original encounters retain their current leave semantics.
 
+**Where a paused chapter waits.** Suspension stores a place name on the paused run (`run.long.where`), and the pause notice and journal say “Return to … to resume” with it. A handler whose chapter moves away from its meeting place, such as a stop on a coach route or a regroup bay, implements the optional `where(c)` hook in [registry.ts](../../game/core/long-events/registry.ts) to name the spot. Without the hook the director uses the chapter's own place, or the place of another chapter the scene has moved to (within 30 m of its anchor). [Director](../../game/core/long-events/director.ts).
+
+**Where a chapter settles.** A chapter that finishes somewhere other than its meeting place declares `settles` beside `at` in the [catalog](../../game/long-events/catalog.ts). LE04's wrong-accusation chapter, for example, meets at Canal Street Market and settles back at Sutter Court. The departure distance before the next appointment, and the aftermath anchor of a completed story, both use `settles ?? at`. The next invitation therefore never waits for the player to leave a place they already left.
+
 ## 11. Death, pursuit, damage and unexpected player actions
 
 New events need an explicit outcome table for essential participants, incidental bystanders, antagonists, drivers and the protagonist. Do not inherit `stepMaraRare()`'s current any-cast-death failure rule. Defeating a hostile may advance a branch; killing a witness can destroy one source while leaving another route; harming a bystander must remain visible in the final account.
