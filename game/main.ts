@@ -233,6 +233,8 @@ let pendingYardCall = false, pendingCrewHorn = false;
 let yardHornUntil = 0;
 let pendingEquip: Equipment | undefined;
 let pendingAttack = false, pendingDodge = false, pendingCommand = false;
+/** A digital movement tap from a frame that ran no simulation step, held for the next step. */
+let carriedMove: Pick<GameInput, 'throttle' | 'steer' | 'moveX' | 'moveZ'> | null = null;
 let pendingReload = false, pendingWeaponCycle = false, pendingWeaponSlot: number | undefined;
 /** 0–1: how far the M05 rain front has rolled in. */
 let storyRain = 0;
@@ -640,6 +642,8 @@ function setArsenal(open: boolean): void {
   if (open && (unarmedBeat(state.highWater?.beat) || !started || ui.screen !== 'game' || state.player.vehicleId || state.safehouse.inside || state.venue || state.lottery.vacation.trip || state.recoveryTimer > 0)) return;
   input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined;
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
+  // Every gameplay-only buffer resets across the arsenal, including yard calls, the horn and a held shot.
+  pendingYardCall = pendingCrewHorn = false; carriedMove = null; state.combat.shotBuffer = 0;
   if (open) { arsenal.open(state); performanceCapture.interrupt(); } else arsenal.close();
   input.enabled = ui.screen === 'game' && !open; audio.setPaused(open || ui.screen !== 'game');
   gameplayFrameAt = null;
@@ -688,7 +692,8 @@ function screen(next: Screen): void {
   gameplayFrameAt = null;
   clothingBackdropKey = '';
   if (next !== 'settings' && input.onBinding) { input.onBinding = null; ui.updateSettings(settings); }
-  input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined; ui.setScreen(next); input.enabled = next === 'game';
+  input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined;
+  pendingYardCall = pendingCrewHorn = false; carriedMove = null; state.combat.shotBuffer = 0; ui.setScreen(next); input.enabled = next === 'game';
   input.inVehicle = !!state.player.vehicleId;
   input.continuousCommand = industrialOperating(state) || state.rare.active?.id === 'K03';
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
@@ -2863,9 +2868,11 @@ function frame(now: number): void {
   let droppedSimulationMs = Math.max(0, rawFrameMs - 100);
   if (!paused || !started) {
     accumulator += dt;
+    // A tap that landed in a frame too short for a step still moves the lead on the next step.
+    const tapped = carriedMove && !sampled.moveX && !sampled.moveZ && !sampled.throttle && !sampled.steer ? carriedMove : null;
     while (accumulator >= FIXED_STEP && steps < 6) {
       renderer.capturePrevious(current);
-      const controls: GameInput = started && !current.venue?.pool ? { ...sampled, interact: pendingInteract, attack: pendingAttack || sampled.attack, dodge: pendingDodge, command: input.continuousCommand ? sampled.command : pendingCommand,
+      const controls: GameInput = started && !current.venue?.pool ? { ...sampled, ...(steps === 0 ? tapped : null), interact: pendingInteract, attack: pendingAttack || sampled.attack, dodge: pendingDodge, command: input.continuousCommand ? sampled.command : pendingCommand,
         equip: pendingEquip, reload: pendingReload, weaponCycle: pendingWeaponCycle, weaponSlot: pendingWeaponSlot,
         yardWork: sampled.yardWork || pendingYardCall, horn: sampled.horn || pendingCrewHorn } : EMPTY_INPUT;
       const closing=current.regional?.finale?.beat;
@@ -2884,6 +2891,8 @@ function frame(now: number): void {
       pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
     }
     if (steps === 6) { droppedSimulationMs += Math.max(0, accumulator * 1000); accumulator = 0; }
+    carriedMove = steps === 0 && (sampled.moveX || sampled.moveZ || sampled.throttle || sampled.steer)
+      ? { throttle: sampled.throttle, steer: sampled.steer, moveX: sampled.moveX, moveZ: sampled.moveZ } : steps === 0 ? carriedMove : null;
   }
   // Key events between frames must see the completed boarding/exit transition.
   // Otherwise an immediate arsenal press can be rejected using the old context.
