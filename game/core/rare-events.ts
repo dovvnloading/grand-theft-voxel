@@ -1,6 +1,7 @@
 import { RARE_EVENTS, rareDefinition } from '../rare-events';
 import { maraRareAnchor } from '../rare-mara';
 import { activeProtagonist } from '../protagonists';
+import { isAmbition } from '../ambitions';
 import { countyOpen } from '../bellwether';
 import { cityCanStart } from './city-life';
 import { crimePlayerBusy } from './city-crime';
@@ -8,6 +9,8 @@ import { clearFootSegment } from './foot-navigation';
 import { vehicleExitPositions, pointVehicleContact } from './vehicle-footprint';
 import { startMaraRare, stepMaraRare, stepMaraRareWorld, suspendMaraRare, useMaraRare, maraRareView, maraRareEligible } from './rare-mara';
 import { startCountyRare, stepCountyRare, useCountyRare, countyRareView, countyRareEligible } from './rare-county';
+import { ambitionEligible, ambitionAnchor, ambitionView, ambitionAftercarePrompt, visitAmbitionAftercare,
+  startAmbition, stepAmbition, useAmbition, suspendAmbition } from './ambitions';
 import { isLongId, rareDistance, rarePlayer, rareRecord, rareTargetAt } from '../rare-types';
 import {
   announceLongOffer, declineLongOffer, interruptLong, isLong, longAftercarePrompt, longAnchor, longDepartureAnchor, longEligible,
@@ -33,16 +36,19 @@ export function rareAvailable(s: GameState): boolean {
 }
 export function rareEligible(s: GameState, id: RareId): boolean {
   const event = rareDefinition(id);
-  return !!event && event.owner === activeProtagonist(s) && (event.region !== 'county' || countyOpen(s))
-    && (event.long ? longEligible(s, id) : event.owner === 'mara' ? maraRareEligible(s, id) : countyRareEligible(s, id));
+  if (!event || event.owner !== activeProtagonist(s) || event.region === 'county' && !countyOpen(s)) return false;
+  if (isAmbition(id)) return ambitionEligible(s, id);
+  return event.long ? longEligible(s, id) : event.owner === 'mara' ? maraRareEligible(s, id) : countyRareEligible(s, id);
 }
 export function rareView(s: GameState, id: RareId): RareView {
   const run = s.rare.active?.id === id ? s.rare.active : null, record = s.rare.records[id];
+  if (isAmbition(id)) return ambitionView(s, id, run, record);
   if (isLong(id)) return longView(s, id, run, record);
   return id[0] === 'M' ? maraRareView(s, id, run, record) : countyRareView(s, id, run, record);
 }
 export function rareAnchor(s: GameState, id: RareId) {
   const def = rareDefinition(id)!, record = s.rare.records[id];
+  if (isAmbition(id)) return ambitionAnchor(s, id);
   if (def.long) return longAnchor(s, id);
   return def.owner === 'mara' ? maraRareAnchor(id, record?.episode ?? 0, rarePlayer(s), !!record?.completed) : def.at;
 }
@@ -121,14 +127,20 @@ function settle(s: GameState, h: RareDirectorHooks, outcome: string, payout = 0,
     record.episode = Math.min(def.episodes, run.episode + 1);
     record.completed = !followup || record.episode >= def.episodes;
     record.nextAt = s.rare.eligibleTime + 180; record.leftSite = false;
+    if (isAmbition(run.id)) {
+      const departure = rarePlayer(s);
+      record.values.ambitionDepartureX = departure.x; record.values.ambitionDepartureZ = departure.z;
+    }
   }
   // One receipt per visit, including zero-cash outcomes: a reload cannot pay twice.
   h.reward(`rare_pay_${run.id.toLowerCase()}_${run.episode}`, amount);
   for (const car of s.vehicles) car.workLights = false;
   s.rare.active = null; s.rare.offer = null; s.rare.offers[run.owner] = null;
-  // Only a story's first settlement establishes the shared quiet interval; later long chapters never push it back.
-  if (!def.long || run.episode === 0) s.rare.cooldown = Math.max(s.rare.cooldown, 1200 + roll(s.rare) * 900);
-  s.stats.completedJobs++;
+  // Ambitions keep their own short appointments without postponing unrelated street encounters.
+  // Only a long story's first settlement establishes the shared quiet interval.
+  if (!isAmbition(run.id) && (!def.long || run.episode === 0)) s.rare.cooldown = Math.max(s.rare.cooldown, 1200 + roll(s.rare) * 900);
+  // Only their paid work is a completed job. A family loss is not a career achievement.
+  if (!isAmbition(run.id) || amount > 0) s.stats.completedJobs++;
   commit(s, h);
   h.emit('mission', 'rare_settled', { ref: run.id, text: outcome, value: amount });
 }
@@ -138,34 +150,55 @@ function sceneHooks(s: GameState, h: RareDirectorHooks, w: WorldDefinition): Rar
     fail: reason => settle(s, h, reason, 0, false, w),
   };
 }
+/** Leaving or recovering suspends the visit; only its authored ending can close an ambition. */
+function pauseAmbition(s: GameState, run: RareRun, h: RareDirectorHooks): boolean {
+  if (!suspendAmbition(s, run)) return false;
+  s.rare.offer = run.id; s.rare.offers[run.owner] = run.id;
+  commit(s, h);
+  h.emit('mission', 'rare_notice', { ref: run.id, text: 'Pick this up when you are ready.' });
+  return true;
+}
+function offeredRareAt(s: GameState, w: WorldDefinition) {
+  const event = s.rare.offer ? rareDefinition(s.rare.offer) : undefined;
+  return event && rareAvailable(s) && rareEligible(s, event.id) && !s.player.vehicleId
+    && rareDistance(s.player, rareAnchor(s, event.id)) < 4.2 && clearFootSegment(s.player, rareAnchor(s, event.id), w, .12)
+    ? event : undefined;
+}
 export function rareInteractionPrompt(s: GameState, w: WorldDefinition): string | null {
   const run = s.rare.active;
   if (run) return rareTargetAt(s, rareView(s, run.id))?.label ?? null;
-  const event = s.rare.offer ? rareDefinition(s.rare.offer) : undefined;
+  const event = offeredRareAt(s, w);
   const record = event && s.rare.records[event.id];
-  const invitation = event?.long ? longInvitation(s, event.id) : event?.owner === 'mara' && record && (record.episode > 0 || record.flags.modelPaused)
+  const invitation = event && isAmbition(event.id) ? record?.flags.ambitionPaused ? 'Resume this visit'
+    : record && record.episode > 0 ? 'Continue this ambition' : event.invitation
+    : event?.long ? longInvitation(s, event.id) : event?.owner === 'mara' && record && (record.episode > 0 || record.flags.modelPaused)
     ? rareView(s, event.id).phase : event?.invitation;
-  const aftercare = !event && rareAvailable(s) ? longAftercarePrompt(s) : null;
+  if (event) return `${invitation} · ${event.title}`;
+  const memory = rareAvailable(s) ? ambitionAftercarePrompt(s) : null;
+  if (memory) return `Look at keepsake · ${rareDefinition(memory)!.title}`;
+  const aftercare = !s.rare.offer && rareAvailable(s) ? longAftercarePrompt(s) : null;
   if (aftercare) return `Look in · ${rareDefinition(aftercare)!.title}`;
-  return event && rareAvailable(s) && rareEligible(s, event.id) && !s.player.vehicleId
-    && rareDistance(s.player, rareAnchor(s, event.id)) < 4.2 && clearFootSegment(s.player, rareAnchor(s, event.id), w, .12)
-    ? `${invitation} · ${event.title}` : null;
+  return null;
 }
 export function interactRare(s: GameState, w: WorldDefinition, h: RareDirectorHooks): boolean {
   if (s.rare.active) {
     const run = s.rare.active, target = rareTargetAt(s, rareView(s, run.id));
     if (!target || !clearFootSegment(rarePlayer(s), target, w, .1)) return false;
-    if (isLong(run.id)) useLong(s, run, target.id, w, sceneHooks(s, h, w));
+    if (isAmbition(run.id)) return useAmbition(s, run, target.id, w, sceneHooks(s, h, w));
+    else if (isLong(run.id)) useLong(s, run, target.id, w, sceneHooks(s, h, w));
     else if (run.owner === 'mara') useMaraRare(s, run, target.id, w, sceneHooks(s, h, w));
     else useCountyRare(s, run, target.id, w, sceneHooks(s, h, w));
     commit(s, h); return true;
   }
   if (!rareInteractionPrompt(s, w)) return false;
-  if (!s.rare.offer) {
+  const def = offeredRareAt(s, w);
+  if (!def) {
+    const memory = ambitionAftercarePrompt(s);
+    if (memory) return visitAmbitionAftercare(s, memory, { ...h, capture: () => commit(s, h) });
     const aftercare = longAftercarePrompt(s);
     return !!aftercare && visitLongAftercare(s, aftercare, h);
   }
-  const def = rareDefinition(s.rare.offer)!, record = rareRecord(s.rare, def.id);
+  const record = rareRecord(s.rare, def.id);
   if (def.long && record.long?.suspended) {
     if (s.retaliation?.stage === 'done') s.retaliation.handedBack = true;
     record.known = true;
@@ -188,7 +221,8 @@ export function interactRare(s: GameState, w: WorldDefinition, h: RareDirectorHo
     s.rare.active = null; s.rare.offer = def.id; s.rare.offers[def.owner] = def.id;
     commit(s, h); h.emit('mission', 'rare_notice', { ref: def.id, text: reason });
   };
-  if (def.long) startLong(s, run, w, hooks);
+  if (isAmbition(run.id)) startAmbition(s, run, w, hooks);
+  else if (def.long) startLong(s, run, w, hooks);
   else if (run.owner === 'mara') startMaraRare(s, run, w, hooks); else startCountyRare(s, run, w, hooks);
   commit(s, h);
   if (s.rare.active) h.emit('mission', 'rare_started', { ref: def.id, text: def.title });
@@ -198,6 +232,7 @@ export function interactRare(s: GameState, w: WorldDefinition, h: RareDirectorHo
 export function leaveRareActivity(s: GameState, w: WorldDefinition, h: RareDirectorHooks, mode: 'pause' | 'leave' = 'leave'): boolean {
   const run = s.rare.active;
   if (!run) return false;
+  if (isAmbition(run.id)) return pauseAmbition(s, run, h);
   if (isLong(run.id)) {
     if (mode === 'pause') return suspendLong(s, run, w, sceneHooks(s, h, w));
     withdrawLong(s, run, w, sceneHooks(s, h, w));
@@ -214,8 +249,11 @@ export function rareObjective(s: GameState): Objective | null {
   if (!run) return null;
   const view = rareView(s, run.id), at = rarePlayer(s);
   const next = [...view.targets].sort((a, b) => rareDistance(at, a) - rareDistance(at, b))[0];
+  // A suspended exchange has no use target, but still needs a route back to its microphone or phone.
+  const conversation = !next && isAmbition(run.id) ? rareAnchor(s, run.id) : null;
   return { chapter: isLongId(run.id) ? run.id : undefined, title: view.title, detail: view.phase + (view.pressure ? ` ${view.pressure}` : ''),
-    target: next ? { x: next.x, z: next.z } : null, label: next?.label ?? 'ACTIVITY IN PROGRESS', progress: view.progress };
+    target: next ? { x: next.x, z: next.z } : conversation,
+    label: next?.label ?? (conversation ? 'CONVERSATION' : 'ACTIVITY IN PROGRESS'), progress: view.progress };
 }
 export function stepRareDirector(s: GameState, input: GameInput, dt: number, w: WorldDefinition, h: RareDirectorHooks): void {
   const state = s.rare, run = state.active;
@@ -225,11 +263,13 @@ export function stepRareDirector(s: GameState, input: GameInput, dt: number, w: 
   if (run) {
     run.elapsed += dt; run.stageTime += dt;
     if (s.player.health <= 0 || s.recoveryTimer > 0) {
-      if (isLong(run.id)) interruptLong(s, run, w, sceneHooks(s, h, w));
+      if (isAmbition(run.id)) pauseAmbition(s, run, h);
+      else if (isLong(run.id)) interruptLong(s, run, w, sceneHooks(s, h, w));
       else settle(s, h, 'The encounter ended when you were taken out.', 0, false, w);
       return;
     }
-    if (isLong(run.id)) stepLong(s, run, input, dt, w, sceneHooks(s, h, w));
+    if (isAmbition(run.id)) stepAmbition(s, run, w, dt, sceneHooks(s, h, w));
+    else if (isLong(run.id)) stepLong(s, run, input, dt, w, sceneHooks(s, h, w));
     else if (run.owner === 'mara') stepMaraRare(s, run, input, dt, w, sceneHooks(s, h, w));
     else stepCountyRare(s, run, input, dt, w, sceneHooks(s, h, w));
     if (s.rare.active && Math.floor(run.elapsed / 8) !== Math.floor((run.elapsed - dt) / 8)) commit(s, h);
@@ -243,7 +283,9 @@ export function stepRareDirector(s: GameState, input: GameInput, dt: number, w: 
   const at = rarePlayer(s);
   for (const event of RARE_EVENTS) {
     const record = state.records[event.id];
-    const departure = event.long ? longDepartureAnchor(s, event.id) : rareAnchor(s, event.id);
+    const departure = isAmbition(event.id) && record?.values.ambitionDepartureX !== undefined && record.values.ambitionDepartureZ !== undefined
+      ? { x: record.values.ambitionDepartureX, z: record.values.ambitionDepartureZ }
+      : event.long ? longDepartureAnchor(s, event.id) : rareAnchor(s, event.id);
     if (record && !record.leftSite && rareDistance(at, departure) > Math.max(65, event.radius + 30)) record.leftSite = true;
   }
   if (state.offer) {
@@ -253,27 +295,34 @@ export function stepRareDirector(s: GameState, input: GameInput, dt: number, w: 
     if (event.long) declineLongOffer(s, event.id, h);
     state.offers[owner] = null; state.offer = null; commit(s, h);
   }
+  // Midgame opportunities are introduced once, without the street-encounter rarity lottery.
+  // The discovered entry stays in the notebook; a distant invitation releases the offer slot
+  // normally, so an ambition never monopolizes unrelated encounters while the player travels.
+  const newAmbition = RARE_EVENTS.find(event => isAmbition(event.id) && !state.records[event.id]?.known
+    && rareEligible(s, event.id) && clearFootSegment(rareAnchor(s, event.id), rareAnchor(s, event.id), w));
   // Follow-ups are promised appointments: no second rarity lottery after the first visit.
   // Ready appointments are ranked by how long they have waited, never by catalog order, and an
   // original encounter is offered after two consecutive long-event invitations kept it waiting.
   const ready = RARE_EVENTS.map((event, index) => ({ event, index, record: state.records[event.id] })).filter(({ event, record }) =>
-    record?.known && !record.completed && (event.long ? longReady(s, event.id) : record.episode === 0 || record.leftSite && state.eligibleTime >= record.nextAt)
+    record?.known && !record.completed && (event.long ? longReady(s, event.id)
+      : isAmbition(event.id) && record.flags.ambitionPaused || record.episode === 0 || record.leftSite && state.eligibleTime >= record.nextAt)
       && rareEligible(s, event.id) && rareDistance(at, rareAnchor(s, event.id)) < event.radius)
     .sort((a, b) => (a.event.long ? a.record!.long?.readyAt ?? 0 : a.record!.nextAt) - (b.event.long ? b.record!.long?.readyAt ?? 0 : b.record!.nextAt) || a.index - b.index);
   const waitingOriginal = ready.find(entry => !entry.event.long);
   const chosen = state.streak >= 2 && waitingOriginal ? waitingOriginal : ready[0];
-  if (chosen && waitingOriginal) state.streak = chosen.event.long ? state.streak + 1 : 0;
+  if (!newAmbition && chosen && waitingOriginal) state.streak = chosen.event.long ? state.streak + 1 : 0;
   const followup = chosen?.event;
-  const candidates = state.cooldown <= 0 ? RARE_EVENTS.filter(event => !state.records[event.id]?.known
+  const candidates = state.cooldown <= 0 ? RARE_EVENTS.filter(event => !isAmbition(event.id) && !state.records[event.id]?.known
     && rareEligible(s, event.id) && rareDistance(at, rareAnchor(s, event.id)) < event.radius
     && clearFootSegment(rareAnchor(s, event.id), rareAnchor(s, event.id), w)) : [];
-  const event = followup ?? (candidates.length ? candidates[Math.floor(roll(state) * candidates.length)] : undefined);
+  const event = newAmbition ?? followup ?? (candidates.length ? candidates[Math.floor(roll(state) * candidates.length)] : undefined);
   if (!event) return;
   state.offer = event.id; state.offers[owner] = event.id; rareRecord(state, event.id).known = true;
-  if (!event.long || !followup) state.cooldown = Math.max(720, state.cooldown);
+  if (!isAmbition(event.id) && (!event.long || !followup)) state.cooldown = Math.max(720, state.cooldown);
   commit(s, h);
   const anchor = rareAnchor(s, event.id);
-  h.emit('mission', 'rare_offer', { ref: event.id, text: event.long ? longOfferCue(s, event.id) : event.cue, x: anchor.x, z: anchor.z });
+  const invitation = isAmbition(event.id) && !newAmbition ? rareView(s, event.id).phase : event.long ? longOfferCue(s, event.id) : event.cue;
+  h.emit('mission', 'rare_offer', { ref: event.id, text: invitation, x: anchor.x, z: anchor.z });
   if (event.long) announceLongOffer(s, event.id, h);
 }
 

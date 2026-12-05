@@ -8,6 +8,8 @@ import {
   personalPage, pick, rareCall, rarePage, regularCall, regularPage, workshopCall, workshopPage, type PagerPage, type RegularBusiness,
 } from '../pager-content';
 import { RARE_EVENTS, rareDefinition } from '../rare-events';
+import { AMBITIONS, AMBITION_DIALOGUE, isAmbition } from '../ambitions';
+import { activeProtagonist } from '../protagonists';
 import { rarePlayer, type RareId } from '../rare-types';
 import { rampageDefinition, rampageLocation } from '../rampage-content';
 import { vehicleDefinition } from '../vehicle-catalog';
@@ -394,18 +396,39 @@ const personal: PagerSourceSpec = {
 
 // ——— Rare-event acquaintances: promised follow-ups ————————————————————————————
 
+/** A personal opportunity is a filed message, not a toast the player can miss or a random page. */
+export function ambitionPageDraft(s: GameState): PagerDraft | null {
+  const lead = activeProtagonist(s);
+  const event = AMBITIONS.find(item => item.owner === lead);
+  if (!event || !rareEligible(s, event.id) || s.rare.active) return null;
+  const record = s.rare.records[event.id];
+  if (!record?.known || record.completed || record.flags.ambitionPaused) return null;
+  if (record.episode > 0 && (!record.leftSite || s.rare.eligibleTime < record.nextAt)) return null;
+  const key = `rare:${event.id}:${record.episode}`;
+  if (s.pager.cooldowns[key] !== undefined || s.pager.messages.some(message => message.key === key)) return null;
+  const page = rarePage(event.contact, event.location, 0);
+  page.lines = [record.episode === 0 ? event.id === 'K13' ? 'TRY A LOCAL RADIO SPOT' : 'ONE SONG. JUST A TRY.'
+    : record.episode === 1 ? 'YOUR FIRST PAID BOOKING' : 'NEXT BOOKING READY',
+    'COME BY WHEN FREE', page.lines[2]];
+  return { source: 'rare', key, lead, contact: `rare:${event.id}`, page, callback: true, expires: null,
+    data: { event: event.id, episode: record.episode }, cooldowns: { [key]: 1e9 } };
+}
+
 const rare: PagerSourceSpec = {
   weight: T.weight.rare,
   drafts({ s, lead, clock, roll }) {
     const p = s.pager, drafts: PagerDraft[] = [], at = rarePlayer(s);
     for (const event of RARE_EVENTS) {
       const record = s.rare.records[event.id];
+      // Ambition appointments are delivered directly, once, by the pager director.
+      if (isAmbition(event.id)) continue;
       if (event.owner !== lead || !record?.known || record.completed || record.episode <= 0 || !record.leftSite) continue;
       if (s.rare.eligibleTime < record.nextAt || s.rare.active || s.rare.offer === event.id || !rareEligible(s, event.id)) continue;
       const key = `rare:${event.id}:${record.episode}`;
       if (p.cooldowns[key] !== undefined || gap(at, rareAnchor(s, event.id)) < event.radius + 65) continue;
+      const page = rarePage(event.contact, event.location, variant(roll, 2));
       drafts.push({
-        source: 'rare', key, lead, contact: `rare:${event.id}`, page: rarePage(event.contact, event.location, variant(roll, 2)),
+        source: 'rare', key, lead, contact: `rare:${event.id}`, page,
         callback: true, expires: null, data: { event: event.id, episode: record.episode }, cooldowns: { [key]: 1e9 },
       });
     }
@@ -413,19 +436,24 @@ const rare: PagerSourceSpec = {
   },
   settle(s, m) {
     const id = str(m.data, 'event') as RareId, record = s.rare.records[id];
-    if (!record || record.completed) return { status: 'resolved', note: PAGER_NOTES.rareSettled };
-    if (record.episode !== num(m.data, 'episode') || s.rare.active?.id === id || s.rare.offer === id) return { status: 'resolved', note: PAGER_NOTES.rareArrived };
+    if (!record || record.completed) return { status: 'resolved', note: isAmbition(id) ? 'FILED' : PAGER_NOTES.rareSettled };
+    // Seeing an invitation is not arrival: keep the callback and directions until the visit starts.
+    if (record.episode !== num(m.data, 'episode') || s.rare.active?.id === id || !isAmbition(id) && s.rare.offer === id)
+      return { status: 'resolved', note: PAGER_NOTES.rareArrived };
     return null;
   },
   call({ s }, m) {
     const id = str(m.data, 'event') as RareId, event = rareDefinition(id)!;
     let phase = '';
     try { phase = rareView(s, id).phase; } catch { phase = event.directions; }
+    const episode = num(m.data, 'episode');
+    const ambitionCue = isAmbition(id) ? `amb_${id === 'K13' ? 'k' : 'm'}_callback_${episode === 0 ? 'offer' : episode === 1 ? 'session' : 'next'}` : null;
+    const lines = ambitionCue ? AMBITION_DIALOGUE[ambitionCue]?.map(line => ({ ...line })) : undefined;
     return {
-      lines: rareCall(event.contact, event.title, event.location, phase), answer: 'person', rings: 3,
-      note: `GO BACK · ${event.location.split(' · ')[0].toUpperCase()}`.slice(0, 40), resolve: false,
+      lines: lines ?? rareCall(event.contact, event.title, event.location, phase), answer: 'person', rings: 3,
+      note: `${isAmbition(id) && episode === 0 ? 'GO TO' : 'GO BACK'} · ${event.location.split(' · ')[0].toUpperCase()}`.slice(0, 40), resolve: false,
       arrangement: { kind: 'directions', place: { ...rareAnchor(s, id), label: event.location.toUpperCase(), radius: event.radius },
-        opens: s.time, closes: s.time + T.offerWindow, data: {} },
+        opens: s.time, closes: s.time + T.offerWindow, data: isAmbition(id) ? { event: id } : {} },
     };
   },
 };
