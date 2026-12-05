@@ -318,7 +318,7 @@ const SEATS: readonly (readonly [number, number])[] = [-.4, -.3, -.2, -.1, 0, .1
   .flatMap(fx => [-.46, -.4, -.32, -.24, -.16, -.08, 0, .08, .16, .24, .32, .4, .46].map(fz => [fx, fz] as const))
   .sort((a, b) => a[0] ** 2 + a[1] ** 2 - b[0] ** 2 - b[1] ** 2);
 /** A name with this much of itself behind a symbol reads worse than no name. */
-const HIDDEN = 0;
+const HIDDEN = .08;
 
 /** Sets names on a sheet. Earlier names keep their place; later ones give way. */
 function letterer(ctx: CanvasRenderingContext2D, view: ChartView) {

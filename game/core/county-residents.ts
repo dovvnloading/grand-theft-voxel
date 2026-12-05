@@ -47,20 +47,12 @@ export const COUNTY_REGULARS:readonly Regular[]=[
   regular('east-pump-hand','mechanic',0x688383,0xc19a7d,stop(1664,-508,'work',11),stop(1674,-508,'rest',6)),
   regular('hay-hand','gardener',0x8f774c,0xa07962,stop(1191,15,'work',12),stop(1201,17,'walk',6)),
 ];
-// Palace Boardwalk sits inside Saltmere's streamed crowd. Visitors stroll between benches on the
-// promenade (clear of the shopfronts at x 1814) and the pier stem.
-const roles:CivilianRole[]=['shopper','regular','pensioner','shopper'];
-const boardwalkStrollers=[606,640,672,704,736,790,822,856,888,920].map((z,i)=>regular('boardwalk-'+i,roles[i%4],
-  [0x697d83,0xa97954,0x987c75,0x706d82][i%4],[0xc29476,0xa77b5b,0x886451][i%3],
-  stop(i%2?1801:1809,z,i%3?'rest':'read',8+i%5,i%2?1:-1,0),stop(i%2?1809:1801,z+18,'rest',6+i%4,i%2?-1:1,0)))
-  .concat([0,1,2,3].map(i=>regular('pier-'+i,roles[(i+1)%4],[0x987c75,0x697d83,0x706d82,0xa97954][i],[0xa77b5b,0xc29476,0x886451,0xc29476][i],
-    stop(1832+i*14,757+(i%2)*12,'rest',9,0,i%2?-1:1),stop(1840+i*12,763,'read',7,0,i%2?1:-1))));
-const regionalJobs=[...REGIONS.flatMap(region=>region.lots.filter(l=>l.sign||l.variant%7===0).map(l=>{
+const regionalJobs=REGIONS.flatMap(region=>region.lots.filter(l=>l.sign||l.variant%7===0).map(l=>{
   const front=l.z+l.front*(l.depth/2+(strandShop(l)?4.7:3.1)),reach=Math.max(1.5,Math.min(6,l.width*.36));
   const role:CivilianRole=l.form==='mill'||l.form==='ice'?'stevedore':l.form==='pump'||l.form==='depot'?'mechanic':l.form==='hospital'?'clerk':l.form==='market'?'shopper':l.form==='barn'?'gardener':'regular';
   const a=stop(l.x-reach,front,role==='mechanic'?'kneel':'work',7,1,-l.front),b=stop(l.x+reach,front,role==='shopper'?'read':'rest',6,-1,-l.front);
   return regular('region-'+l.id,role,[0x697d83,0xa97954,0x987c75,0x706d82][l.variant%4],[0xc29476,0xa77b5b,0x886451][l.variant%3],a,b);
-})),...boardwalkStrollers];
+}));
 const clockhouseCrew=[
   regular('clockhouse-fitter','mechanic',0x986e4d,0x9c765c,stop(381,-971.65,'rest',18),stop(383,-972.2,'talk',12)),
   regular('clockhouse-patternmaker','stevedore',0x526c71,0xc89772,stop(376,-971.65,'work',16),stop(378,-971.8,'rest',14)),

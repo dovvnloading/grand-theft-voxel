@@ -86,7 +86,7 @@ a { color: var(--highlight); }
 .hud { position: fixed; inset: 0; z-index: 5; pointer-events: none; transition: opacity .16s ease; }
 .hud.dimmed { opacity: .23; }
 .hud button { pointer-events: auto; }
-.game-header { position: absolute; top: 0; left: 0; right: 0; min-height: 83px; display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 24px 28px; background: linear-gradient(180deg, rgb(var(--ink-rgb) / .9), rgb(var(--ink-rgb) / .66) 58%, transparent); }
+.game-header { position: absolute; top: 0; left: 0; right: 0; min-height: 83px; display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 24px 28px; background: linear-gradient(180deg, rgb(var(--ink-rgb) / .8), transparent); }
 .location-lockup { display: flex; align-items: center; gap: 13px; }
 .tiny-logo { font: 900 31px/.9 Impact, "Arial Narrow", sans-serif; letter-spacing: -.05em; padding-right: 14px; border-right: 1px solid var(--rule); }
 .location-lockup > div > span { display: block; color: #b4b4b7; font-size: 7px; letter-spacing: .18em; margin-bottom: 5px; }
