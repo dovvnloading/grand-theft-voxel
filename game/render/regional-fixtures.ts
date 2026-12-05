@@ -117,7 +117,13 @@ export function dressFixture(batch:CityBatch,f:Fixture,plate:(text:string,x:numb
  case 'apron':b(c,x,.012,z,w,.095,d,0,0,Finish.setts);for(const k of [-1,0,1])b(0xb3ac94,x+k*w*.25,.067,z,.16,.013,d*.67,0,0,Finish.roadPaint);break;
  case 'parcel':b(c,x,.001,z,w,.093,d,0,0,Finish.paving);for(let i=0;i<3;i++)b(0x7b8056,x-w*.32+i*w*.3,.16,z,.55,.22,d*.7,0,0,Finish.foliage);break;
  case 'stream':b(c,x,.01,z,w,.12,d);for(const s of [-1,1])b(0x848a63,x+s*w*.48,.09,z,.57,.19,d);break;
- case 'bench':b(c,x,.53,z,w,.27,d);for(const k of [-1,1])b(0x545e54,x+k*w*.38,.25,z,.25,.52,d*.83);b(c,x,.88,z+d*.4,w,.45,.13);break;
+ case 'bench':{
+   const alongX=w>=d;
+   b(c,x,.53,z,w,.27,d);
+   for(const k of [-1,1])b(0x545e54,x+(alongX?k*w*.38:0),.25,z+(alongX?0:k*d*.38),alongX?.25:w*.83,.52,alongX?d*.83:.25);
+   b(c,x+(alongX?0:w*.4),.88,z+(alongX?d*.4:0),alongX?w:.13,.45,alongX?.13:d);
+   break;
+ }
  case 'fence':{
    const alongX=w>=d,length=Math.max(w,d),spans=Math.ceil(length/2.7);
    for(let i=0;i<=spans;i++){const t=length*(i/spans-.5);b(c,x+(alongX?t:0),h/2,z+(alongX?0:t),.17,h,.19);}
