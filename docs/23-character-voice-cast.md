@@ -175,3 +175,75 @@ Recorded December 3, 2026 at 18:55 UTC in Chrome using native English Eleven v4 
 | Luis | Jeremy B | `btaSeNTVh1pGx4pjFzub` | Talks to the people around his patient at the clinic. |
 
 The 19.722-second mono Opus master measures −17.52 LUFS-I and −1.70 dBTP. Editing and metering used the source waveform without preview playback. Source MP3 SHA-256 `9a5256abcdecba1c0e495317fbace2f4a4b7329d1977618367cc7f121ee17c38`. Rebuild with `scripts/master-opening-voices.py --mission M11 SOURCE OUTPUT`.
+
+## Long events · LE01–LE15
+
+Recorded December 5, 2026, in Chrome using ElevenLabs Text to Speech in Dialogue mode: Eleven v4, English, 50% stability and 75% similarity, with auto-tag on every cue. Each cue was one generation. Mara and Kian keep their established voices. Every other role is new to this expansion and stays distinct within its event. Some performers recur across events whose casts never meet, and `Rhea` and `Sabine` each name two different people, cast separately. These castings have not yet been reviewed by the owner. Recording status, budget and the mastering chain are in the [VO brief](long-events/vo-and-dialogue.md#recording-status).
+
+| Event | Character (speaker label) | ElevenLabs performer | Voice ID |
+| --- | --- | --- | --- |
+| LE01–LE12 | Mara Venn (`Mara`) | Emma - Wry, Gritty Hero | `dmWfLQZJq7wNPv9WmtiM` |
+| LE13–LE15 | Kian (`Kian`) | Jesse - Animation Character, Friendly | `rLl4PSDTzX3VHL4wjSFI` |
+| LE01 | Lenora Vey (`Lenora`) | Sarah - Mature, Reassuring, Confident | `EXAVITQu4vr4xnSDxMaL` |
+| LE01 | Jonah Vey (`Jonah`) | Alexander-Clear - Warm and Youthful | `7uSWXMmzGnsyxZwYFfmK` |
+| LE01 | Garin Halden (`Garin`) | Severin - Powerful & Commanding | `ib8aaABAPZQpTo6hx8Jr` |
+| LE02 | Iona Morren (`Iona`) | Alessandra Grey - Bright, Warm & Real | `ZghUpjl7YBiyT1L4X9B7` |
+| LE02 | Basil Quade (`Basil`) | Jarnathan - Confident and Versatile | `c6SfcYrb2t09NHXiT80T` |
+| LE02 | Hester Dacre (`Hester`) | Ivanna - Sassy, Condescending and Clear | `gE0owC0H9C8SzfDyIUtB` |
+| LE02 | Teodor Brask (`Teodor`) | W. Clint Oxley | `fbIG6gEosVIM95R5qOna` |
+| LE02 | Anton Skell (`Anton`) | Callum - Husky Trickster | `N2lVS1w4EtoT3dr4eOWO` |
+| LE03 | Delia Fane (`Delia`) | Clara - Loud, Pushy and Energetic | `k9KXsQFJqzAoomTCOrJB` |
+| LE03 | Tamsin Rell (`Tamsin`) | Alice - Clear, Engaging Educator | `Xb7hH8MSUJpSbSDYk0k2` |
+| LE03 | Omar Pritt (`Omar`) | Kai - Clean, Modern, Global | `hfqsl1OMbiWsgPpht3el` |
+| LE04 | Celia Rusk (`Celia`) | Elise Hart - Warm, Clear & Engaging | `8fwYhwfiWkLjR4FKLHSQ` |
+| LE04 | Nuri Pell (`Nuri`) | Ember - Energetic, Confident Protagonist | `WtA85syCrJwasGeHGH2p` |
+| LE04 | Mads Olven (`Mads`) | Mark - Casual, Relaxed and Light | `1SM7GgM6IMuvQlz2BwM3` |
+| LE04 | Hookline collector (`Collector`) | Taras Vovk - Tactical Game NPC | `11JUpgNlQsWfppULB2T8` |
+| LE05 | Petra Lott (`Petra`) | Kira - Video Game, Bold & Cinematic | `W3C2vBPukr5b5jvoXhPK` |
+| LE05 | Mirek Dace (`Mirek`) | Rollin - Midwest US voice actor and narrator | `lh03wW2cCRf05ksqPizq` |
+| LE05 | Alden Saye (`Alden`) | Jeremy - Friendly Guy Next Door | `snODv2VnG1inLn1Ba0dk` |
+| LE06 | Rhea Toller (`Rhea`) | Matilda - Knowledgable, Professional | `XrExE9yKIg1WjnnlVkGX` |
+| LE06 | Pascal Nott (`Pascal`) | David - Deep, Southern, Cowboy | `0hh7H4ZVAtaGpm1VZyEN` |
+| LE06 | Dora Lusk (`Dora`) | Kristen - Natural, Upbeat and Focused | `dfeOmy6Uay63tNhyO99j` |
+| LE06 | Willem Eames (`Willem`) | Pablo Marshal - Easygoing and Lispy | `OhisAd2u8Q6qSA4xXAAT` |
+| LE06 | Lenny Paige (`Lenny`) | Roger | `CwhRBWXzGAHq8TQ4Fs17` |
+| LE07 | Miriam Keswick (`Miriam`) | Kristen - Warm, Corporate and Steady | `CvD6hF1BJzAFN428j1cO` |
+| LE07 | Agnes Tolliver (`Agnes`) | Mandi - Calm & Warm | `U99T7N2DMCzaCyEvzyD5` |
+| LE07 | Lyle Dray (`Lyle`) | Grandpa Spuds Oxley | `NOpBlnGInO9m6vDvFkFC` |
+| LE07 | Otto Brenn (`Otto`) | Grampa Werthers - Old & Cranky | `MKlLqCItoCkvdhrxgtLv` |
+| LE08 | Rhea Tern (`Rhea`) | Emma - Professional Commercial | `9HBoEQ8LqyvVZFYDodnr` |
+| LE08 | Galen Voss (`Galen`) | Chris | `iP95p4xoKVk53GoZ742B` |
+| LE08 | Orla Flint (`Orla`) | Lauren - Friendly, Comforting and Soft | `DODLEQrClDo8wCz460ld` |
+| LE08 | The intermediary (`Intermediary`) | Adam - Dominant, Firm | `pNInz6obpgDQGcFmaJgB` |
+| LE09 | Esther Mott (`Esther`) | Carol - Relatable, Real, Cool, Senior | `5u41aNhyCU6hXOcjPPv0` |
+| LE09 | Sabine Merrit (`Sabine`) | Lily - Velvety Actress | `pFZP5JQG7iQjIQuC4Bku` |
+| LE09 | Lotte Brandt (`Lotte`) | Laura - Enthusiast, Quirky Attitude | `FGY2WhTYpPnrIDTdsKH5` |
+| LE09 | Arlo Cates (`Arlo`) | Daniel - Steady Broadcaster | `onwK4e9ZLuTAKqWW03F9` |
+| LE09 | Linus Garrow (`Linus`) | George | `JBFqnCBsd6RMkjVDRZzb` |
+| LE09 | Femi Adeyemi (`Femi`) | Michael - Soft-Spoken and Meditative | `x2zJGVIS9prXpHRMJWFn` |
+| LE09 | Cass Whitlow (`Cass`) | Sarah - Mature, Reassuring, Confident | `EXAVITQu4vr4xnSDxMaL` |
+| LE10 | Veda Hask (`Veda`) | Ivanna - Expressive, Articulate and Bold | `4NejU5DwQjevnR6mh3mb` |
+| LE10 | Grant Orsell (`Grant`) | Russ – Deep, Smooth and Articulate | `HKFOb9iktHA85uKXydRT` |
+| LE10 | Tavian Fen (`Tavian`) | Matt Landon - Steady and Cheerful | `AiVXo6AkAsMPEX0qNgmP` |
+| LE11 | Sabine Trask (`Sabine`) | Hope - Professional, Clear and Natural | `WZlYpi1yf6zJhNWXih74` |
+| LE11 | Nev Rowen (`Nev`) | Ryan - Trustworthy, Genuine, Natural | `bO5h0vChrZCBN2GYUhC5` |
+| LE11 | Edgar Kest (`Edgar`) | Walter - Serious News Anchor | `9ZbFvrGBxO3uSmsw6wdI` |
+| LE11 | Ilse Varga (`Ilse`) | Kristen - Warm, Corporate and Steady | `CvD6hF1BJzAFN428j1cO` |
+| LE11 | Lidia Kowal (`Lidia`) | Mandi - Calm & Warm | `U99T7N2DMCzaCyEvzyD5` |
+| LE11 | Ruben Salas (`Ruben`) | River | `SAz9YHcvj6GT2YYXdXww` |
+| LE11 | Tamar Oyelaran (`Tamar`) | Ayla - Bubbly, Cute & Expressive | `b8JMPeNuVrqqWExQc8e9` |
+| LE12 | Mavis Dorr (`Mavis`) | Cruella - Dangerously charming | `WMKg7TxPpPWCryaXE42r` |
+| LE12 | Felix Hume (`Felix`) | Joseph Ortman - Deep & Raspy | `TTyZrDYo6LQowrH8mixJ` |
+| LE12 | Claudia Rane (`Claudia`) | Ember - Energetic, Confident Protagonist | `WtA85syCrJwasGeHGH2p` |
+| LE13 | Cora Fenwick (`Cora`) | Iris - Warm, Intimate & Narrative | `tSFrmifcoKA2lXImR5MW` |
+| LE13 | Joss Fenwick (`Joss`) | Liam | `TX3LPaxmHKxFdv7VOQHJ` |
+| LE13 | Edwin Shaw (`Edwin`) | Will - Relaxed Optimist | `bIHbv24MWmeRgasZH58o` |
+| LE13 | Ruth Calder (`Ruth`) | Carol - Relatable, Real, Cool, Senior | `5u41aNhyCU6hXOcjPPv0` |
+| LE14 | Etta Brill (`Etta`) | Kira - Video Game, Bold & Cinematic | `W3C2vBPukr5b5jvoXhPK` |
+| LE14 | Bram Coe (`Bram`) | Joe - Confident Idiot | `qA5SHJ9UjGlW2QwXWR7w` |
+| LE14 | Hollis Beck (`Hollis`) | Brian | `nPczCjzI2devNBz1zQrb` |
+| LE14 | Yara Dent (`Yara`) | Alessandra Grey - Bright, Warm & Real | `ZghUpjl7YBiyT1L4X9B7` |
+| LE14 | Dot Ainsley (`Dot`) | Carol - Relatable, Real, Cool, Senior | `5u41aNhyCU6hXOcjPPv0` |
+| LE15 | Dev Ravel (`Dev`) | Evan - Calm, Grounded & Reflective | `TWutjvRaJqAX89preB4e` |
+| LE15 | Marta Quill (`Marta`) | Lauren - Friendly, Comforting and Soft | `DODLEQrClDo8wCz460ld` |
+| LE15 | Odile Senn (`Odile`) | Emma - Professional Commercial | `9HBoEQ8LqyvVZFYDodnr` |

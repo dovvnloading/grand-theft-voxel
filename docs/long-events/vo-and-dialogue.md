@@ -1,12 +1,12 @@
 # Long events: dialogue and future VO preparation
 
-**Status:** proposed writing and production brief; all LE dialogue is unrecorded.
+**Status:** writing and production brief. LE01 is recorded and plays in game; LE02–LE07 are being recorded; LE08–LE15 are unrecorded. See [Recording status](#recording-status).
 
 **Scope:** LE01–LE15, exactly three playable chapters each, targeting 30–45 minutes of active play per story.
 
 **Read with:** [event catalog](README.md), [event specifications](events/), [implementation plan](implementation-plan.md), [current-system inspection](current-systems.md).
 
-This brief specifies conversation purposes, guards and interruption recovery. Scratch lines are unapproved. No audio, casting assignments or measured timings exist for these cues. Event specifications own plot and consequences; reconcile changes before recording.
+This brief specifies conversation purposes, guards and interruption recovery. The scratch anchors below predate implementation; the recorded text is the implemented script in [`script.ts`](../../game/long-events/script.ts). Recorded cues, castings and measured timings are listed under [Recording status](#recording-status). Event specifications own plot and consequences; reconcile changes before recording.
 
 ## Conversation contract
 
@@ -67,11 +67,27 @@ Every additional terminal key in an event specification also requires `end.<key>
 
 ## Casting and production
 
-All contacts are adults; new performers are **casting pending**. Event specifications supply names; stable roles remain separate. Protagonists retain established casting, never unrelated pedestrian clips. Any returning campaign contact requires continuity guards. [Established cast](../23-character-voice-cast.md).
+All contacts are adults. New performers were cast for the December 5, 2026 recording and **await owner review** ([long-event cast](../23-character-voice-cast.md#long-events--le01le15)). Event specifications supply names; stable roles remain separate. Protagonists retain established casting, never unrelated pedestrian clips. Any returning campaign contact requires continuity guards. [Established cast](../23-character-voice-cast.md).
 
 Audition contrasting rhythms, never accents as morality. Start with 35–60 performed turns per ordinary route plus alternatives; refine through caption-first play. Record after branches stabilize. Separate essential facts from optional color so cuts preserve comprehension.
 
 Record coherent exchanges together and short reactions separately. Later manifests distinguish approved text, selected take, measured boundaries and provenance. [Night Work production](../36-night-work-audio.md) supplies a spatial reference; its measurements do not describe this expansion. Every motif below has a visual equivalent. No clue depends exclusively on hearing.
+
+## Recording status
+
+| Event | Recorded cues | Mastered audio | Status |
+| --- | --- | --- | --- |
+| LE01 — The Funeral Tax | 49 of 49 | 5 min 33 s in 49 files | In game |
+| LE02–LE07 | in progress | — | Recording in order |
+| LE08–LE15 | 0 | — | Not recorded; see budget below |
+
+**Method.** Each cue is one Eleven v4 generation in Dialogue mode, with every spoken turn of the cue in a single request, so replies keep their timing. Auto-tag was pressed for every cue. The recorder then compared the letters of each line with the script and kept the tags only when the words were unchanged; after two failed attempts it generated the cue from the untagged script (three LE01 cues). The recorder re-checks each turn's text and voice ID in the editor before generating, against the [cast](../23-character-voice-cast.md#long-events--le01le15). Both variations of every generation are kept in `artifacts/audio/raw/elevenlabs/vo-long-events/` (gitignored), with the tagged text in `takes.json`.
+
+**Mastering.** [`master-long-events.py`](../../scripts/master-long-events.py) keeps the first variation unless it fails the pacing or dead-air check and the second passes. It trims each take, normalizes it to −17 LUFS integrated, limits true peak to −1 dBTP measured on the decoded Opus file, and writes 48 kHz mono Opus at 64 kbps to `public/audio/long-events/`. Turn boundaries come from the pauses between speakers and are written to [`voice-manifest.ts`](../../game/long-events/voice-manifest.ts). Captions then follow playback time.
+
+**Checks.** For every mastered event: decoded loudness and true peak; turn counts and contiguity against the spoken lines in the script; pitch and timbre consistency per speaker across the event. LE01 measures −17.0 to −17.3 LUFS with peaks at or below −1.17 dBTP. One shouted LE01 line, `le01.shared.pursuit`, reads as ambiguous on timbre; both variations agree, so it stays.
+
+**Budget.** ElevenLabs bills each character sent, audio tags included; auto-tag adds about 37% on these scripts. LE01 used about 5,700 credits. LE08–LE15 need about 73,800 credits, which the account will not hold once LE02–LE07 are done.
 
 ## LE01 — The Funeral Tax
 
