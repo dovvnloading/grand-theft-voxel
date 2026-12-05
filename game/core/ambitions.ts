@@ -20,6 +20,8 @@ const PACE = Object.freeze({
   lineSettle: .7,
   /** A line that will not come stops; holding on this long, or letting go, lets the others speak. */
   falterHold: 1.6, falterRelease: .45,
+  /** The courtyard bill is read from the street outside Saint Electric, not from the next block. */
+  billSight: 20,
 });
 
 /** World time of the next booking: a later city morning, never minutes away. */
@@ -312,7 +314,7 @@ export function ambitionBillSeen(s: GameState): string | null {
   const record = s.rare.records.M14;
   if (!record?.text.billName || !record.leftSite || s.rare.active) return null;
   const state = record.completed ? 'regular' : record.episode >= 2 ? record.text.billName === 'first' ? 'first' : 'both' : null;
-  if (!state || record.flags[`bill:${state}`] || rareDistance(rarePlayer(s), SITES.M14.meeting) > definition('M14').radius) return null;
+  if (!state || record.flags[`bill:${state}`] || rareDistance(rarePlayer(s), SITES.M14.meeting) > PACE.billSight) return null;
   record.flags[`bill:${state}`] = true;
   return AMBITION_BILL[state];
 }
