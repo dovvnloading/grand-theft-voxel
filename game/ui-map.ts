@@ -25,6 +25,8 @@ import { nightView } from './core/night-work';
 import { nightAvailable } from './core/night-director';
 import { crimeActor, crimeMapMarkers } from './core/city-crime';
 import { streetRaceView } from './core/street-racing';
+import { industrialOffers, industrialView } from './core/industrial';
+import { INDUSTRIAL_SITES } from './industrial-world';
 import { HELIPADS, helipadStatus } from './helicopter-content';
 
 import { HOME, hasHomeKeys } from './safehouse';
@@ -167,13 +169,25 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     const end = route.at(-1)!;
     mapSign('diamond', x(end.x), z(end.z), 19, '#ff98af');
   }
+  // Public work boards list only jobs whose prerequisites are met.
+  const workSites = new Set(industrialOffers(state).map(mission => mission.siteId));
+  if (state.protagonists.active === 'mara') for (const id of workSites) {
+    const site = INDUSTRIAL_SITES[id as keyof typeof INDUSTRIAL_SITES];
+    if (!site || !full && Math.hypot(site.board.x - p.x, site.board.z - p.z) > span) continue;
+    mapSign('repair', x(site.board.x), z(site.board.z), full ? 16 : 19, '#e5bd77');
+  }
+  const work = industrialView(state);
+  if (state.industrial.active && work) for (const target of work.targets) {
+    if (target.status === 'spent') continue;
+    mapSign('diamond', x(target.x), z(target.z), full ? 13 : 17, target.status === 'choice' ? '#a3d7d2' : '#e5bd77');
+  }
   // The director reveals a meet through proximity, never through opening the atlas.
   const racing = streetRaceView(state);
   const racingDescription = racing ? !racing.run ? `${racing.definition.title}, discovered night meet.`
     : racing.run.phase === 'escape' ? `${racing.definition.title}. The race has ended. Exclamation marks identify hostile rival cars.`
       : racing.run.phase === 'finished' ? `${racing.definition.title}. ${racing.result ? 'Official result recorded.' : 'Official timing pending.'}`
         : `${racing.definition.title}. Position ${racing.position} of ${racing.total}. Next gate ${(racing.run.passed % racing.definition.route.length) + 1} of ${racing.definition.route.length}. Numbered circles identify rivals by place.` : '';
-  const mapLabel = `${full ? 'City street atlas. H marks Hospital Helipad and Harbor Heliport' : 'Streets near your position'}. ${racingDescription || 'Current objective route shown.'}`;
+  const mapLabel = `${full ? 'City street atlas. H marks Hospital Helipad and Harbor Heliport. Ochre work symbols mark industrial dispatch boards' : 'Streets near your position'}. ${state.industrial.active && work ? work.title + '. ' + work.stage : racingDescription || 'Current objective route shown.'}`;
   if (canvas.getAttribute('aria-label') !== mapLabel) canvas.setAttribute('aria-label', mapLabel);
   if (racing) {
     const race = racing.definition, run = racing.run;

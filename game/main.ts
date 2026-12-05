@@ -80,6 +80,8 @@ import { districtAt } from './city-content';
 import { climateAt, climateLevel, SEASONS, stormPulse, surfaceLevel, WEATHER, windAt } from './climate';
 import { version } from '../package.json';
 import { streetRaceDefinition } from './street-racing-content';
+import { industrialAvailable, industrialOffers, industrialOperating, trackIndustrial } from './core/industrial';
+import { industrialMission } from './industrial-content';
 
 const SETTINGS_KEY = 'low-water:settings:v1';
 const root = document.querySelector<HTMLElement>('#app')!;
@@ -268,7 +270,7 @@ function inventoryNeedsSave(): boolean {
   if (state.yard) return false;
   return JSON.stringify(state.lottery) !== storedLottery || JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
     holdupReceipt() !== storedHoldupReceipt || !!activeVehicle(state)?.flight && !checkpointTravelReason(state) ||
-    state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
+    state.industrial.active !== null || state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
     state.rare.active !== null || state.rare.revision !== storedRareRevision || state.wardrobe.revision !== storedWardrobeRevision || state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
     state.time - storedSupplyTime > 1 && Object.keys(state.arsenal.restockAt).length > 0;
 }
@@ -276,7 +278,7 @@ function saveCheckpoint(): boolean {
   if (state.yard && !state.retaliation) return false;
   inventorySaveAt = performance.now();
   try {
-    if (state.lottery.vacation.trip || state.racing.active || state.businesses.active || state.rare.active || !checkpointTravelReason(state)) captureCheckpoint(state, WORLD);
+    if (state.lottery.vacation.trip || state.industrial.active || state.racing.active || state.businesses.active || state.rare.active || !checkpointTravelReason(state)) captureCheckpoint(state, WORLD);
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
     checkpointSavePending = false;
     if (state.retaliation && traceCheckpoints) performance.measure('m11.checkpoint.' + state.retaliation.stage, { start: inventorySaveAt });
@@ -319,6 +321,7 @@ function applySettings(next: Settings): void {
 }
 
 function setArsenal(open: boolean): void {
+  if (open && industrialOperating(state)) return;
   if (open && (!started || ui.screen !== 'game' || state.player.vehicleId || state.safehouse.inside || state.venue || state.lottery.vacation.trip || state.recoveryTimer > 0)) return;
   input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined;
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
@@ -328,6 +331,7 @@ function setArsenal(open: boolean): void {
 }
 
 function screen(next: Screen): void {
+  if (started && industrialOperating(state) && next === 'armory') { ui.notify('Leave the gantry controls before opening the locker.', 'INDUSTRIAL WORK', 5); return; }
   if (started && state.lottery.vacation.trip && ['armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'radio'].includes(next)) {
     ui.notify('Return to Vesper Bay before using city services.', 'ON HOLIDAY', 5); return;
   }
@@ -341,7 +345,7 @@ function screen(next: Screen): void {
   if (next !== 'settings' && input.onBinding) { input.onBinding = null; ui.updateSettings(settings); }
   input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined; ui.setScreen(next); input.enabled = next === 'game';
   input.inVehicle = !!state.player.vehicleId;
-  input.continuousCommand = state.rare.active?.id === 'K03';
+  input.continuousCommand = industrialOperating(state) || state.rare.active?.id === 'K03';
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
   audio.setPaused(next !== 'game');
   if (next === 'game') { startAudio(); carRadio.wake(); }
@@ -445,11 +449,18 @@ function openClothingStore(id: string): void {
   startAudio(); audio.store('door');
 }
 
+function clearIndustrialRoute(): void {
+  if (!state.industrial.tracked || !trackIndustrial(state, null)) return;
+  if (state.checkpoint.industrial) state.checkpoint.industrial.tracked = null;
+  checkpointSavePending = true;
+}
+
 function routeToClothingStore(id?: string): void {
   const store = clothingStore(id);
   if (!started || !store || state.yard) return;
   const reason = storeRouteReason(state);
   if (reason) { ui.notify(reason, store.name.toUpperCase(), 6); return; }
+  clearIndustrialRoute();
   ui.routeToHelipad();
   ui.storeWaypoint = store; ui.locker.waypoint = undefined; state.venueWaypoint = null;
   state.trackHome = false; state.city.trackedContractId = null;
@@ -466,6 +477,7 @@ function routeToWeaponStore(id?: string): void {
   const branch = id ? branches.find(item => item.id === id) : [...branches].sort((a, b) =>
     Math.hypot(a.position.x - state.player.x, a.position.z - state.player.z) - Math.hypot(b.position.x - state.player.x, b.position.z - state.player.z))[0];
   if (!branch) return;
+  clearIndustrialRoute();
   ui.routeToHelipad();
   ui.storeWaypoint = branch; ui.locker.waypoint = undefined; state.venueWaypoint = null;
   state.trackHome = false; state.city.trackedContractId = null;
@@ -496,6 +508,7 @@ function handleAction(action: string, value?: string): void {
     if (!started || !state.lottery.vacation.vouchers || state.lottery.vacation.trip) return;
     const routeReason = storeRouteReason(state);
     if (routeReason) { ui.notify(routeReason.replace(/a store|the store/g, 'the ferry'), 'HOLIDAY ROUTE', 7); return; }
+    clearIndustrialRoute();
     ui.routeToHelipad(); ui.storeWaypoint = undefined; ui.locker.waypoint = undefined;
     state.venueWaypoint = 'saltwind-departure'; state.trackHome = false; state.city.trackedContractId = null;
     if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
@@ -532,6 +545,7 @@ function handleAction(action: string, value?: string): void {
     const reason = storeRouteReason(state);
     if (reason) { ui.notify(reason.replace(/\bstore\b/g, 'helipad'), 'FLIGHT ROUTE', 6); return; }
     if (!ui.routeToHelipad(pad.id)) return;
+    clearIndustrialRoute();
     ui.storeWaypoint = undefined; ui.locker.waypoint = undefined; state.venueWaypoint = null;
     state.trackHome = false; state.city.trackedContractId = null;
     if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
@@ -563,6 +577,7 @@ function handleAction(action: string, value?: string): void {
     if (!started || !venue) return;
     const reason = venueAccessReason(state, true) ?? venueEntryReason(state, venue);
     if (reason) { ui.notify(reason, 'OPEN DOORS', 6); return; }
+    clearIndustrialRoute();
     ui.routeToHelipad();
     state.venueWaypoint = venue.id;
     ui.storeWaypoint = undefined; ui.locker.waypoint = undefined;
@@ -640,6 +655,7 @@ function handleAction(action: string, value?: string): void {
         return;
       }
       state.businesses.trackedId = business.id; state.businesses.revision++;
+      clearIndustrialRoute();
       ui.routeToHelipad();
       state.trackHome = false; state.city.trackedContractId = null; ui.locker.waypoint = undefined; ui.storeWaypoint = undefined; state.venueWaypoint = null;
       saveCheckpoint(); screen('game'); return;
@@ -651,6 +667,7 @@ function handleAction(action: string, value?: string): void {
       ui.showBusinesses(state, business.id); return;
     }
     if (command === 'start' || command === 'repeat' || command === 'retry') {
+      clearIndustrialRoute();
       ui.routeToHelipad();
       state.trackHome = false; state.city.trackedContractId = null; ui.locker.waypoint = undefined; ui.storeWaypoint = undefined; state.venueWaypoint = null;
       completionPending = null; ui.clearDialogue();
@@ -661,6 +678,7 @@ function handleAction(action: string, value?: string): void {
     return;
   }
   if (ui.screen === 'map' && action === 'home-route') {
+    clearIndustrialRoute();
     ui.routeToHelipad();
     state.trackHome = !state.trackHome; state.venueWaypoint = null;
     if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
@@ -674,6 +692,7 @@ function handleAction(action: string, value?: string): void {
     if (action === 'supply-route') {
       const lead = supplyLead(state, ui.locker.selected);
       if (!lead.site) return;
+      clearIndustrialRoute();
       ui.routeToHelipad();
       ui.locker.waypoint = ui.locker.waypoint === lead.site ? undefined : lead.site;
       ui.storeWaypoint = undefined; state.venueWaypoint = null;
@@ -742,6 +761,18 @@ function handleAction(action: string, value?: string): void {
     if (station) { tuneRadio(station.id); screen('game'); }
   }
   if (action === 'protagonist-switch') changeProtagonist();
+  if (started && (action === 'industrial-next' || action === 'industrial-track' || action === 'industrial-clear')) {
+    if (action !== 'industrial-clear' && !industrialAvailable(state)) { ui.notify('Finish the current activity, step outside and lose the heat before taking a work route.', 'INDUSTRIAL WORK', 6); return; }
+    const offers = industrialOffers(state);
+    const id = action === 'industrial-clear' ? null : action === 'industrial-track' ? value ?? null : offers.find(job => !job.repeatable)?.id ?? offers[0]?.id ?? null;
+    if (trackIndustrial(state, id)) {
+      ui.routeToHelipad(); ui.locker.waypoint = undefined; ui.storeWaypoint = undefined;
+      state.trackHome = false; state.venueWaypoint = null; state.city.trackedContractId = null; state.businesses.trackedId = null;
+      captureCheckpoint(state, WORLD); saveCheckpoint(); screen('game');
+      ui.notify(id ? `${industrialMission(id)?.title} · drive to the work board and sign on foot.` : 'Industrial route cleared.', 'INDUSTRIAL WORK', 7);
+    }
+  }
+  if (action === 'industrial-leave' && leaveCurrentActivity(state, WORLD)) { ui.clearDialogue(); saveCheckpoint(); screen('game'); }
   if ((action === 'rare-leave' || action === 'race-leave') && leaveCurrentActivity(state, WORLD)) { audio.clearRacing(); ui.clearDialogue(); saveCheckpoint(); screen('game'); }
   if (action === 'recover') { stopCapture('Checkpoint restored'); audio.clearRacing(); audio.theme?.clear(); if (state.rare.active || state.racing.active) leaveCurrentActivity(state, WORLD); resetCheckpoint(state, WORLD, true); resumeInventory(); syncHeldWeapon(); renderer.snapToPlayer(state); completionPending = null; ui.clearDialogue(); screen('game'); }
   if (action === 'skip-line') ui.skipLine();
@@ -884,6 +915,23 @@ function handleEvent(event: GameEvent): void {
     return;
   }
   if (event.key.startsWith('race_pay_')) return;
+  if (event.key.startsWith('industrial_')) {
+    if (event.key === 'industrial_line' && event.text) {
+      ui.queueDialogue([{ speaker: event.speaker ?? 'DISPATCH', text: event.text }]); radioPriority = Math.max(radioPriority, 4); return;
+    }
+    if (event.key === 'industrial_checkpoint') { saveCheckpoint(); return; }
+    if (event.key === 'industrial_started') {
+      ui.routeToHelipad(); ui.locker.waypoint = undefined; ui.storeWaypoint = undefined;
+      state.trackHome = false; state.venueWaypoint = null; state.city.trackedContractId = null; state.businesses.trackedId = null;
+      completionPending = null; audio.play('interact'); saveCheckpoint();
+    }
+    if (event.key === 'industrial_completed') { questSuccessSound(); audio.play('cash'); saveCheckpoint(); }
+    if (event.key === 'industrial_failed') { audio.play('fail'); saveCheckpoint(); }
+    if (event.key === 'industrial_load_latched' || event.key === 'industrial_load_released' || event.key === 'industrial_load_landed') audio.play('metal-impact', 0, event.x === undefined || event.z === undefined ? undefined : { x: event.x, z: event.z });
+    if (event.key === 'industrial_handled') audio.play('interact');
+    if (event.text && event.key !== 'industrial_stage') ui.notify(event.text, industrialMission(event.ref ?? '')?.title.toUpperCase() ?? 'INDUSTRIAL WORK', event.key === 'industrial_completed' ? 9 : 6);
+    return;
+  }
   if (event.key.startsWith('racing_')) {
     if (event.key === 'racing_checkpoint') { saveCheckpoint(); return; }
     const definition = event.ref ? streetRaceDefinition(event.ref) : undefined;
@@ -1450,7 +1498,7 @@ function frame(now: number): void {
   }
   const equipped = state.arsenal.equipped;
   input.driveBy = !input.inHelicopter && equipped !== 'unarmed' && !!WEAPONS[equipped].oneHanded;
-  input.continuousCommand = state.rare.active?.id === 'K03';
+  input.continuousCommand = industrialOperating(state) || state.rare.active?.id === 'K03';
   const till = holdupStatus(state, WORLD);
   input.holdupControls = started && ui.screen === 'game' && !arsenal.opened && !!till?.canHold;
   const sampled = input.sample(); pendingInteract ||= sampled.interact;

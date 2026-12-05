@@ -42,6 +42,9 @@ import { yardFloorFor } from '../retaliation-rate';
 import { activeProtagonist } from '../protagonists';
 import { RareEventSet, rareActor, rareAppearance, dressRareActor, poseRareActor, updateRareActorEquipment } from './rare-events';
 import { StreetRacingSet } from './street-racing';
+import { createIndustrialSet } from './industrial';
+import { industrialActor, industrialOperating, industrialView } from '../core/industrial';
+import { INDUSTRIAL_CRANE } from '../industrial-world';
 import { ViolenceEffects, type BloodIntensity } from './violence-effects';
 import { VehicleEffects } from './vehicle-effects';
 import { HelicopterEffects, poseHelicopter } from './helicopters';
@@ -188,6 +191,7 @@ export class GameRenderer {
   private peopleProps = createNightProps(this.scene,true);
   private rareProps = new RareEventSet(this.scene);
   private racingProps = new StreetRacingSet(this.scene);
+  private industrialProps: ReturnType<typeof createIndustrialSet>;
   private crimeProps = createCrimeProps(this.scene, model => this.lighting.apply(model));
   private storyContacts = new Map<keyof typeof CAMPAIGN_CONTACTS, THREE.Group>();
   private encounterActors = new Map<string, EncounterView>();
@@ -232,6 +236,7 @@ export class GameRenderer {
     this.homeFrontage = new SafehouseFrontage(this.scene,this.homeArt);
     this.venueFrontages = new VenueFrontages(this.scene);
     this.lighting = new CityLighting(this.scene, this.renderer, this.surfaceUniforms);
+    this.industrialProps = createIndustrialSet(this.scene, model => this.lighting.apply(model));
     this.violenceEffects = new ViolenceEffects(this.scene, WORLD);
     this.vehicleEffects = new VehicleEffects(this.scene, WORLD);
     this.helicopterEffects = new HelicopterEffects(this.scene);
@@ -384,11 +389,12 @@ export class GameRenderer {
     const rare = rareActor(state, actor.id);
     const crime = rare ? undefined : crimeActor(state, actor.id);
     const crimeLook = crime && crimeAppearance(crime, actor.id);
-    const cast = rare ?? (incident ? storyActor(actor.id) ?? nightActor(state, actor.id) : undefined);
+    const industrial = industrialActor(state, actor.id);
+    const cast = rare ?? industrial ?? (incident ? storyActor(actor.id) ?? nightActor(state, actor.id) : undefined);
     const patrol = !!actor.pursuit?.carId;
     const docker = !!state.yard && actor.id.startsWith('m11-docker-');
     const dockWatch = actor.id.startsWith('m11-watch-');
-    const outfit = crimeLook?.variant ?? (dockWatch ? 'guard' : docker ? 'worker' : patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian');
+    const outfit = crimeLook?.variant ?? (industrial ? industrial.behavior === 'local' ? 'worker' : 'guard' : dockWatch ? 'guard' : docker ? 'worker' : patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian');
     const costume = rare ? rareAppearance(rare.event,rare.name) : cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
     const storyLook = actor.id.startsWith('story-') && cast ? storyCostume(cast.name) : undefined;
     const body = createCharacterMesh(crime?.color ?? storyLook?.[0] ?? cast?.color ?? (docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin);
@@ -486,7 +492,7 @@ export class GameRenderer {
       view.indicator.material.color.setHex(responder ? 0x8fb4e6 : hostile ? alert || aiming ? 0xf26a4b : 0x8fb4e6 : COMPANION_MARKER);
       view.indicator.rotation.z = !hostile && actor.mode === 'waiting' ? Math.PI : 0;
       view.warning.visible = actor.mode === 'windup' && (!crime || crime.revealed); view.warning.rotation.z = -heading;
-      const committed = incidentHostile && actor.mode === 'windup' && actor.actionTimer <= .32 && nightActor(state,actor.id)?.behavior === 'bruiser';
+      const committed = incidentHostile && actor.mode === 'windup' && actor.actionTimer <= .32 && (industrialActor(state,actor.id) ?? nightActor(state,actor.id))?.behavior === 'bruiser';
       view.warning.material.color.setHex(aiming || committed ? 0xffa193 : 0xf06b50);
       view.warning.scale.setScalar(committed ? 1.08 : .75 + (1 - Math.min(1, actor.actionTimer / windupDuration)) * .25);
       view.cone.visible = guard && !['stunned', 'retreat', 'downed'].includes(actor.mode);
@@ -550,7 +556,7 @@ export class GameRenderer {
     this.animals.clear();
     this.nightProps.clear(); this.peopleProps.clear(); this.rareProps.clear();
     for (const [id,view] of this.encounterActors) {
-      if (view.nightId || id.startsWith('rare-')) { disposeModel(view.group); this.encounterActors.delete(id); }
+      if (view.nightId || id.startsWith('rare-') || id.startsWith('industrial-')) { disposeModel(view.group); this.encounterActors.delete(id); }
     }
     this.weapons.clear();
     this.tracks.clear();
@@ -957,9 +963,10 @@ export class GameRenderer {
     this.city.update(dt, time, this.reducedMotion || this.reducedFlashes, state.campaign.yardProtected, state.campaign.testGate === SHOP_RETURN || state.campaign.testBest > 0, yardRepairRate(state)===15);
     const displayedAltitude = vehicle?.flight ? Math.max(0, displayedPosition.y - .18) : 0;
     if (titleMode) this.desiredFocus.set(11 + (this.reducedMotion ? 0 : Math.sin(time * .035) * 3), 0, 5 + (this.reducedMotion ? 0 : Math.cos(time * .04) * 2));
+    else if (industrialOperating(state)) this.desiredFocus.set((INDUSTRIAL_CRANE.bounds.minX + INDUSTRIAL_CRANE.bounds.maxX) / 2, 0, (INDUSTRIAL_CRANE.bounds.minZ + INDUSTRIAL_CRANE.bounds.maxZ) / 2);
     else this.desiredFocus.set(pos.x + (vehicle?.vx ?? 0) * .48, displayedAltitude * .70, pos.z + (vehicle?.vz ?? 0) * .48);
     this.focus.lerp(this.desiredFocus, 1 - Math.exp(-(titleMode ? .7 : this.reducedMotion ? 12 : 4.3) * dt));
-    this.viewHeight = damp(this.viewHeight, titleMode ? 180 : this.streetViewHeight(!!vehicle, speed) + displayedAltitude * .32, 2.6, dt);
+    this.viewHeight = damp(this.viewHeight, titleMode ? 180 : industrialOperating(state) ? Math.max(64, this.streetViewHeight(false, 0)) : this.streetViewHeight(!!vehicle, speed) + displayedAltitude * .32, 2.6, dt);
     const depth = titleMode ? 96 : displayedAltitude > 4 ? 78 : streetCameraDepth(displayedPosition, countyOpen(state)?openCountyWorld(WORLD):WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
     this.cameraDepth = Math.min(depth, damp(this.cameraDepth, depth, 2.2, dt));
     const shake = this.reducedMotion ? 0 : this.shake;
@@ -978,6 +985,7 @@ export class GameRenderer {
     this.peopleProps.update(state, this.focus, titleMode, this.reducedMotion, dt);
     this.rareProps.update(state,this.focus,titleMode,this.reducedMotion,this.viewHeight/Math.max(1,this.container.clientHeight),this.camera);
     this.racingProps.update(state, this.focus, titleMode || !!state.yard);
+    this.industrialProps.update(industrialView(state), this.focus, this.bloodIntensity, this.reducedMotion, titleMode || !!state.yard || !!state.safehouse.inside || !!state.venue);
     this.crimeProps.update(state, titleMode || !!state.yard);
     this.updateStoryContacts(state);
     this.updateEncounterActors(state, dt, alpha, titleMode);
@@ -1096,7 +1104,7 @@ export class GameRenderer {
     this.violenceEffects.dispose();
     this.vehicleEffects.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();
-    this.streetLife.dispose(); this.activityMarkers.dispose(); this.nightProps.dispose(); this.peopleProps.dispose(); this.rareProps.dispose(); this.racingProps.dispose(); this.crimeProps.dispose(); this.weapons.dispose();
+    this.streetLife.dispose(); this.activityMarkers.dispose(); this.nightProps.dispose(); this.peopleProps.dispose(); this.rareProps.dispose(); this.racingProps.dispose(); this.industrialProps.dispose(); this.crimeProps.dispose(); this.weapons.dispose();
     this.animals.dispose();
     this.storyContacts.forEach(disposeModel); this.storyContacts.clear();
     this.chapterContacts.forEach(disposeModel); this.chapterContacts.clear();

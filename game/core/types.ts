@@ -247,6 +247,7 @@ export interface GameEvent {
   };
 }
 export interface Objective {
+  industrial?: string;
   business?: import('../business-types').BusinessId;
   mission?: 'M11';
   crime?: number;
@@ -262,6 +263,8 @@ export interface VehicleSnapshot extends Vec2 {
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  /** Industrial work resumes at the current stage's safe setup. */
+  industrial?: import('../industrial-types').IndustrialProgress;
   /** Additive receipts, allowance, prize ownership and an optional island visit. */
   lottery?: import('../lottery').LotteryProgress;
   animalInjury?: import('./animal-injuries').AnimalInjuryState;
@@ -318,6 +321,7 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  industrial: import('../industrial-types').IndustrialState;
   lottery: import('../lottery').LotteryProgress;
   animalInjury: import('./animal-injuries').AnimalInjuryState;
   animals: import('./animals').AnimalWorldState;
