@@ -32,7 +32,7 @@ export function vehicleWheelLayout(car: { kind: VehicleKind; modelId?: string })
   const add = (x: number, z: number, radius: number, steering: VehicleWheelLocation['steering'], solid = false, two = false) => {
     result.push({ id: vehicleWheelId(x, z / l, axles, two), x, z, radius, steering, solid });
   };
-  if (body === 'helicopter' || body === 'tank') {
+  if (body === 'helicopter' || body === 'watercraft' || body === 'tank') {
     // Bogies run inside continuous tracks, not pneumatic road tires.
   } else if (body === 'motorcycle' || body === 'scooter') {
     add(0, -l * .35, .33, 'front', false, true); add(0, l * .35, .33, false, false, true);

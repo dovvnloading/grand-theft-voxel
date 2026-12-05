@@ -279,6 +279,47 @@ On *Public Nuisance*, a city complaint line starts charging by the call. An unde
 
 ## Controls and comfort
 
+### Living Waterfront: take the helm
+
+The water south of Breakwater is now a playable harbor, with seven distinct vessels,
+working skippers, leisure traffic and marine police. Walk to a marked landing on the
+southern quay and press **E** to board a nearby slow boat. The **Street atlas** shows
+the landings, vessels, channel buoys and a water route to your destination's nearest berth.
+
+| Vessel | Home landing | Character |
+| :--- | :--- | :--- |
+| **Needle 90 · Jet Ski** | Breakwater Slip | Quick acceleration, tight turns and a straddled riding position |
+| **Mako 24 · Speedboat** | Blue Hour Marina | Fast planing hull with a broad wake |
+| **Pelican 18 · Fishing Skiff** | Netters' Steps | Compact outboard fishing boat with a working skipper |
+| **Skipper 28 · Cabin Cruiser** | South Ferry Landing | Heavier leisure cruiser with cabin and passengers |
+| **Breakwater 32 · Workboat** | Brine Service Dock | Slow diesel harbor boat with substantial momentum |
+| **Beacon 26 · Rescue RIB** | Lifeboat Station | Responsive inflatable rescue launch |
+| **Vesper Marine · Interceptor** | Harbor Patrol | Fast police launch, also used by roaming marine units |
+
+**W/S** controls throttle and reverse, **A/D** turns the helm, and **Space** slows
+the hull. On a standard controller, use **RT/LT**, the **left stick** and **A**.
+The helm display shows speed in knots, heading and the nearest landing. Boats have
+their own water resistance, turning authority, reverse thrust and wave motion;
+their wakes, engine notes, occupants and navigation lights follow their actual movement.
+
+Slow below **6 knots** and press **E** (**Y** on a controller) to step ashore near a
+landing or enter the water offshore. Swim with **WASD**, hold **Shift** for faster
+strokes, and tread water to recover stamina. On a controller use the **left stick**
+and **A**. Press **E/Y** alongside a slow vessel to board, or by a landing to climb
+its ladder. Required companion extractions stay on the road; other following
+companions can wait safely ashore.
+
+Occupied civilian craft can be hijacked. The displaced skipper remains in the water
+and heads for a landing; the theft brings a marine response. Police launches patrol,
+pursue, hail and board stopped suspects, with armed escalation tied to serious wanted
+heat. Returning to the quay does not instantly end their search. Your acquired boats
+retain their identity, paint, condition and position through checkpoints, including
+an offshore save from the helm. Swimming uses the last safe checkpoint. The fleet
+retains up to **32 vessels**, including the seven authored landing boats. Further
+boats are clearly marked **Temporary use**: your active boat is still saved, while
+an abandoned temporary boat can be reclaimed once you leave the area. Existing
+retained boats are preserved, and marine police keep reserved response capacity.
+
 ### Helicopters and police air support
 
 Vesper Bay now has flyable Kestrel helicopters and armed police air support. Find the two permanent pickup locations under **Street atlas → Helicopters / Two landing sites**; both are marked **H** and accessible on foot:
@@ -404,6 +445,9 @@ Walk over a loose case or ammunition tin on foot. Use **E** at an authorized hea
 | Accelerate / brake / reverse | W / S | RT / LT |
 | Steer | A / D | Left stick |
 | Handbrake | Space | A |
+| Boat throttle / reverse and helm | W / S and A / D | RT / LT and left stick |
+| Water brake | Space | A |
+| Swim / fast stroke | WASD / Shift | Left stick / A |
 | Helicopter climb / descend | Space / C | A / B |
 | Helicopter hover brake | Shift | Click left stick |
 | Walk / sprint | WASD / Shift | Left stick / A |
