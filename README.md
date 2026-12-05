@@ -85,6 +85,16 @@ Thread an Aster hatchback through traffic, carry a load in a Union Panel, or fee
 
 **The old car is still on record.** Return to a reported vehicle and police can recognize it again. A witnessed switch or fresh crime can identify the new one. Changing cars does not erase wanted levels, make you invisible, or rewrite a scripted story escape. [Police descriptions, recognition and escape rules](docs/police-identification.md).
 
+### Emergency response: the city comes back for its people
+
+**An accident now has an aftermath.** Severely injured street residents and burning road vehicles can bring a real ambulance or fire engine. Dispatch sends a two-person crew through the existing traffic. Drivers make room for approaching sirens; the unit stops at a clear approach, and its crew gets out and walks to the scene.
+
+**Help has to arrive.** Medics treat surviving casualties at close range; fatal injuries stay fatal. Firefighters use a visible hose stream to suppress an actual vehicle fire. Extinguishing preserves the car's dents, damaged components and wreck state. The original eight-second escape window still applies, so a distant engine may arrive to a burning wreck.
+
+The nearby **City Services** slip and atlas show the real response and its progress. Working crews keep their warning lights on after silencing the siren, then pack up and depart. Blocked access, renewed violence, injured responders or a stolen service vehicle can interrupt the work. Calls and crews have fixed limits and respect the existing story scenes and checkpoint system.
+
+[Emergency response, scene behavior and implementation](docs/emergency-response.md)
+
 ### Bell Auto: keep a car worth coming back to
 
 **Build a personal collection, then make each car your own.** Bell Auto now offers a persistent garage with two included spaces and room to expand to six. Register an eligible civilian road car for **$150**, or buy one of six cars ranging from the **$950 Aster Hatch** to the **$6,200 Kestrel RS**. Stored cars wait for you; deployed cars keep their identity, fitted parts, damage and mileage.

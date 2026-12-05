@@ -51,6 +51,7 @@ import { RacingUI } from './ui-racing';
 import { RampageUI } from './ui-rampage';
 import { ContainmentUI } from './ui-containment';
 import { PoliceIdentificationUI } from './ui-police-identification';
+import { EmergencyResponseUI } from './ui-emergency-response';
 import { TrafficLawUI } from './ui-traffic-law';
 import { IndustrialUI } from './ui-industrial';
 import { worldClock } from './world-clock';
@@ -124,6 +125,7 @@ export class GameUI {
   private rampage: RampageUI;
   private containment: ContainmentUI;
   private policeIdentification: PoliceIdentificationUI;
+  private emergency: EmergencyResponseUI;
   private trafficLaw: TrafficLawUI;
   private industrial: IndustrialUI;
   private rail: RailUI;
@@ -171,6 +173,7 @@ export class GameUI {
     this.rampage = new RampageUI(root, () => this.onAction('rampage-leave'));
     this.containment = new ContainmentUI(root);
     this.policeIdentification = new PoliceIdentificationUI(root);
+    this.emergency = new EmergencyResponseUI(root);
     this.trafficLaw = new TrafficLawUI(root);
     this.industrial = new IndustrialUI(root);
     this.rail = new RailUI(root);
@@ -633,6 +636,7 @@ export class GameUI {
     this.rail.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     this.containment.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
     this.policeIdentification.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
+    this.emergency.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
     this.trafficLaw.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden,
       gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), gamepad ? 'X' : keyLabel(this.settings.bindings.command));
     if (this.bannerTime > 0 && this.screen === 'game') {
@@ -1173,5 +1177,5 @@ export class GameUI {
       li.append(document.createTextNode(entry.text), status); return li;
     }));
   }
-  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.containment.dispose(); this.policeIdentification.dispose(); this.trafficLaw.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
+  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.containment.dispose(); this.policeIdentification.dispose(); this.emergency.dispose(); this.trafficLaw.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
 }

@@ -1221,6 +1221,16 @@ function crownEvent(event: GameEvent): void {
 }
 
 function handleEvent(event: GameEvent): void {
+  if (event.key.startsWith('emergency_') && !event.impact && !event.shot && !event.effect) {
+    // Routine service calls do not steal the story's dialogue channel or save
+    // transient responders. Nearby dispatch notices use the existing pager.
+    if (event.text && event.x !== undefined && event.z !== undefined
+      && Math.hypot(event.x - state.player.x, event.z - state.player.z) < 140) {
+      ui.notify(event.text, 'CITY SERVICES', 5);
+      if (event.key === 'emergency_dispatched') audio.play('pager');
+    }
+    return;
+  }
   if ((event.key.startsWith('ca_') && event.key !== 'ca_shot') || event.key.startsWith('hx_')) { crownEvent(event); return; }
   if (event.key.startsWith('rampage_') && !event.shot && !event.impact && !event.effect) {
     if (['rampage_started', 'rampage_completed', 'rampage_failed', 'rampage_abandoned', 'rampage_offer', 'rampage_checkpoint'].includes(event.key)) saveCheckpoint();
@@ -1980,6 +1990,14 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
   const watercraft: MarineSound[] = [];
   const emergency: Partial<Record<EmergencyTone, { x: number; z: number }>> = {};
   const toneDistances: Record<EmergencyTone, number> = { ambulance: Infinity, fire: Infinity };
+  let serviceSpray: { x: number; z: number } | undefined, sprayDistance = Infinity;
+  for (const call of current.emergency?.incidents ?? []) for (const member of call.crew) {
+    if (member.action !== 'spray' || !member.sprayTarget) continue;
+    const actor = current.peds.find(ped => ped.id === member.actorId);
+    if (!actor || actor.health <= 0) continue;
+    const distance = (actor.x - listener.x) ** 2 + (actor.z - listener.z) ** 2;
+    if (distance < sprayDistance) { serviceSpray = actor; sprayDistance = distance; }
+  }
   const marinePaused = isDecember(current.regional?.finale);
   let patrol: { x: number; z: number } | undefined, patrolDistance = Infinity;
   for (const car of current.vehicles) {
@@ -1999,7 +2017,7 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
     }
     if (car === vehicle) continue;
     const dx = car.x - listener.x, dz = car.z - listener.z, distance = dx * dx + dz * dz;
-    if ((car.role === 'traffic' || car.driver === 'racer' || car.driver === 'mara' || car.driver === 'kian') && distance < 1764 && car.health > 0 && car.driver) {
+    if ((car.role === 'traffic' || car.role === 'emergency' || car.driver === 'racer' || car.driver === 'mara' || car.driver === 'kian') && distance < 1764 && car.health > 0 && car.driver) {
       const model = resolveVehicleModel(car);
       const large = engineFamilyFor(model) === 'heavy-diesel';
       const driver = car.driver === 'traffic' ? car.traffic : undefined;
@@ -2032,7 +2050,7 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
     listenerAltitude: vehicle?.flight?.altitude ?? 0,
     x: listener.x, z: listener.z, vehicleKind: vehicle?.kind, vehicleBody: rideBody(vehicle), vehicleHealth: vehicle?.health ?? 100,
     engineFamily: vehicle ? engineFamilyFor(resolveVehicleModel(vehicle)) : undefined,
-    patrol, emergency, traffic, sidewalkDensity, station: activeRadioStation().id,
+    patrol, emergency, serviceSpray, traffic, sidewalkDensity, station: activeRadioStation().id,
     musician, crowd: current.crowd, dialogueBusy: ui.dialogueBusy || current.recoveryTimer > 0 || quietActExchange(current),
     panic: count ? { count, x: px / count, z: pz / count } : undefined,
   };
@@ -2313,7 +2331,7 @@ function frame(now: number): void {
     },
     ...(current.regional?.act?.beat === 'walkOut' || preparationAfterTape ? {crowd:[]} : {}),
     ...(insideActRoom(listener) ? {crowd:[],traffic:[],patrol:undefined,panic:undefined,thunder:0,rain:0,wind:0,storm:0,blizzard:0,gust:0} : {}),
-    ...(current.safehouse.inside || current.venue || current.lottery.vacation.trip ? { crowd: [], traffic: [], patrol: undefined, panic: undefined, musician: undefined, emergency: undefined, thunder: 0, snowCover: 0, rain: 0, wind: 0, storm: 0, blizzard: 0, gust: 0 } : {}),
+    ...(current.safehouse.inside || current.venue || current.lottery.vacation.trip ? { crowd: [], traffic: [], patrol: undefined, panic: undefined, musician: undefined, emergency: undefined, serviceSpray: undefined, thunder: 0, snowCover: 0, rain: 0, wind: 0, storm: 0, blizzard: 0, gust: 0 } : {}),
     ...(current.lottery.vacation.trip ? { x: current.lottery.vacation.trip.x, z: current.lottery.vacation.trip.z, helicopters: [], animals: [], broadcast: undefined, radioOn: false, vehicleFire: undefined, sidewalk: undefined, pursuit: 'clear' as const } : {}),
     ...(current.rail?.ride ? { listenerAltitude: TRANSIT_RAIL_HEIGHT + 1.4, walking: false, sprinting: false,
       sidewalk: undefined, crowd: [], panic: undefined, musician: undefined } : {}),

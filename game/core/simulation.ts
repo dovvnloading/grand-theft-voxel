@@ -1,4 +1,6 @@
 import { coverCanFire, releasePlayerCover, stepPlayerCover, validatePlayerCover } from './cover';
+import { createEmergencyResponse } from '../emergency-response';
+import { claimEmergencyVehicle, emergencyVehicleInput, resetEmergencyResponse, stepEmergencyResponse, type EmergencyHooks } from './emergency-response';
 import { HELIPADS } from '../helicopter-content';
 import { freshWorkshop, WORKSHOP_LOCATION, type WorkshopAction } from '../workshop';
 import { syncWorkshop, transaction as workshopTransaction, workshopAccess } from './workshop';
@@ -377,6 +379,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
   const starter = vehicle('starter', 'compact', 'parked', w.locations.starter); starter.driver = 'player';
   const target = vehicle('crown', 'sedan', 'mission', w.locations.target, Math.PI / 2, 'crown-fleet'); target.name = 'Crown fleet sedan';
   const s: GameState = {
+    emergency: createEmergencyResponse(),
     workshop: freshWorkshop(),
     rail: createRailTransit(),
     lottery: freshLottery(nightSeed),
@@ -704,6 +707,7 @@ function repairDockCheckpoint(cp: Checkpoint): void {
 }
 /** Transaction boundaries preserve cash and evidence across retries. */
 export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires = false, loadingSave = false) {
+  resetEmergencyResponse(s);
   resetRailRide(s);
   if (s.rampage?.active) abortRampage(s, rampageHooks(s, w), 'Recovery ended the contract. No payout.');
   if (!loadingSave) forfeitHoldup(s, { emit: (key, extra) => emit(s, 'mission', key, extra) });
@@ -1527,6 +1531,18 @@ export function spawnReservedVehicle(s: GameState, w: WorldDefinition, request: 
   if (!clearVehiclePlacement(car, s, w)) return undefined;
   car.siren = context.source === 'emergency'; s.vehicles.push(car); return car;
 }
+function emergencyHooks(s: GameState, w: WorldDefinition): EmergencyHooks {
+  return {
+    spawn: request => {
+      const car = spawnReservedVehicle(s, w, { id: request.id, modelId: request.modelId,
+        position: request.position, heading: request.heading,
+        context: { source: 'emergency', service: request.service, tier: 1 } });
+      if (car) { car.role = 'emergency'; car.driver = 'emergency'; car.beacons = true; }
+      return car;
+    },
+    emit: (type, key, extra) => emit(s, type, key, extra),
+  };
+}
 function resolveFoot(p: Vec2, w: WorldDefinition, index = worldCollisionIndex(w)) {
   const b = w.bounds, r = FOOT_RADIUS;
   p.x = clamp(p.x, b.minX + r, b.maxX - r);
@@ -2143,6 +2159,19 @@ export function routeTo(start: Vec2, end: Vec2, w: WorldDefinition): Vec2[] {
   return findStreetRoute(start, end, w).slice(1);
 }
 function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition): GameInput {
+  const emergency = emergencyVehicleInput(s, car, dt, w);
+  if (emergency) {
+    // Released crews rejoin ordinary road rules; an active response retains
+    // siren priority while the shared collision sensor still protects people.
+    if (!car.siren) {
+      const authority = trafficControlDecision(s, car, w, dt);
+      const forward = car.vx * Math.sin(car.heading) - car.vz * Math.cos(car.heading);
+      if (forward >= authority.speedLimit - .1) emergency.throttle = 0;
+      if (forward > authority.speedLimit + .15) emergency.brake = Math.max(emergency.brake, .85);
+      if (authority.speedLimit < .35) { emergency.throttle = 0; emergency.brake = 1; emergency.handbrake = true; }
+    }
+    return emergency;
+  }
   const containment = containmentVehicleInput(s, car); if (containment) return containment;
   const racing = streetRaceInput(s, car, dt, w); if (racing) return racing;
   if (isAmbientTrafficDriver(car) && !scheduledRegionalBus(car.id)) return trafficInput(s, car, dt, w);
@@ -2758,6 +2787,10 @@ function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
   if (helicopter) helicopter.claimed = true;
   const alreadyRunning = car.driver !== null;
   const transfer = observeTransfer(s, w);
+  if (car.role === 'emergency' && !claimEmergencyVehicle(s, car, playableWorld(s, w))) {
+    emit(s, 'vehicle', 'exit_blocked', { text: 'Clear a door for the crew before taking this vehicle.' });
+    return;
+  }
   claimStreetRaceVehicle(s, car.id);
   s.player.vehicleId = car.id; car.driver = 'player'; s.player.x = car.x; s.player.z = car.z; s.player.heading = car.heading;
   car.traffic = undefined; car.stuckTimer = 0; car.reverseTimer = 0;
@@ -3385,6 +3418,8 @@ function dispatchObjective(s:GameState,w:WorldDefinition):Objective {
  * vehicle rehearsals on their original dry baseline without reading UI settings. */
 export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds, climate?: ClimateFrame) {
   if (!Number.isFinite(dt) || dt <= 0) return;
+  if (s.recoveryTimer > 0 || s.player.health <= 0 || s.safehouse.inside || s.venue || s.yard
+    || s.rail?.ride || s.county.ride || s.lottery.vacation.trip) resetEmergencyResponse(s);
   if (s.trafficLaw?.stop && !trafficLawEnabled(s))
     stepTrafficLaw(s, input, 0, playableWorld(s, w), trafficLawHooks(s, playableWorld(s, w)));
   // A clear record or an interior transition disarms equipment before any
@@ -3725,8 +3760,8 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
       car.damageCooldown = Math.max(0, car.damageCooldown - dt); continue;
     }
     const clearPose = integrateCar(s, car, hasCombatStatus(s, car.id, 'stun') ? { ...EMPTY_INPUT, brake: 1, handbrake: true }
-      : car === controlled ? fridayDrive(s,car,streetRacePlayerInput(s, input)) : car.driver === 'traffic' || car.driver === 'police' || car.driver === 'rival' || car.driver === 'racer'
-        ? aiInput(s, car, dt, isAmbientTrafficDriver(car) ? physical : w) : EMPTY_INPUT, dt, w, collisionIndex,fridayHandlingSpec(s,car),climate);
+      : car === controlled ? fridayDrive(s,car,streetRacePlayerInput(s, input)) : car.driver === 'traffic' || car.driver === 'police' || car.driver === 'emergency' || car.driver === 'rival' || car.driver === 'racer'
+        ? aiInput(s, car, dt, isAmbientTrafficDriver(car) || car.role === 'emergency' ? physical : w) : EMPTY_INPUT, dt, w, collisionIndex,fridayHandlingSpec(s,car),climate);
     if (clearPose) clearVehiclePoses.add(car);
   }
   stepAirSupport(s, dt, physical, helicopterHooks(s, physical), viewBounds, vehiclePopulationLimit(physical));
@@ -3822,6 +3857,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
       : 'Grand Palace bartender identifies the doorman as the armed suspect.'});
   });
   stepActors(s, dt, physical, combatEmit);
+  stepEmergencyResponse(s, dt, physical, emergencyHooks(s, physical), viewBounds);
   if (!s.player.vehicleId && !s.player.swimming) {
     resolvePlayerContacts(s, beforeFoot, physical, collisionIndex);
     const traveled = distance(beforeFoot, s.player);
