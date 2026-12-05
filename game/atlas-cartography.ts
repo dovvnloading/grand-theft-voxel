@@ -213,7 +213,64 @@ function cityWays(): Way[][] {
   }
   return cityGrid = ranks;
 }
-interface OpenWays { ranks: Way[][]; bridges: Way[]; named: Way[] }
+/** Where a→b meets c→d, as fractions along a→b. A road that only reaches into the other's carriageway still meets it. */
+function meetings(a: Vec2, b: Vec2, c: Vec2, d: Vec2, reach: number, otherReach: number): number[] {
+  const rx = b.x - a.x, rz = b.z - a.z, sx = d.x - c.x, sz = d.z - c.z, cross = rx * sz - rz * sx;
+  if (Math.abs(cross) > 1e-9) {
+    const t = ((c.x - a.x) * sz - (c.z - a.z) * sx) / cross, v = ((c.x - a.x) * rz - (c.z - a.z) * rx) / cross;
+    if (t >= 0 && t <= 1 && v >= 0 && v <= 1) return [t];
+  }
+  const near = (p: Vec2, from: Vec2, to: Vec2) => {
+    const dx = to.x - from.x, dz = to.z - from.z, span = dx * dx + dz * dz;
+    const f = span ? Math.max(0, Math.min(1, ((p.x - from.x) * dx + (p.z - from.z) * dz) / span)) : 0;
+    return [Math.hypot(p.x - from.x - dx * f, p.z - from.z - dz * f), f] as const;
+  };
+  const found: number[] = [];
+  for (const end of [c, d]) { const [gap, f] = near(end, a, b); if (gap <= reach) found.push(f); }
+  if (near(a, c, d)[0] <= otherReach) found.push(0);
+  if (near(b, c, d)[0] <= otherReach) found.push(1);
+  return found;
+}
+/** Painted centre lines for paved ways, stopped short of every junction as they are in town. */
+function centreLines(ways: readonly Way[]): Way[] {
+  const reach = ways.map(way => {
+    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+    for (const node of way.nodes) { minX = Math.min(minX, node.x); maxX = Math.max(maxX, node.x); minZ = Math.min(minZ, node.z); maxZ = Math.max(maxZ, node.z); }
+    return { minX: minX - way.width, minZ: minZ - way.width, maxX: maxX + way.width, maxZ: maxZ + way.width };
+  });
+  const lines: Way[] = [];
+  ways.forEach((way, index) => {
+    const at = [0], nodes = way.nodes, box = reach[index];
+    for (let i = 1; i < nodes.length; i++) at.push(at[i - 1] + Math.hypot(nodes[i].x - nodes[i - 1].x, nodes[i].z - nodes[i - 1].z));
+    const stops: [number, number][] = [];
+    ways.forEach((other, otherIndex) => {
+      const far = reach[otherIndex];
+      if (other === way || far.minX > box.maxX || far.maxX < box.minX || far.minZ > box.maxZ || far.maxZ < box.minZ) return;
+      const clear = other.width / 2 + JUNCTION_CLEAR - WORLD.roads.width / 2;
+      for (let i = 1; i < nodes.length; i++) for (let j = 1; j < other.nodes.length; j++) {
+        for (const f of meetings(nodes[i - 1], nodes[i], other.nodes[j - 1], other.nodes[j], way.width / 2 + 1, other.width / 2 + 1)) {
+          const mark = at[i - 1] + f * (at[i] - at[i - 1]);
+          stops.push([mark - clear, mark + clear]);
+        }
+      }
+    });
+    const point = (mark: number): Vec2 => {
+      let i = 1;
+      while (i < at.length - 1 && at[i] < mark) i++;
+      const f = at[i] > at[i - 1] ? (mark - at[i - 1]) / (at[i] - at[i - 1]) : 0, a = nodes[i - 1], b = nodes[i];
+      return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f };
+    };
+    const keep = (start: number, end: number) => {
+      if (end - start <= 6) return;
+      lines.push({ nodes: [point(start), ...nodes.filter((_, i) => at[i] > start && at[i] < end), point(end)], width: way.width, rank: way.rank });
+    };
+    let from = 0;
+    for (const [start, end] of stops.sort((a, b) => a[0] - b[0])) { keep(from, start); from = Math.max(from, end); }
+    keep(from, at[at.length - 1]);
+  });
+  return lines;
+}
+interface OpenWays { ranks: Way[][]; bridges: Way[]; named: Way[]; lines: Way[] }
 const openWays = new Map<string, OpenWays>();
 function waysFor(access: ChartAccess): OpenWays {
   const key = `${access.county}:${access.regions.map(region => region.id).join()}`, known = openWays.get(key);
@@ -232,7 +289,7 @@ function waysFor(access: ChartAccess): OpenWays {
     bridges.push({ name: gate.name, nodes: gate.road.nodes, width: gate.road.width, rank: 3 });
   }
   const named = [...ranks.flat(), ...bridges].filter(way => way.name).sort((a, b) => b.rank - a.rank || b.width - a.width);
-  const result = { ranks, bridges, named };
+  const result = { ranks, bridges, named, lines: centreLines([...ranks[1], ...ranks[2]]) };
   openWays.set(key, result);
   return result;
 }
@@ -609,13 +666,13 @@ function drawChart(ctx: CanvasRenderingContext2D, view: ChartView, access: Chart
   });
   lay(roads.bridges, INK.primary, surface, 'butt');
   if (zoom >= 1.6) {
-    // Close in, paved roads carry a painted centre line. In town it stops short of each junction.
+    // Close in, paved roads carry a painted centre line. It stops short of each junction.
     const paint = Math.max(u, .3 * s);
     ctx.save(); ctx.setLineDash([3 * s, 3 * s]); ctx.lineCap = 'butt';
     ctx.strokeStyle = INK.paint; ctx.lineWidth = paint; ctx.beginPath();
     for (const [a, b] of CENTRE_LINES) if (b.x >= west && a.x <= east && b.z >= north && a.z <= south) { ctx.moveTo(X(a.x), Z(a.z)); ctx.lineTo(X(b.x), Z(b.z)); }
     ctx.stroke();
-    for (const rank of [1, 2]) lay(roads.ranks[rank], INK.paint, () => paint, 'butt');
+    lay(roads.lines, INK.paint, () => paint, 'butt');
     ctx.restore();
     if (zoom >= 2.4) {
       // The zebra crossings on each approach, bar for bar as they are painted on the road.
