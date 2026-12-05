@@ -33,6 +33,8 @@ export function createAnimals(scene:THREE.Scene){
   const corners=[-1,1].flatMap(x=>[-1,1].flatMap(y=>[-1,1].map(z=>new THREE.Vector3(x*.5,y*.5,z*.5))));
   const profiles=new Map<string,ModelProfile>(),seeds=new Map<string,number>();
   const visible:AnimalState[]=[];
+  // The pose each animal was last drawn at, so pointer picking matches the screen (#109).
+  const drawn=new Map<string,{x:number;y:number;z:number;frame:number}>();let frame=0;
   let boxCount=0,earCount=0,contactCount=0;
   let speciesId:AnimalSpeciesId='raccoon',currentProfile:ModelProfile;
   const paint=new Map<number,THREE.Color>();
@@ -70,7 +72,8 @@ export function createAnimals(scene:THREE.Scene){
     root,
     get population(){return visible.length;},
     update(state:GameState,view:ViewBounds,focus:Vec2,alpha:number,options:Presentation){
-      root.visible=!options.hidden;boxCount=earCount=contactCount=0;visible.length=0;
+      root.visible=!options.hidden;boxCount=earCount=contactCount=0;visible.length=0;frame++;
+      if(drawn.size>VISIBLE_LIMIT*2)for(const [id,seen] of drawn)if(seen.frame<frame-1)drawn.delete(id);
       if(options.hidden||!state.animals){upload(box,0);upload(ears,0);upload(contact,0);return;}
       const blend=THREE.MathUtils.clamp(alpha,0,1),time=state.time;
       for(const animal of state.animals.actors){
@@ -85,6 +88,7 @@ export function createAnimals(scene:THREE.Scene){
         let seed=seeds.get(a.id);if(seed===undefined){seed=hash(a.id);seeds.set(a.id,seed);}
         const x=THREE.MathUtils.lerp(a.previous.x,a.x,blend),z=THREE.MathUtils.lerp(a.previous.z,a.z,blend);
         const y=THREE.MathUtils.lerp(a.previous.y,a.y,blend),heading=angleLerp(a.previous.heading,a.heading,blend);
+        const seen=drawn.get(a.id);if(seen){seen.x=x;seen.y=y;seen.z=z;seen.frame=frame;}else drawn.set(a.id,{x,y,z,frame});
         const dead=a.health<=0||a.mode==='dead',fall=dead?THREE.MathUtils.smoothstep(a.stateTime,0,.36):0;
         const alert=a.mode==='windup'||a.mode==='attack'||a.mode==='threaten'?1:a.mode==='alert'?.65:a.mode==='flee'?.35:0;
         const attack=a.mode==='attack'?1:a.mode==='windup'?Math.min(1,a.stateTime/Math.max(.2,d.windup))*.6:0;
@@ -112,7 +116,9 @@ export function createAnimals(scene:THREE.Scene){
       upload(box,boxCount);upload(ears,earCount);upload(contact,contactCount);
       if(seeds.size>1024){const alive=new Set(state.animals.actors.map(a=>a.id));for(const id of seeds.keys())if(!alive.has(id))seeds.delete(id);}
     },
-    clear(){seeds.clear();visible.length=0;box.count=ears.count=contact.count=0;},
+    /** Where this animal was drawn in the latest frame; undefined when it was culled or over budget. */
+    drawnAt(id:string):Readonly<{x:number;y:number;z:number}>|undefined{const seen=drawn.get(id);return seen&&seen.frame===frame?seen:undefined;},
+    clear(){seeds.clear();drawn.clear();visible.length=0;box.count=ears.count=contact.count=0;},
     dispose(){root.removeFromParent();box.dispose();ears.dispose();contact.dispose();geometry.dispose();earGeometry.dispose();contactGeo.dispose();material.dispose();contactMat.dispose();profiles.clear();seeds.clear();paint.clear();}
   };
 }

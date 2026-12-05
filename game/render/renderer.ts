@@ -97,7 +97,7 @@ import { watercraftProfile } from '../watercraft-roster';
 import { marineWaveHeight } from '../core/watercraft';
 import { ArchiveOverpassDeck } from './archive-overpass';
 import { frameCamera, groundViewBounds, streetCameraDepth } from './camera';
-import { COUNTY, COUNTY_EDGE, countyOpen, openCountyWorld } from '../bellwether';
+import { COUNTY, COUNTY_EDGE, TRUCK_ID, countyOpen, openCountyWorld } from '../bellwether';
 import { createBellwether } from './bellwether';
 import { WORLD } from '../world';
 import { CAMPAIGN_CONTACTS } from '../campaign-content';
@@ -784,10 +784,24 @@ export class GameRenderer {
 
   capturePrevious(state: GameState): void {
     this.previous.clear();
+    this.weapons.captureFlights(state); this.violenceEffects.captureProjectiles(state);
+    const room = state.safehouse.inside, venue = state.venue;
+    this.interiorPrevious = room ? { key: 'home/' + room.room, x: room.x, z: room.z, heading: state.player.heading }
+      : venue ? { key: 'venue/' + venue.venueId, x: venue.x, z: venue.z, heading: state.player.heading } : null;
     for (const vehicle of state.vehicles) this.previous.set(vehicle.id, { x: vehicle.x, z: vehicle.z, heading: vehicle.heading,
       altitude: vehicle.flight?.altitude, pitch: vehicle.flight?.pitch, roll: vehicle.flight?.roll });
     this.previous.set('player', { x: state.player.x, z: state.player.z, heading: state.player.heading });
     this.venueInterior?.capturePool(state);
+  }
+
+  // Interior local pose at the last fixed step; rooms draw at the display rate like the street (#118).
+  private interiorPrevious: { key: string; x: number; z: number; heading: number } | null = null;
+  private interiorPose(state: GameState, key: string, x: number, z: number, alpha: number): { x: number; z: number; heading: number } {
+    const before = this.interiorPrevious, heading = state.player.heading;
+    // Doors, stairs and room changes snap instead of sliding across the cut.
+    if (!before || before.key !== key || Math.hypot(before.x - x, before.z - z) > 1.5) return { x, z, heading };
+    const t = THREE.MathUtils.clamp(alpha, 0, 1);
+    return { x: THREE.MathUtils.lerp(before.x, x, t), z: THREE.MathUtils.lerp(before.z, z, t), heading: angleLerp(before.heading, heading, t) };
   }
 
   private poolView: PoolPresentation | null = null;
@@ -826,7 +840,7 @@ export class GameRenderer {
     this.cameraHeight = 150;
     this.cameraDepth = ride || aircraft && aircraft.altitude > 4 ? 78 : this.railAwareCameraDepth(p,
       streetCameraDepth(p, playableWorld(state,WORLD), this.cameraHeight, this.reducedMotion ? 48 : 78));
-    this.previous.clear();
+    this.previous.clear(); this.interiorPrevious = null;
     this.shake = 0;
     this.violenceEffects.clear(); this.vehicleEffects.clear(); this.streetDamage.clear(); this.particlePool.length = 0;
     this.weaponPresentation.reset();
@@ -1051,14 +1065,17 @@ export class GameRenderer {
       this.clearClothingRider();
       this.venueInterior ??= new VenueInterior();
       this.venueInterior.poolView=this.poolView;
-      this.venueInterior.draw(this.renderer,state,this.container.clientWidth,this.container.clientHeight,this.zoom,this.reducedMotion,this.reducedFlashes,alpha);
+      this.venueInterior.draw(this.renderer,state,this.container.clientWidth,this.container.clientHeight,this.zoom,this.reducedMotion,this.reducedFlashes,alpha,
+        this.interiorPose(state,'venue/'+state.venue.venueId,state.venue.x,state.venue.z,alpha));
       return;
     }
     if (this.venueInterior) { this.venueInterior.dispose(); this.venueInterior = undefined; }
     if (!titleMode && state.safehouse.inside) {
       this.clearClothingRider();
       this.homeInterior ??= new SafehouseInterior(this.homeArt);
-      this.homeInterior.draw(this.renderer, state, this.container.clientWidth, this.container.clientHeight, this.zoom);
+      const room = state.safehouse.inside!;
+      this.homeInterior.draw(this.renderer, state, this.container.clientWidth, this.container.clientHeight, this.zoom,
+        this.interiorPose(state, 'home/' + room.room, room.x, room.z, alpha));
       return;
     }
     this.homeFrontage.update(state, this.focus, dt, titleMode);
@@ -1188,6 +1205,7 @@ export class GameRenderer {
       this.player = this.mara;
     }
     this.player.visible = !vehicle;
+    this.county?.placeCargo(this.actors.get(TRUCK_ID));
     const prevPlayer = this.previous.get('player') ?? state.player;
     if (railRide) {
       // The selected character and clothes occupy a real left-side seat in the
@@ -1276,6 +1294,8 @@ export class GameRenderer {
     const presented = this.player.userData.weaponPresentedId as string | undefined;
     this.violenceEffects.configure({ bloodIntensity: this.bloodIntensity, quality: this.quality,
       reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
+    // Events arrive after this frame's time has passed; new effects start at age 0 on their first drawn frame (#113).
+    this.weapons.lead = this.violenceEffects.lead = Math.min(.1, Math.max(0, dt));
     for (const receipt of this.pendingPresentationEvents) {
       const event = receipt.event;
       if (receipt.kind === 'street') {
@@ -1291,7 +1311,8 @@ export class GameRenderer {
       }
     }
     this.pendingPresentationEvents.length = 0;
-    this.weapons.updateEffects(state, dt, titleMode, this.reducedMotion, this.reducedFlashes);
+    this.weapons.lead = this.violenceEffects.lead = 0;
+    this.weapons.updateEffects(state, dt, titleMode, this.reducedMotion, this.reducedFlashes, alpha);
     this.strikeArc.visible = !railRide && !vehicle && !titleMode && ((!armed && state.foot.attackTimer > 0) || equipment?.mode === 'melee' && state.combat.actionTimer > 0);
     this.strikeArc.scale.setScalar(equipment?.mode === 'melee' ? Math.min(1.35, equipment.range / 2.2) : 1);
     this.strikeArc.position.set(displayedPosition.x, .29, displayedPosition.z); this.strikeArc.rotation.z = -aimHeading;
@@ -1371,7 +1392,7 @@ export class GameRenderer {
     this.violenceEffects.configure({ bloodIntensity: this.bloodIntensity, quality: this.quality,
       reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.violenceEffects.root.visible = !titleMode;
-    this.violenceEffects.update(withIncidentFires(state), dt, view);
+    this.violenceEffects.update(withIncidentFires(state), dt, view, alpha);
     this.vehicleEffects.configure({ quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.vehicleEffects.root.visible = !titleMode;
     const effectState = farShore ? { ...state, vehicles: state.vehicles.filter(entity => !entity.marine) } : state;
@@ -1409,6 +1430,32 @@ export class GameRenderer {
     }
     if (!this.preparedImpacts.has(this.quality)) this.prepareImpactEffects();
     this.composer.render(dt);
+  }
+
+  /** The animal's body as drawn this frame, for pointer picking; undefined when culled or over budget (#109). */
+  animalPickPoint(id: string, lift: number): { x: number; y: number; z: number } | undefined {
+    const at = this.animals.drawnAt(id);
+    return at ? { x: at.x, y: at.y + lift, z: at.z } : undefined;
+  }
+  /** Whether an opaque building stands between the orthographic camera and a world point (#109). */
+  buildingCovers(state: GameState, p: { x: number; y: number; z: number }): boolean {
+    const back = this.camera.getWorldDirection(this.projected).negate(), reach = 260;
+    const ex = p.x + back.x * reach, ey = p.y + back.y * reach, ez = p.z + back.z * reach;
+    const minX = Math.min(p.x, ex), maxX = Math.max(p.x, ex), minZ = Math.min(p.z, ez), maxZ = Math.max(p.z, ez);
+    for (const o of playableWorld(state, WORLD).obstacles) {
+      const hx = o.width / 2, hz = o.depth / 2;
+      if (o.height <= p.y || o.x + hx < minX || o.x - hx > maxX || o.z + hz < minZ || o.z - hz > maxZ) continue;
+      let near = .02, far = 1, hit = true;
+      for (const [from, to, lo, hi] of [[p.x, ex, o.x - hx, o.x + hx], [p.y, ey, 0, o.height], [p.z, ez, o.z - hz, o.z + hz]]) {
+        const d = to - from;
+        if (Math.abs(d) < 1e-6) { if (from < lo || from > hi) { hit = false; break; } continue; }
+        const a = (lo - from) / d, b = (hi - from) / d;
+        near = Math.max(near, Math.min(a, b)); far = Math.min(far, Math.max(a, b));
+        if (near > far) { hit = false; break; }
+      }
+      if (hit) return true;
+    }
+    return false;
   }
 
   project(x: number, z: number, y = 0): { x: number; y: number; visible: boolean } {

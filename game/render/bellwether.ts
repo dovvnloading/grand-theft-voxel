@@ -333,14 +333,21 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
         if(s.animals){herd.mesh.visible=false;flock.mesh.visible=false;wildlife.group.visible=false;}
         else{herd.update(s,horn);flock.update(s);wildlife.update(s,horn);}
         for(const board of pathSigns)board.visible=s.county.survey==='filed';
-        const truck=s.vehicles.find(v=>v.id===TRUCK_ID);
-        cargo.visible=!!truck && ['collect','private','public','unload'].includes(s.county.stage);
-        if(truck && cargo.visible){cargo.position.set(truck.x,0,truck.z);cargo.rotation.y=-truck.heading;}
+        // Mission visibility stays here; placeCargo rides it on the truck's drawn chassis (#103).
+        // Detach first, so replacing or disposing the truck model never takes the load with it.
+        if(cargo.parent!==group)group.add(cargo);
+        cargo.visible=s.vehicles.some(v=>v.id===TRUCK_ID) && ['collect','private','public','unload'].includes(s.county.stage);
         posted.visible=s.county.stage==='growers';
         nell.visible=Math.hypot(s.player.x-nell.position.x,s.player.z-nell.position.z)<110;
         if(nell.visible)poseCharacter(nell,s.time*.7,.07);
       },
-      dispose(){setReflectionMap(null);wildlife.dispose();banks.dispose();grove.dispose();ground.dispose();machines.dispose();herd.dispose();flock.dispose();practicals.dispose();disposeModel(nell);disposeModel(rosa);}
+      /** Carry the load on the truck's sprung chassis so it shares the interpolated, suspended pose. */
+      placeCargo(truck:THREE.Object3D|undefined){
+        const chassis=truck?.getObjectByName('sprung-chassis');
+        if(!cargo.visible||!chassis){if(cargo.parent!==group)group.add(cargo);cargo.visible=false;return;}
+        if(cargo.parent!==chassis){chassis.add(cargo);cargo.position.set(0,0,0);cargo.rotation.set(0,0,0);}
+      },
+      dispose(){cargo.removeFromParent();setReflectionMap(null);wildlife.dispose();banks.dispose();grove.dispose();ground.dispose();machines.dispose();herd.dispose();flock.dispose();practicals.dispose();disposeModel(nell);disposeModel(rosa);}
     };
   }
   let rural:ReturnType<typeof buildRural>|undefined;
@@ -354,6 +361,8 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
       if(open && s.player.x>COUNTY_EDGE-95)rural??=buildRural();
       rural?.update(s,horn,wind,season);
     },
+    /** Seat the county load on the truck's drawn chassis once the rural scene exists (#103). */
+    placeCargo(truck:THREE.Object3D|undefined){rural?.placeCargo(truck);},
     dispose(){rural?.dispose();disposeModel(buyer);scene.remove(group);for(const m of meshes)m.dispose();geo.dispose();mat.dispose();drumMaterial.dispose();builtMaterial.dispose();grain.dispose();extraGeo.forEach(g=>g.dispose());signMat.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());}
   };
 }

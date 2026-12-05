@@ -209,6 +209,14 @@ export class WeaponEffects {
   private launchOffsets = new Map<number, LaunchOffset>();
   private spent = new Map<Flight['weapon'], THREE.Group[]>();
   private trailClock = 0;
+  /** Frame time already elapsed when the current batch of events was delivered (#113). */
+  lead = 0;
+  // Fixed-step history for in-flight ordnance, so meshes interpolate like vehicles (#119).
+  private flightPrevious = new Map<number, { x: number; y: number; z: number }>();
+  captureFlights(s: GameState): void {
+    this.flightPrevious.clear();
+    for (const f of s.arsenal.flights) this.flightPrevious.set(f.id, { x: f.x, y: f.y, z: f.z });
+  }
   constructor(
     scene: THREE.Scene,
     private shade: (model: THREE.Object3D) => void,
@@ -328,12 +336,12 @@ export class WeaponEffects {
   private flare(x: number, y: number, z: number, heading: number, width: number, height: number, length: number,
     life: number, tint: number, shape = 1, strength = 1, pitch = 0): void {
     if (this.flares.length >= EFFECT_BUDGET[this.quality].flares) this.flares.shift();
-    this.flares.push({ x, y, z, heading, pitch, width, height, length, age: 0, life, color: tint, shape,
+    this.flares.push({ x, y, z, heading, pitch, width, height, length, age: -this.lead, life, color: tint, shape,
       seed: (x * .73 + z * 1.17 + this.flares.length * .618) % 19, strength });
   }
   private line(a: THREE.Vector3, b: THREE.Vector3, width: number, life: number, tint: number): void {
     if (this.beams.length >= EFFECT_BUDGET[this.quality].beams) this.beams.shift();
-    this.beams.push({ a, b, width, age: 0, life, color: tint });
+    this.beams.push({ a, b, width, age: -this.lead, life, color: tint });
   }
   private stain(at: Vec2, size: number, blood = false): void {
     if (this.stains.length >= 64) this.stains.shift();
@@ -341,7 +349,7 @@ export class WeaponEffects {
   }
   private glow(at: Vec2, radius: number, life: number, tint: number): void {
     if (this.glows.length >= EFFECT_BUDGET[this.quality].glows) this.glows.shift();
-    this.glows.push({ ...at, y: 0.23, radius, life, age: 0, color: tint });
+    this.glows.push({ ...at, y: 0.23, radius, life, age: -this.lead, color: tint });
   }
   private burst(at: Vec2 & { y?: number }, id: WeaponId, detail: number, reducedFlashes: boolean): void {
     const gravity = id === 'eventide',
@@ -650,7 +658,7 @@ export class WeaponEffects {
     }
   }
   /** Advance effect lifetimes and upload batches once, after this frame's shot events. */
-  updateEffects(s: GameState, dt: number, title: boolean, reducedMotion: boolean, reducedFlashes: boolean): void {
+  updateEffects(s: GameState, dt: number, title: boolean, reducedMotion: boolean, reducedFlashes: boolean, alpha = 1): void {
     dt = Number.isFinite(dt) ? Math.max(0, Math.min(.1, dt)) : 0;
     this.trailClock += dt;
     const trail = this.trailClock >= .035;
@@ -680,7 +688,9 @@ export class WeaponEffects {
         this.root.add(mesh);
         this.flights.set(f.id, mesh);
       }
-      mesh.position.set(f.x, f.y, f.z);
+      const before = this.flightPrevious.get(f.id), t = Math.max(0, Math.min(1, alpha));
+      if (before) mesh.position.set(before.x + (f.x - before.x) * t, before.y + (f.y - before.y) * t, before.z + (f.z - before.z) * t);
+      else mesh.position.set(f.x, f.y, f.z);
       const launch = this.launchOffsets.get(f.id);
       if (launch) {
         if (launch.weapon !== f.weapon || f.age >= .1 || f.phase !== 'flying' || f.bounces > 0) this.launchOffsets.delete(f.id);
@@ -843,6 +853,7 @@ export class WeaponEffects {
     }
   }
   clear(): void {
+    this.flightPrevious.clear();
     this.particles = [];
     this.beams = [];
     this.stains = [];

@@ -229,7 +229,7 @@ export class VenueInterior {
     });
     for(const action of v.interactions){const cue=new THREE.Mesh(this.cueGeometry,this.cueMaterial);cue.name=`venue-action-${action.id}`;cue.rotation.x=-Math.PI/2;cue.position.set(action.x,floorHeight(v,action)+.024,action.z);this.scene.add(cue);this.cues.push(cue);}
   }
-  draw(renderer:THREE.WebGLRenderer,s:GameState,width:number,height:number,zoom:number,reducedMotion=false,reducedFlashes=false,alpha=1):void{
+  draw(renderer:THREE.WebGLRenderer,s:GameState,width:number,height:number,zoom:number,reducedMotion=false,reducedFlashes=false,alpha=1,pose?:{x:number;z:number;heading:number}):void{
     const p=s.venue;if(!p)return;const v=venueById(p.venueId);if(!v)return;if(this.definition?.id!==v.id)this.build(v);
     const active=holdupTarget(s.holdups.active?.targetId),reported=holdupTarget(s.holdups.pending?.targetId);
     const incident=active?.venueId===v.id?active:reported?.venueId===v.id?reported:undefined;
@@ -238,7 +238,8 @@ export class VenueInterior {
     const protagonist=activeProtagonist(s),outfit=s.wardrobe.equipped[protagonist],look=`${protagonist}/${outfit}`;
     if(look!==this.look){disposeModel(this.actor);this.actor=createOutfitCharacter(protagonist,outfit);this.look=look;this.scene.add(this.actor);}
     applyBodyShape(this.actor,bodyShape(s,protagonist));
-    this.actor.position.set(p.x,floorHeight(v,p),p.z);this.actor.rotation.y=-s.player.heading;poseCharacter(this.actor,s.time*(s.player.sprinting?11:8),s.player.moving?1:0,s.player.sprinting);
+    const at=pose??{x:p.x,z:p.z,heading:s.player.heading};
+    this.actor.position.set(at.x,floorHeight(v,at),at.z);this.actor.rotation.y=-at.heading;poseCharacter(this.actor,s.time*(s.player.sprinting?11:8),s.player.moving?1:0,s.player.sprinting);
     if(demanding&&incident){this.actor.rotation.y=-Math.atan2(incident.staffPosition.x-p.x,p.z-incident.staffPosition.z);poseHoldupPlayer(this.actor,reducedMotion?1:demanding.elapsed);}
     else if(bankScene&&bankScene.filling>0){this.actor.rotation.y=0;poseFilling(this.actor,reducedMotion?0:s.time);}
     else if(bankIncident&&!s.player.moving)poseHoldupPlayer(this.actor,1);
