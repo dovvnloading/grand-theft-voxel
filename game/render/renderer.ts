@@ -40,6 +40,7 @@ import { storyActor } from '../core/people-like-us';
 import { PLACES, SUPPLIER_TRUCK, yardRepairRate } from '../people-like-us';
 import { nightActor } from '../core/night-work';
 import { crimeActor } from '../core/city-crime';
+import { rampageActor } from '../core/rampage';
 import { crimeAppearance } from './crime-actors';
 import { createCrimeProps } from './crime-props';
 import { WeaponEffects } from './weapon-effects';
@@ -58,6 +59,7 @@ import { RareEventSet, rareActor, rareAppearance, dressRareActor, poseRareActor,
 import { highActor } from '../core/high-water';
 import { rateOnFootKian, yardFloorFor } from '../retaliation-rate';
 import { StreetRacingSet } from './street-racing';
+import { RampageSet } from './rampages';
 import { createIndustrialSet } from './industrial';
 import { industrialActor, industrialOperating, industrialView } from '../core/industrial';
 import { INDUSTRIAL_CRANE } from '../industrial-world';
@@ -225,6 +227,7 @@ export class GameRenderer {
   private peopleProps = createNightProps(this.scene,true);
   private rareProps = new RareEventSet(this.scene);
   private racingProps = new StreetRacingSet(this.scene);
+  private rampageProps = new RampageSet(this.scene);
   private industrialProps: ReturnType<typeof createIndustrialSet>;
   private crimeProps = createCrimeProps(this.scene, model => this.lighting.apply(model));
   private storyContacts = new Map<keyof typeof CAMPAIGN_CONTACTS, THREE.Group>();
@@ -430,18 +433,19 @@ export class GameRenderer {
     const rare = rareActor(state, actor.id);
     const crime = rare ? undefined : crimeActor(state, actor.id);
     const crimeLook = crime && crimeAppearance(crime, actor.id);
+    const hired = rampageActor(state, actor.id);
     const industrial = industrialActor(state, actor.id);
     const cast = rare ?? industrial ?? (incident ? highActor(actor.id) ?? storyActor(actor.id) ?? nightActor(state, actor.id) : undefined);
     const patrol = !!actor.pursuit?.carId;
     const docker = !!state.yard && actor.id.startsWith('m11-docker-');
     const dockWatch = actor.id.startsWith('m11-watch-');
-    const outfit = crimeLook?.variant ?? (industrial ? industrial.behavior === 'local' ? 'worker' : 'guard' : dockWatch ? 'guard' : docker ? 'worker' : patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian');
+    const outfit = hired ? 'guard' : crimeLook?.variant ?? (industrial ? industrial.behavior === 'local' ? 'worker' : 'guard' : dockWatch ? 'guard' : docker ? 'worker' : patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian');
     const costume = rare ? rareAppearance(rare.event,rare.name) : cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
     const storyLook = (actor.id.startsWith('story-') || actor.id.startsWith('hw-rider-')) && cast ? storyCostume(cast.name) : undefined;
-    const body = createCharacterMesh(crime?.color ?? storyLook?.[0] ?? cast?.color ?? (docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin, undefined, undefined, actor.pursuit?.agency);
+    const body = createCharacterMesh(hired?.color ?? crime?.color ?? storyLook?.[0] ?? cast?.color ?? (docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin, undefined, undefined, actor.pursuit?.agency);
     if (rare) dressRareActor(body, rare.event, actor.id);
     group.add(body);
-    const color = actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER;
+    const color = hired?.color ?? (actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER);
     const groundMaterial = (opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false });
     const warning = new THREE.Mesh(new THREE.RingGeometry(1.8, 2.2, 28, 1, Math.PI / 2 - 1.1, 2.2), groundMaterial(.9));
     warning.material.color.setHex(0xf06b50); warning.rotation.x = -Math.PI / 2; warning.position.y = .29; group.add(warning);
@@ -460,7 +464,7 @@ export class GameRenderer {
     const indicator = new THREE.Mesh(indicatorGeometry, overlay(color)); indicator.material.side = THREE.DoubleSide; indicator.position.y = .55; indicator.renderOrder = 10;
     status.add(backdrop, health, awareness, indicator); this.lighting.apply(body); this.scene.add(group);
     return { group, body, status, backdrop, health, awareness, cone, warning, indicator, gait: 0,
-      nightId: incident && !crime && !rare ? state.night.active?.id : undefined, maxHealth: crime?.maxHealth ?? (cast && 'hp' in cast ? cast.hp : actor.id.startsWith('story-') ? Math.max(1,actor.health) : undefined) ?? (actor.role==='worker' ? 100 : 60) };
+      nightId: incident && !crime && !rare && !hired ? state.night.active?.id : undefined, maxHealth: hired?.maxHealth ?? crime?.maxHealth ?? (cast && 'hp' in cast ? cast.hp : actor.id.startsWith('story-') ? Math.max(1,actor.health) : undefined) ?? (actor.role==='worker' ? 100 : 60) };
   }
 
   private updateEncounterActors(state: GameState, dt: number, alpha: number, titleMode: boolean): void {
@@ -471,6 +475,7 @@ export class GameRenderer {
       if (!view) { view = this.createEncounterActor(actor,state); this.encounterActors.set(actor.id, view); }
       const incidentHostile = actor.role === 'incident-hostile';
       const crime = crimeActor(state, actor.id);
+      const hired = rampageActor(state, actor.id), rangedWeapon = hired?.weapon ?? crime?.weapon;
       const dockWatch = actor.id.startsWith('m11-watch-');
       const riding = actor.mode === 'riding', guard = actor.role === 'guard', officer = actor.role === 'officer', hostile = guard || officer || incidentHostile;
       // Marr's men read as two figures under the frontage until the trap springs.
@@ -486,18 +491,19 @@ export class GameRenderer {
       view.gait += dt * (actor.moving ? actor.mode === 'chase' || actor.mode === 'following' ? 13 : 7 : 0);
       poseCharacter(view.body, view.gait, actor.moving ? 1 : 0, actor.mode === 'chase');
       const searching = actor.searchTimer > 0 && (actor.attention?.action === 'scan' || actor.attention?.action === 'investigate');
-      const aiming = actor.pursuit?.action === 'aim' || !!crime?.weapon && actor.mode === 'windup';
-      const recoil = this.reducedMotion ? 0 : crime?.weapon
-        ? THREE.MathUtils.clamp((actor.attackCooldown - 2.24) / .16, 0, 1) : (actor.pursuit?.recoil ?? 0) / .16;
-      const drawn = actor.health > 0 && (aiming || recoil > 0 || !!crime?.weapon);
+      const aiming = actor.pursuit?.action === 'aim' || !!rangedWeapon && actor.mode === 'windup';
+      const recoil = this.reducedMotion ? 0 : rangedWeapon
+        ? THREE.MathUtils.clamp((actor.attackCooldown - (hired ? 2.44 : 2.24)) / .16, 0, 1) : (actor.pursuit?.recoil ?? 0) / .16;
+      const drawn = actor.health > 0 && (aiming || recoil > 0 || !!rangedWeapon);
       const windupDuration = crime ? crime.weapon ? 1.1 : .8 : .6;
       const strikeStart = crime ? 1.17 : .72;
       const restraining = actor.id === state.wanted.arrestingOfficerId && (actor.pursuit?.action === 'restrain' || state.wanted.captureTimer > 0);
-      poseCharacterAction(view.body, { windup: !aiming && actor.mode === 'windup' ? actor.actionTimer / windupDuration : 0, stunned: actor.mode === 'stunned' || actor.stunTimer > 0, downed: actor.mode === 'downed', retreating: actor.mode === 'retreat', strike: !actor.pursuit && !crime?.weapon && actor.mode === 'chase' && actor.attackCooldown > strikeStart ? (actor.attackCooldown - strikeStart) / .18 : 0,
+      poseCharacterAction(view.body, { windup: !aiming && actor.mode === 'windup' ? actor.actionTimer / windupDuration : 0, stunned: actor.mode === 'stunned' || actor.stunTimer > 0, downed: actor.mode === 'downed', retreating: actor.mode === 'retreat', strike: !actor.pursuit && !rangedWeapon && actor.mode === 'chase' && actor.attackCooldown > strikeStart ? (actor.attackCooldown - strikeStart) / .18 : 0,
         tackling: actor.pursuit?.action === 'tackle', restraining, armed: drawn, weaponMode: drawn ? 'hitscan' : undefined, recoil,
         searching: searching && !actor.moving, circling: actor.mode === 'chase' && actor.attention?.action === 'circle' });
       if (actor.pursuit?.carId) poseCharacterWeapon(view.body, drawn ? 'service-pistol' : 'unarmed', recoil);
       if (crime) poseCharacterWeapon(view.body, crime.revealed && actor.health > 0 ? crime.weapon ?? 'unarmed' : 'unarmed', recoil);
+      if (hired) poseCharacterWeapon(view.body, actor.health > 0 ? hired.weapon ?? 'unarmed' : 'unarmed', recoil);
       if (dockWatch) poseCharacterWeapon(view.body, state.retaliation?.alarm && actor.health > 0 ? 'sidearm' : 'unarmed');
       const rare = rareActor(state,actor.id);
       if (rare) updateRareActorEquipment(view.body,state,rare.event);
@@ -1094,6 +1100,7 @@ export class GameRenderer {
     this.peopleProps.update(state, this.focus, titleMode, this.reducedMotion, dt);
     this.rareProps.update(state,this.focus,titleMode,this.reducedMotion,this.viewHeight/Math.max(1,this.container.clientHeight),this.camera);
     this.racingProps.update(state, this.focus, titleMode || !!state.yard);
+    this.rampageProps.update(state, this.focus, titleMode || !!state.yard, this.reducedMotion);
     this.industrialProps.update(industrialView(state), this.focus, this.bloodIntensity, this.reducedMotion, titleMode || !!state.yard || !!state.safehouse.inside || !!state.venue);
     this.crimeProps.update(state, titleMode || !!state.yard);
     this.updateStoryContacts(state);
@@ -1247,7 +1254,7 @@ export class GameRenderer {
     this.violenceEffects.dispose();
     this.vehicleEffects.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();
-    this.streetLife.dispose(); this.activityMarkers.dispose(); this.nightProps.dispose(); this.peopleProps.dispose(); this.rareProps.dispose(); this.racingProps.dispose(); this.industrialProps.dispose(); this.crimeProps.dispose(); this.weapons.dispose();
+    this.streetLife.dispose(); this.activityMarkers.dispose(); this.nightProps.dispose(); this.peopleProps.dispose(); this.rareProps.dispose(); this.racingProps.dispose(); this.rampageProps.dispose(); this.industrialProps.dispose(); this.crimeProps.dispose(); this.weapons.dispose();
     this.animals.dispose();
     this.storyContacts.forEach(disposeModel); this.storyContacts.clear();
     this.chapterContacts.forEach(disposeModel); this.chapterContacts.clear();

@@ -1025,8 +1025,9 @@ function handleAction(action: string, value?: string): void {
     }
   }
   if (action === 'industrial-leave' && leaveCurrentActivity(state, WORLD)) { ui.clearDialogue(); saveCheckpoint(); screen('game'); }
+  if (action === 'rampage-leave' && leaveCurrentActivity(state, WORLD)) { ui.clearDialogue(); saveCheckpoint(); screen('game'); }
   if ((action === 'rare-leave' || action === 'race-leave') && leaveCurrentActivity(state, WORLD)) { audio.clearRacing(); ui.clearDialogue(); saveCheckpoint(); screen('game'); }
-  if (action === 'recover') { heldDeparture=undefined;stopCapture('Checkpoint restored'); audio.clearRacing(); audio.theme?.clear(); if (state.rare.active || state.racing.active) leaveCurrentActivity(state, WORLD); resetCheckpoint(state, WORLD, true); resumeInventory(); syncHeldWeapon(); renderer.snapToPlayer(state); completionPending = null; ui.clearDialogue(); screen('game'); }
+  if (action === 'recover') { heldDeparture=undefined;stopCapture('Checkpoint restored'); audio.clearRacing(); audio.theme?.clear(); if (state.rampage.active || state.rare.active || state.racing.active) leaveCurrentActivity(state, WORLD); resetCheckpoint(state, WORLD, true); resumeInventory(); syncHeldWeapon(); renderer.snapToPlayer(state); completionPending = null; ui.clearDialogue(); screen('game'); }
   if (action === 'skip-line') ui.skipLine();
   if (action === 'reload') location.reload();
   if (action === 'reset-bindings') { settings.bindings = { ...DEFAULT_BINDINGS }; ui.updateSettings(settings); applySettings(settings); }
@@ -1109,6 +1110,24 @@ function speakAtDock(cue: RateCue): void {
   ui.queueDialogue([rateLine(cue)],true,cue);
 }
 function handleEvent(event: GameEvent): void {
+  if (event.key.startsWith('rampage_') && !event.shot && !event.impact && !event.effect) {
+    if (['rampage_started', 'rampage_completed', 'rampage_failed', 'rampage_abandoned', 'rampage_offer', 'rampage_checkpoint'].includes(event.key)) saveCheckpoint();
+    if (event.key === 'rampage_started') {
+      ui.clearDialogue(); pendingAttack = false; input.clear();
+      audio.play('pager');
+      ui.notify(event.text ?? 'One life. Finish the contract to erase your wanted rank.', 'RAMPAGE / CONTRACT ACCEPTED', 5);
+    } else if (event.key === 'rampage_completed') {
+      questSuccessSound();
+      ui.notify(event.text ?? 'Contract paid. Wanted rank cleared.', 'RAMPAGE / FILE BURNED', 6);
+    } else if (event.key === 'rampage_failed' || event.key === 'rampage_abandoned') {
+      audio.play('fail');
+      ui.notify(event.text ?? 'No payout. Your heat remains.', 'RAMPAGE / CONTRACT VOID', 6);
+    } else if (event.key === 'rampage_offer') {
+      audio.play('pager');
+      if (event.text) ui.notify(event.text, 'RAMPAGE / R ON THE ATLAS', 5);
+    } else if (event.text) ui.notify(event.text, 'RAMPAGE', 3);
+    return;
+  }
   if (event.key.startsWith('rail_')) {
     if (event.text) ui.notify(event.text.replaceAll('Press USE', 'Use the interaction control'), 'BAYLINK · VESPER CIRCLE', 6);
     if (event.key === 'rail_boarded' || event.key === 'rail_disembarked') {
@@ -1595,7 +1614,7 @@ function handleEvent(event: GameEvent): void {
   const audible = Math.hypot((event.shot?.fromX ?? event.x ?? state.player.x) - state.player.x, (event.shot?.fromZ ?? event.z ?? state.player.z) - state.player.z) < 70;
   // The procedural stand-in adds a surface hit only when the hit point itself is in earshot.
   const impactAudible = !event.shot || Math.hypot(event.shot.toX - state.player.x, event.shot.toZ - state.player.z) < 70;
-  if (audible) audio.combatEvent(event.key === 'story_guard_shot' || event.key === 'm11_pursuer_shot' || event.key === 'police_shot' || event.key === 'helicopter_shot' || event.key === 'crime_shot' || event.key === 'rare_duel_shot'
+  if (audible) audio.combatEvent(event.key === 'story_guard_shot' || event.key === 'm11_pursuer_shot' || event.key === 'police_shot' || event.key === 'helicopter_shot' || event.key === 'crime_shot' || event.key === 'rare_duel_shot' || event.key === 'rampage_enemy_shot'
     ? { ...event, key: 'weapon_fired' } : event.key === 'crime_damage' ? { ...event, key: 'damage_impact' } : event,
     state.player, state.combat.equipped, impactAudible, WORLD);
   if (event.key === 'police_tackle_land') audio.play('hit');

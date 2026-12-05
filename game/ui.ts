@@ -48,6 +48,7 @@ import { RareUI } from './ui-rare';
 import { HIGH_WATER, memoryBeat } from './high-water';
 import { rateOnFootKian } from './retaliation-rate';
 import { RacingUI } from './ui-racing';
+import { RampageUI } from './ui-rampage';
 import { IndustrialUI } from './ui-industrial';
 import { worldClock } from './world-clock';
 import { SCENE_TIMES, type OpeningScene } from './prologue-cues';
@@ -116,6 +117,7 @@ export class GameUI {
   private helipadWaypoint?: Helipad;
   private rare: RareUI;
   private racing: RacingUI;
+  private rampage: RampageUI;
   private industrial: IndustrialUI;
   private rail: RailUI;
   private businesses: BusinessesView;
@@ -159,6 +161,7 @@ export class GameUI {
       leaveActivity: () => this.onAction('rare-leave'),
     });
     this.racing = new RacingUI(root, () => this.onAction('race-leave'));
+    this.rampage = new RampageUI(root, () => this.onAction('rampage-leave'));
     this.industrial = new IndustrialUI(root);
     this.rail = new RailUI(root);
     this.refs['cabinet-filter'].addEventListener('change', () => { if (this.lastState) this.showCabinet(this.lastState); }, { signal: this.abort.signal });
@@ -606,7 +609,8 @@ export class GameUI {
     if (this.screen === 'lottery') this.lottery.render(state);
     this.restaurants.updateHud(state, this.screen === 'game');
     this.rare.update(state,this.screen);
-    this.racing.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
+    this.rampage.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
+    this.racing.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden && !this.refs.hud.classList.contains('has-rampage-view'));
     this.industrial.update(state, this.screen, this.settings.bindings, gamepad, this.refs['arsenal-menu'].hidden);
     this.rail.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     if (this.bannerTime > 0 && this.screen === 'game') {
@@ -648,11 +652,11 @@ export class GameUI {
     if (this.workshopWaypoint && (storeRouteReason(state) || this.storeWaypoint || this.locker.waypoint || this.helipadWaypoint
       || state.venueWaypoint || state.trackHome || state.city.trackedContractId || state.businesses.trackedId || state.rail?.waypoint)) this.workshopWaypoint = false;
     const workshopWaypoint = this.workshopWaypoint ? vehicle ? WORKSHOP_LOCATION.bay : WORKSHOP_LOCATION.counter : undefined;
-    const waypoint = (state.industrial.active || state.racing.active) ? undefined : this.locker.waypoint;
-    const storeWaypoint = (state.industrial.active || state.racing.active) ? undefined : this.storeWaypoint;
+    const waypoint = (state.rampage.active || state.industrial.active || state.racing.active) ? undefined : this.locker.waypoint;
+    const storeWaypoint = (state.rampage.active || state.industrial.active || state.racing.active) ? undefined : this.storeWaypoint;
     if (storeWaypoint || waypoint || (!flight || flight.grounded && flight.altitude <= .15) && this.helipadWaypoint &&
       Math.hypot(position.x - this.helipadWaypoint.x, position.z - this.helipadWaypoint.z) < this.helipadWaypoint.radius + 1) this.helipadWaypoint = undefined;
-    const helipadWaypoint = (state.industrial.active || state.racing.active) ? undefined : this.helipadWaypoint;
+    const helipadWaypoint = (state.rampage.active || state.industrial.active || state.racing.active) ? undefined : this.helipadWaypoint;
     const target = workshopWaypoint ?? storeWaypoint?.position ?? waypoint ?? (helipadWaypoint ? vehicle && !flight ? helipadWaypoint.approach : helipadWaypoint : objective.target);
     // A swimmer needs the nearest ladder; a vessel needs a landing near its land destination.
     // Keep the chart, distance, destination label and world marker on that same water endpoint.
@@ -977,7 +981,7 @@ export class GameUI {
     if (screenPoint?.visible) {
       marker.style.transform = `translate(${screenPoint.x}px, ${screenPoint.y}px) translate(-50%, -100%)`;
     }
-    const footEncounter = (!!state.industrial.active || !!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !swimming && !waypoint && !storeWaypoint && !helipadWaypoint && !workshopWaypoint;
+    const footEncounter = (!!state.rampage.active || !!state.industrial.active || !!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !swimming && !waypoint && !storeWaypoint && !helipadWaypoint && !workshopWaypoint;
     if (footEncounter) this.refs['objective-distance'].textContent = target ? Math.round(Math.hypot(position.x-target.x,position.z-target.z)) + ' M' : '—';
     if (venue && this.screen === 'game') return;
     this.mapFrame += dt; this.routeAge += dt;
@@ -1062,7 +1066,8 @@ export class GameUI {
 
   private updateJournal(state: GameState): void {
     this.rare.update(state,this.screen);
-    this.racing.update(state, this.screen, this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
+    this.rampage.update(state, this.screen, this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
+    this.racing.update(state, this.screen, this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden && !this.refs.hud.classList.contains('has-rampage-view'));
     this.industrial.update(state, this.screen, this.settings.bindings, this.promptMode.startsWith('true:'), this.refs['arsenal-menu'].hidden);
     if (this.screen === 'businesses') this.businesses.render(state);
     if (state.yard) {
@@ -1139,5 +1144,5 @@ export class GameUI {
       li.append(document.createTextNode(entry.text), status); return li;
     }));
   }
-  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
+  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
 }

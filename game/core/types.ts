@@ -329,6 +329,8 @@ export interface Checkpoint {
   friday?: import('../friday-list').FridayState;
   regional?: import('../regions/chapter').RegionalProgress;
   racing?: import('../street-racing-types').StreetRacingProgress;
+  /** Settled Rampage records and an unfinished entry receipt; combat is transient. */
+  rampage?: import('../rampage-types').RampageProgress;
   protagonists?: ProtagonistState;
   protagonistVehicles?: VehicleSnapshot[];
   rare?: RareState;
@@ -388,6 +390,7 @@ export interface GameState {
   friday?: import('../friday-list').FridayState;
   regional?: import('../regions/chapter').RegionalProgress;
   racing: import('../street-racing-types').StreetRacingState;
+  rampage: import('../rampage-types').RampageState;
   protagonists: ProtagonistState;
   rare: RareState;
   crownAccess?: import('./crown-access').CrownAccess;
