@@ -140,7 +140,7 @@ export class GameUI {
   private routeOrigin: Vec2 | null = null;
   private routeDestination: Vec2 | null = null;
   private routeMode: 'walk' | 'road' | 'air' | 'water' = 'walk';
-  private returnScreen: Screen = 'title';
+  private returnScreens: Screen[] = [];
   private lastState: GameState | null = null;
   private log: DialogueLine[] = [];
   private focusMemory = new Map<Screen, HTMLElement>();
@@ -265,9 +265,18 @@ export class GameUI {
     if (this.screen === 'workshop' && screen !== 'workshop') this.workshop.close();
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && this.root.contains(focused)) this.focusMemory.set(this.screen, focused);
-    if (childScreens.includes(screen) && this.screen !== screen) {
-      // The portfolio is a sibling of the pause journal, not another journal tab.
-      this.returnScreen = screen === 'businesses' && this.screen === 'campaign' ? 'pause' : this.screen;
+    if (this.screen !== screen) {
+      if (screen === 'businesses' && this.screen === 'campaign') {
+        // The portfolio returns to the pause overview, including from its journal tab.
+        this.returnScreens = ['pause'];
+      } else {
+        const returning = this.returnScreens.lastIndexOf(screen);
+        // Returning to a parent consumes that path instead of recording the child
+        // as a new parent. Nested Lottery / Places visits can then close normally.
+        if (returning >= 0) this.returnScreens.length = returning;
+        else if (childScreens.includes(screen)) this.returnScreens.push(this.screen);
+        else this.returnScreens.length = 0;
+      }
     }
     const switchingTab = (screen === 'pause' && this.screen === 'campaign') || (screen === 'campaign' && this.screen === 'pause');
     this.screen = screen;
@@ -318,7 +327,7 @@ export class GameUI {
       }
     }
   }
-  back(): Screen { return !this.refs['error-screen'].hidden ? this.screen : childScreens.includes(this.screen) ? this.returnScreen : 'game'; }
+  back(): Screen { return !this.refs['error-screen'].hidden ? this.screen : childScreens.includes(this.screen) ? this.returnScreens.at(-1) ?? 'game' : 'game'; }
   updatePerformance(snapshot: ReturnType<PerformanceCapture['snapshot']>): void { updatePerformanceView(this.root, snapshot); }
   updateCaptureProgress(progress: PerformanceProgress): void { updatePerformanceHud(this.root, progress); }
   missionBanner(label: string, title: string, detail = '', missionId = ''): void {

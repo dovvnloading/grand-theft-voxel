@@ -10,6 +10,7 @@
 .lottery-panel button:focus-visible,.menu-controller .lottery-panel :focus{outline:3px solid #97969a;outline-offset:-4px}
 .lottery-panel [data-scroll-panel]:focus-visible{outline:2px solid #737276;outline-offset:-3px}
 .lottery-panel p{line-height:1.55}
+.lottery-body{display:contents}
 .lottery-masthead{display:flex;gap:21px;align-items:center;padding:23px 28px;background:#efeef2;flex:none}
 .lottery-seal{width:68px;height:68px;border:3px double #616064;border-radius:50%;display:grid;place-content:center;text-align:center;flex:none;transform:rotate(-8deg)}
 .lottery-seal>.ui-sign{width:21px;height:21px;justify-self:center;margin-bottom:4px}
@@ -111,7 +112,39 @@
 
 @media(max-width:1000px){.lottery-jackpot{position:static;align-items:flex-start;text-align:left;margin:4px 0 20px;padding:0}.lottery-jackpot strong{font-size:35px}.lottery-product-hero h3{font-size:50px!important}.lottery-product-hero>p{max-width:none}}
 @media(max-width:700px){.lottery-masthead{padding:18px;gap:13px}.lottery-seal{display:none}.lottery-cash{padding-right:13px}.lottery-brand p{font-size:7px}.lottery-brand>span{font-size:10px}.lottery-location{padding:9px 18px;font-size:8px}.lottery-tabs{padding:0 8px}.lottery-tabs button{padding:12px 8px;font-size:9px;gap:6px}.lottery-tabs button>span{display:none}.lottery-tabs button b{font-size:9px}.lottery-lock{padding:13px 18px}.lottery-lock>span{display:none}.lottery-layout{grid-template-columns:minmax(0,1fr) minmax(250px,.9fr)}.lottery-product-hero{padding:22px 20px 0}.lottery-product-meta{flex-direction:column;gap:4px}.lottery-purchase,.lottery-odds,.lottery-travel-heading{padding:19px}.lottery-ticket-detail{padding:16px}.lottery-paper{padding:16px}.lottery-wallet-heading{padding:14px 16px;font-size:8px}.lottery-wallet-heading>small{font-size:7px}.lottery-postcards{grid-template-columns:1fr}.lottery-postcards article{min-height:60px;display:grid;grid-template-columns:20px 1fr;gap:6px 9px}.lottery-postcards article>.ui-sign{grid-row:2/4;margin:0;width:17px;height:17px}.lottery-postcards article>strong,.lottery-postcards article>small{grid-column:2;margin:0}.vacation-hud{right:16px;top:140px;width:186px;padding:14px}.vacation-hud strong{font-size:19px}}
-@media(max-width:520px){.modal.lottery-panel{width:100%;height:96dvh;max-height:96dvh}.lottery-masthead{padding:15px 13px;gap:10px}.lottery-panel .lottery-brand h2{font-size:27px}.lottery-brand>span{font-size:8px}.lottery-cash strong{font-size:17px}.lottery-cash small{font-size:7px}.lottery-close{width:30px;padding:4px}.lottery-location{font-size:7px;padding:8px 13px;gap:8px}.lottery-location>span:first-child{max-width:70%}.lottery-lock{padding:12px 13px;gap:9px}.lottery-lock p{font-size:10px}.lottery-lock>.ui-sign{width:18px;height:18px}.lottery-tabs button{min-height:47px;font-size:8px}.lottery-tabs button>b{display:none}.lottery-layout{display:flex;flex-direction:column;overflow:auto}.lottery-catalog{overflow:visible;flex:none;border-right:0}.lottery-receipts{min-height:420px;flex:none;overflow:visible}.lottery-ticket-detail{overflow:visible;flex:none}.lottery-ticket-list{max-height:150px}.lottery-panel .lottery-product-hero h3{font-size:49px!important}.lottery-jackpot{position:absolute;right:20px;top:68px;align-items:flex-end}.lottery-jackpot strong{font-size:29px}.lottery-jackpot span,.lottery-jackpot small{font-size:7px}.lottery-product-hero>p{max-width:60%;font-size:10px}.lottery-holiday>p{max-width:none}.lottery-product-meta{flex-direction:row;font-size:7px}.lottery-postcards{grid-template-columns:repeat(3,1fr)}.lottery-postcards article{display:flex;min-height:120px;padding:10px}.lottery-postcards article>.ui-sign{margin:9px 0}.lottery-postcards strong{font-size:12px}.lottery-footer{padding:10px 13px;gap:8px;align-items:flex-start}.lottery-footer>div{font-size:9px;max-width:68%}.lottery-footer>span{font-size:7px;max-width:28%}.vacation-hud{top:auto;bottom:122px;right:12px;width:164px;padding:10px 13px}.vacation-hud>strong{font-size:17px}.vacation-hud>small{font-size:8px}.vacation-hud>span{font-size:6px}.vacation-hud>button{margin-top:8px;min-height:28px}}
+@media(max-width:520px){
+  .modal.lottery-panel{width:100%;height:96dvh;max-height:96dvh}
+  .lottery-masthead{display:grid;grid-template-columns:minmax(0,1fr) 44px;padding:15px 13px;gap:10px 12px}
+  .lottery-brand{grid-column:1;grid-row:1}.lottery-panel .lottery-brand h2{font-size:27px}.lottery-brand>span{font-size:8px}
+  .lottery-cash{grid-column:1;grid-row:2;flex-direction:row;align-items:baseline;justify-content:space-between;text-align:left;border-right:0;border-top:1px solid var(--lottery-rule);padding:9px 0 0}
+  .lottery-cash strong{font-size:17px}.lottery-cash small{font-size:8px}
+  .lottery-close{grid-column:2;grid-row:1/3;align-self:start;width:44px;min-height:48px;padding:7px}
+  .lottery-location{font-size:7px;padding:8px 13px;gap:8px}.lottery-location>span:first-child{max-width:70%}
+  .lottery-lock{padding:12px 13px;gap:9px}.lottery-lock p{font-size:10px}.lottery-lock>.ui-sign{width:18px;height:18px}
+  .lottery-tabs button{min-height:47px;font-size:8px}.lottery-tabs button>b{display:none}
+  .lottery-layout{display:flex;flex-direction:column;overflow:auto}.lottery-catalog{overflow:visible;flex:none;border-right:0}
+  .lottery-receipts{min-height:420px;flex:none;overflow:visible}.lottery-ticket-detail{overflow:visible;flex:none}.lottery-ticket-list{max-height:150px}
+  .lottery-panel .lottery-product-hero h3{font-size:49px!important}
+  .lottery-jackpot{position:static;align-items:flex-start;text-align:left;margin:4px 0 20px;padding:0}.lottery-jackpot strong{font-size:29px}
+  .lottery-jackpot span,.lottery-jackpot small{font-size:8px}.lottery-product-hero>p{max-width:none;font-size:11px}
+  .lottery-product-meta{flex-direction:row;font-size:7px}
+  .lottery-postcards{grid-template-columns:repeat(3,1fr)}.lottery-postcards article{display:flex;min-height:120px;padding:10px}
+  .lottery-postcards article>.ui-sign{margin:9px 0}.lottery-postcards strong{font-size:12px}
+  .lottery-footer{padding:10px 13px;gap:8px;align-items:flex-start}.lottery-footer>div{font-size:9px;max-width:68%}.lottery-footer>span{font-size:7px;max-width:28%}
+  .vacation-hud{top:auto;bottom:122px;right:12px;width:164px;padding:10px 13px}.vacation-hud>strong{font-size:17px}
+  .vacation-hud>small{font-size:8px}.vacation-hud>span{font-size:6px}.vacation-hud>button{margin-top:8px;min-height:28px}
+}
+@media(max-height:700px){
+  /* The whole counter page scrolls between its masthead and live receipt status.
+     A populated wallet can no longer consume the selected receipt's viewport.
+     It is deliberately not a focus stop: focused controls scroll it into view,
+     so a controller reaches the product tabs directly from Close. */
+  .lottery-body{display:block;flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#a9a8ac #dad9dd}
+  .lottery-masthead{padding-top:12px;padding-bottom:12px}.lottery-brand>span{display:none}
+  .lottery-seal{width:50px;height:50px}.lottery-seal span{display:none}
+  .lottery-layout,.lottery-catalog,.lottery-receipts,.lottery-ticket-detail{overflow:visible}
+  .lottery-receipts{min-height:0}.lottery-ticket-detail{flex:none}
+}
 @media(prefers-reduced-motion:reduce){.lottery-panel *{animation:none!important;transition:none!important}}
 
 @media(max-width:700px){.lottery-product-hero:not(.lottery-holiday){display:block}.lottery-jackpot{border-left:0}}

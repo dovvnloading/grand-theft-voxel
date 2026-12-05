@@ -1,6 +1,6 @@
 import { LOTTERY_RETAILERS, type LotteryRetailer } from '../lottery-retailers';
 import type { CityBox } from './district-architecture';
-import { Finish } from './city-surfaces';
+import { Finish, type FinishId } from './city-surfaces';
 
 type Sign = (text: string, x: number, y: number, z: number, w: number, h: number,
   color: string, background?: string, flat?: boolean) => unknown;
@@ -11,9 +11,21 @@ const C = { ink: 0x293b3d, cream: 0xe1d8bd, steel: 0x9daaa3, asphalt: 0x424b49,
   glass: 0x587c79, rubber: 0x27332f, concrete: 0xa6a58d, gold: 0xd5b879, paper: 0xe9dfc6 };
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 
+export interface LotteryCanopy {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly width: number;
+  readonly depth: number;
+  readonly base: number;
+  readonly height: number;
+  readonly parts: readonly Parameters<CityBox>[];
+}
+
 /** Retailers share the city's spatial batches, weather finishes and light field.
  * Substantial fixtures use the data registry's matching physical footprints. */
-export function buildLotteryRetailers(box: CityBox, structure: CityBox, sign: Sign, pool: Pool): void {
+export function buildLotteryRetailers(box: CityBox, structure: CityBox, sign: Sign, pool: Pool): readonly LotteryCanopy[] {
+  const canopies: LotteryCanopy[] = [];
   for (const shop of LOTTERY_RETAILERS) {
     const { x, z } = shop.block, f = shop.footprint, roof = f.height;
     const b: CityBox = (color, dx, y, dz, w, h, d, glow, yaw, finish, profile) =>
@@ -92,11 +104,12 @@ export function buildLotteryRetailers(box: CityBox, structure: CityBox, sign: Si
     for (let seam = 0; seam < 6; seam++) b(0x5b6d5d, -10 + seam * 4, roof + .263, -16, .045, .015, 14.8, 0, 0, Finish.roof);
     deliveryClutter(b, shop);
     entranceBoard(b, label, shop);
-    if (shop.kind === 'gas') fillingStation(b, structure, label, pool, shop);
+    if (shop.kind === 'gas') canopies.push(fillingStation(b, label, pool, shop));
     else convenienceFrontage(b, label, shop);
     pool(x, f.z + f.depth / 2 + 2, 0xffd9a0, 11, .31, 1.4, 3.6);
     pool(x + 7, f.z + f.depth / 2 + 3, shop.accent, 7, .15, 1, 3.5);
   }
+  return canopies;
 }
 
 function deliveryClutter(b: CityBox, shop: LotteryRetailer): void {
@@ -126,16 +139,29 @@ function entranceBoard(b: CityBox, label: LocalLabel, shop: LotteryRetailer): vo
   label('TERMINAL INSIDE', -5.1, .64, -3.90, .84, .13);
 }
 
-function fillingStation(b: CityBox, structure: CityBox, label: LocalLabel, pool: Pool, shop: LotteryRetailer): void {
+function fillingStation(b: CityBox, label: LocalLabel, pool: Pool, shop: LotteryRetailer): LotteryCanopy {
   const { x, z } = shop.block;
+  const parts: Parameters<CityBox>[] = [];
   for (const side of [-1, 1]) for (const end of [-1, 1]) {
     b(C.concrete, side * 16.2, .28, 7 + end * 7.5, .72, .35, .72, 0, 0, Finish.limestone);
     b(C.cream, side * 16.2, 2.65, 7 + end * 7.5, .48, 4.9, .48, 0, 0, Finish.steel);
     b(shop.color, side * 16.2, 1.08, 7 + end * 7.5, .50, 1.4, .50, 0, 0, Finish.paint);
   }
-  structure(shop.color, x, 5.18, z + 7, 37, .45, 18.6, 0, 0, Finish.paint);
-  b(C.cream, 0, 4.91, 7, 36.3, .15, 18.1, 0, 0, Finish.zinc);
-  b(C.cream, 0, 5.45, 7, 37.2, .12, 18.8, 0, 0, Finish.zinc);
+  // Only the broad roof panels lift from the view. Fascia, roof edging and
+  // structural members remain in the normal city batch around the open canopy.
+  const roofLayer = (color: number, y: number, w: number, h: number, d: number, finish: FinishId) => {
+    const border = .55;
+    for (const side of [-1, 1]) {
+      b(color, 0, y, 7 + side * (d - border) / 2, w, h, border, 0, 0, finish);
+      b(color, side * (w - border) / 2, y, 7, border, h, d - border * 2, 0, 0, finish);
+    }
+    parts.push([color, x, y, z + 7, w - border * 2, h, d - border * 2, 0, 0, finish]);
+  };
+  roofLayer(shop.color, 5.18, 37, .45, 18.6, Finish.paint);
+  roofLayer(C.cream, 4.91, 36.3, .15, 18.1, Finish.zinc);
+  roofLayer(C.cream, 5.45, 37.2, .12, 18.8, Finish.zinc);
+  for (const side of [-1, 1]) b(C.cream, side * 16.2, 4.93, 7, .18, .16, 18.1, 0, 0, Finish.steel);
+  for (const offset of [-7.5, 0, 7.5]) b(C.cream, 0, 4.93, 7 + offset, 36.3, .16, .18, 0, 0, Finish.steel);
   for (const end of [-1, 1]) {
     b(shop.accent, 0, 5.10, 7 + end * 9.33, 36.5, .11, .075, .1, 0, Finish.paint);
     if (end > 0) label(shop.name.toUpperCase(), 0, 5.23, 16.36, 24, .28, '#efe2c2', hex(shop.color));
@@ -185,6 +211,7 @@ function fillingStation(b: CityBox, structure: CityBox, label: LocalLabel, pool:
   label('REGULAR  1.49', -22.7, 5.33, 20.05, 4.75, .38, '#e8d7a4', '#2d4440');
   label('PREMIUM  1.69', -22.7, 4.70, 20.05, 4.75, .38, '#e8d7a4', '#2d4440');
   label('LOTTERY INSIDE', -22.7, 4.04, 20.05, 4.75, .29);
+  return { id: shop.id, x, z: z + 7, width: 37.2, depth: 18.8, base: 4.835, height: .675, parts };
 }
 
 function convenienceFrontage(b: CityBox, label: LocalLabel, shop: LotteryRetailer): void {
