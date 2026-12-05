@@ -8,6 +8,7 @@ import { fridayBusy, fridayRequired } from './friday-list';
 import { mercerLaneOpen } from './core/mercer-lane';
 import { relayOwner } from './people-like-us';
 import { rateOnFootKian } from './retaliation-rate';
+import { HEIST_BUSY_STAGES } from './heist-types';
 import { railCheckpointPose } from './core/rail-transit';
 
 export function freshProtagonists(at: Vec2, heading = 0, vehicleId: string | null = null): ProtagonistState {
@@ -60,6 +61,8 @@ export function checkpointTravelReason(s: GameState): string | null {
   if (s.racing?.active) return 'Finish or leave the street race before switching characters.';
   if (s.rare?.active) return 'Finish or leave this activity before switching characters.';
   if (crimePlayerBusy(s)) return 'Resolve the street incident before switching characters.';
+  if (s.heist && HEIST_BUSY_STAGES.includes(s.heist.stage)) return 'Not now. Mara and Kian are both in this until the money is home.';
+  if (s.armored?.bags.length) return 'Get the Crown bags to Augie before switching characters.';
   if (s.yard || s.night.active || s.city.active || s.sideJob.active || !cityCanStart(s))
     return 'Finish the current activity before switching characters.';
   if (s.recoveryTimer > 0 || s.player.health <= 0) return 'Wait until recovery is complete.';
