@@ -858,7 +858,24 @@ function rampageHooks(s: GameState, w: WorldDefinition): RampageHooks {
       s.checkpoint.rewardLedger = [...s.rewardLedger];
     },
     startHeat: tier => beginPursuit(s, tier),
+    damageVehicle: (car, amount, source, instigatorId, direction) => {
+      const before = car.health;
+      damageVehicleByWeapon(s, car, amount, direction.x, direction.z, source);
+      if (car.health >= before) return;
+      emit(s, 'combat', 'damage_impact', { x: car.x, z: car.z,
+        impact: { source, targetKind: 'vehicle', targetId: car.id, instigatorId,
+          directionX: direction.x, directionZ: direction.z, damage: before - car.health,
+          fatal: car.health <= 0, strength: Math.min(1, amount / 40) } });
+    },
     clearHeat: () => {
+      // The paid contract retires outstanding player ordnance and damaging fire.
+      // Those old attacks must not report a new crime after the promised wipe.
+      // Smoke and non-damaging stun effects may finish normally; fresh attacks
+      // on the following frame still use the ordinary crime/reporting path.
+      s.combat.projectiles = [];
+      s.arsenal.flights = [];
+      s.combat.hazards = s.combat.hazards.filter(hazard => hazard.kind !== 'fire');
+      s.combat.statuses = s.combat.statuses.filter(status => status.kind !== 'burn');
       s.wanted = clearWanted(activePosition(s));
       s.disturbance = { incidents: [], collisionIncidents: [], lastIncidentAt: -100, lastViolenceAt: -100 };
       for (const car of s.vehicles) if (car.driver === 'police' || car.role === 'police' || car.role === 'marine-police') {

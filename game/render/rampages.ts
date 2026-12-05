@@ -102,11 +102,11 @@ export class RampageSet {
     for (const x of [-.26, .26]) this.box(emblem, this.black, x, .12, .145, .28, .26, .035);
     this.box(emblem, this.black, 0, -.2, .145, .12, .18, .035);
     for (const x of [-.14, .14]) this.box(emblem, this.black, x, -.61, .145, .07, .3, .035);
-    // Both faces carry the same mark; the overhead camera can approach from any district.
+    // Tilt the emblem into the north-up camera instead of presenting its thin edge.
     for (const x of [-.26, .26]) this.box(emblem, this.black, x, .12, -.145, .28, .26, .035);
     this.box(emblem, this.black, 0, -.2, -.145, .12, .18, .035);
     for (const x of [-.14, .14]) this.box(emblem, this.black, x, -.61, -.145, .07, .3, .035);
-    emblem.rotation.y = -.25; root.add(emblem);
+    emblem.rotation.set(-Math.PI / 3, -.12, 0); root.add(emblem);
     const label = new THREE.Sprite(labelMaterial); label.center.set(.5, 0); label.position.set(0, 3.55, 0); label.scale.set(10.3, 3, 1); root.add(label);
     this.root.add(root);
     return { rampageId: definition.id, locationId: location.id, position: location.position, root, emblem, label, ring };
@@ -124,7 +124,7 @@ export class RampageSet {
       marker.root.visible = !!(active || offer) && gap < 155;
       if (!marker.root.visible) continue;
       marker.emblem.position.y = 2.4 + (reducedMotion ? 0 : Math.sin(state.time * 1.6) * .13);
-      marker.emblem.rotation.y = reducedMotion ? -.25 : -.25 + state.time * .22;
+      marker.emblem.rotation.y = reducedMotion ? -.12 : -.12 + Math.sin(state.time * .5) * .12;
       marker.ring.material.opacity = active ? .85 : .68;
       marker.label.visible = !active && gap < 60;
     }
@@ -135,13 +135,16 @@ export class RampageSet {
       this.boundaryMaterial.color.setHex(run!.outsideTime > 0 ? 0xffaa8c : definition.accent);
       this.boundaryMaterial.opacity = run!.outsideTime > 0 ? .95 : .55;
     }
-    const liveTargets = run ? state.vehicles.filter(car => car.health > 0
-      && run.vehicleIds.includes(car.id) && !run.credited.includes(car.id)) : [];
-    for (let index = 0; index < this.targets.length; index++) {
-      const target = this.targets[index];
-      const car = liveTargets[index];
-      target.visible = !!car && Math.hypot(car.x - focus.x, car.z - focus.z) < 160;
-      if (car && target.visible) target.position.set(car.x, .215, car.z);
+    for (const target of this.targets) target.visible = false;
+    if (run) {
+      let index = 0;
+      for (const car of state.vehicles) {
+        if (car.health <= 0 || !run.vehicleIds.includes(car.id) || run.credited.includes(car.id)) continue;
+        const target = this.targets[index++];
+        target.visible = Math.hypot(car.x - focus.x, car.z - focus.z) < 160;
+        if (target.visible) target.position.set(car.x, .215, car.z);
+        if (index === this.targets.length) break;
+      }
     }
   }
 
