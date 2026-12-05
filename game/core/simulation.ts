@@ -79,6 +79,7 @@ import { APRON, CIRCUIT, PUMP_STOP, RELAY, SHOP_RETURN, TEST_CAR, TEST_DONE } fr
 import type { Checkpoint, Collider, DamageSource, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleCollisionSurface, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
 import { NAVIGATION_CLEARANCE, clearRouteSegment, clearIndexedRouteSegment, findStreetRoute, prepareStreetNavigation, routeDistance, worldCollisionIndex, type WorldCollisionIndex } from '../navigation';
 import { actorWitnessSubject, seekWitness, DISPATCH_SECONDS, type Incident, type WitnessSubject } from './street-report';
+import { creditCash, cappedPaymentNote } from './cash';
 import { hearsAt, streetLineOfSight } from './street-senses';
 import { patrolDestination, recordPatrolSighting } from './patrol-search';
 import { policeHuntEvidence, policeHuntOrder, policeHuntRouteFailed, recordHuntClue, reportPoliceHuntProgress, stepPoliceHunt } from './police-hunt';
@@ -1021,7 +1022,9 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
 }
 function rewardOnce(s: GameState, id: string, amount: number) {
   if (s.rewardLedger.includes(id)) return false;
-  s.rewardLedger.push(id); s.player.cash += amount; emit(s, 'reward', id, { value: amount }); return true;
+  // One ceiling for every payout (#74): pay what fits, say what did not, keep the job complete.
+  s.rewardLedger.push(id); const paid = creditCash(s, amount);
+  emit(s, 'reward', id, paid < amount ? { value: paid, text: cappedPaymentNote(paid, amount) } : { value: paid }); return true;
 }
 function industrialHooks(s: GameState, w: WorldDefinition): IndustrialHooks {
   return {

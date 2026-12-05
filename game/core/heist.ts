@@ -5,6 +5,7 @@ import { WEAPON_IDS, type EquipmentId } from '../weapon-catalog';
 import { armoredBusy, grantSupply } from './armored';
 import { cityCanStart } from './city-life';
 import type { GameEvent, GameInput, GameState, Objective, Vec2, VehicleState } from './types';
+import { CASH_LIMIT } from './cash';
 
 /* The Late Drop. Mara takes the bank from the inside while Kian keeps the getaway car
  * running. When the first patrol reaches the front, control passes to Kian for the drive
@@ -28,7 +29,6 @@ export interface HeistHooks {
   bankBuilding(): { x: number; z: number; width: number; depth: number } | undefined;
 }
 
-const CASH_LIMIT = 10_000_000;
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 const isEquipment = (id: string): id is EquipmentId => (WEAPON_IDS as readonly string[]).includes(id);
 const INSIDE: readonly HeistStage[] = ['vestibule', 'takeover', 'office', 'code', 'vault'];
