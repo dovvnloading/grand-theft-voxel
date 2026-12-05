@@ -2,6 +2,7 @@ import type { GameState, Vec2, VehicleSnapshot } from '../core/types';
 import { ACT_STEPS, type ActProgress, type Memorial } from './act-v';
 import { STORM_BEATS, type StormState } from './act-vi';
 import { at } from './atlas';
+import { DENNY_DESK } from '../content';
 import { CAMPAIGN_CONTACTS } from '../campaign-content';
 import { isDecember } from './finale';
 import { CLAY_DOOR, EXHIBITION_GOODS, EXHIBITION_GUEST, ICE_DOOR, MARKET_DOOR } from './coast-and-charter';
@@ -15,7 +16,7 @@ function step(mission:RegionalMission,owner:Owner,at:Vec2,mode:Mode,title:string
 }
 export const PLACES={
  ada:at(39,-492), sale:at(354,-329), shutter:at(348,-324), van:at(406,-398),
- yard:at(-42,45), approach:at(-75,46), satchel:at(-38,48), worker:at(-54,53), rescueCurb:at(-54,57), exit:at(-80,80),
+ yard:DENNY_DESK, approach:at(-75,46), satchel:at(-38,48), worker:at(-54,53), rescueCurb:at(-54,57), exit:at(-80,80),
  tess:at(CAMPAIGN_CONTACTS.tess.x,CAMPAIGN_CONTACTS.tess.z), loaner:at(-105,73), effects:at(-112,62), ruin:at(-40,79), reva:at(204,-251),
  pickup:at(240,-253), market:MARKET_DOOR, depot:CLAY_DOOR, roadHome:at(185,-240),
  clinic:at(-360,-255), public:at(-355,-255), quiet:at(-365,-255), refuge:at(204,-248),
