@@ -4,7 +4,7 @@ import { cloudNoiseSampler, sampleWeatherMap } from './weather-map';
 import { dropWaves, roadSnow, roadWater, stormRunoff, weatherNoise } from './weather-surfaces';
 
 /** One per-instance finish lets a whole neighborhood share the same draw calls. */
-export const Finish = { paint: 0, asphalt: 1, paving: 2, roof: 3, brick: 4, limestone: 5, steel: 6, glass: 7, foliage: 8, lawn: 9, flower: 10, sidewalk: 11, copper: 12, skylight: 13, setts: 14, slate: 15, tile: 16, zinc: 17, weatherboard: 18, civicStone: 19, sash: 20, deco: 21, terrace: 22, roadPaint: 23, tarPatch: 24, grime: 25, blossom: 26, needles: 27, snowbank: 28, curb: 29, castIron: 30, tactile: 31 } as const;
+export const Finish = { paint: 0, asphalt: 1, paving: 2, roof: 3, brick: 4, limestone: 5, steel: 6, glass: 7, foliage: 8, lawn: 9, flower: 10, sidewalk: 11, copper: 12, skylight: 13, setts: 14, slate: 15, tile: 16, zinc: 17, weatherboard: 18, civicStone: 19, sash: 20, deco: 21, terrace: 22, roadPaint: 23, tarPatch: 24, grime: 25, blossom: 26, needles: 27, snowbank: 28, curb: 29, castIron: 30, tactile: 31, boardwalk: 32 } as const;
 export type FinishId = typeof Finish[keyof typeof Finish];
 
 /** Full bays between the two 40 cm corner returns, using the facade shader's pitch. */
@@ -452,6 +452,29 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
           relief=.045*roll-.027*lap-.019*joint;
           wetFilm=uWet*(vFinish==16.?.47:.36);
         }
+      } else if (vFinish == 32. && top > .5) {
+        // Continuous world coordinates keep the grain and staggered joints
+        // aligned as the promenade streams in separate spatial tiles.
+        vec2 timber=ground;
+        float row=floor(timber.y/.34), stagger=mod(row,3.)*1.21;
+        vec2 board=vec2((timber.x+stagger)/3.63,timber.y/.34);
+        vec2 cell=floor(board), local=fract(board);
+        float tone=cityHash(cell+17.3), edge=streetJoint(board.y,.018);
+        float end=streetJoint(board.x,.0035);
+        float fiber=cityNoise(vec2(timber.x*.34,timber.y*22.));
+        float grain=cityNoise(vec2(timber.x*.95+fiber*.18,timber.y*53.));
+        vec2 knot=vec2((local.x-.25-tone*.45)*3.63,(local.y-.5)*.34);
+        float knotMask=(1.-smoothstep(.025,.13,length(knot*vec2(.34,1.))))*step(.70,tone);
+        float bleached=cityNoise(timber*.075);
+        vec2 bolt=vec2(min(local.x,1.-local.x)*3.63-.12,abs(local.y-.5)*.34-.105);
+        float nail=1.-smoothstep(.014,.026+max(fwidth(timber.x),fwidth(timber.y))*.60,length(bolt));
+        float wear=smoothstep(.20,.85,cityNoise(timber*vec2(.13,.09)));
+        diffuseColor.rgb*=(.86+.23*tone+.085*(fiber-.5)+.055*(grain-.5))*(1.-.34*edge-.25*end-.22*knotMask-.42*nail);
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.10,1.08,1.02),bleached*.27);
+        wetFilm=uWet*(.37+.18*edge+.12*(1.-wear));
+        diffuseColor.rgb*=1.-wetFilm*.23;
+        relief=.003*fiber+.0015*grain-.012*edge-.010*end-.004*nail;
+        surfaceRoughness=.87-.12*wear-.13*wetFilm;
       } else if (vFinish == 3. && top > .5) {
         // Overlapping felt rolls, staggered end laps and old bitumen repairs.
         vec2 roll=vBoxLocal.xz/vec2(1.18,6.8);
@@ -648,7 +671,7 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
       roughnessFactor=mix(roughnessFactor,.25,packedIce*(1.-settledSnow));
     `).replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
       if(vFinish==1. || vFinish==2. || vFinish==11. || vFinish==14. || vFinish==22.
-        || vFinish==23. || vFinish==24. || vFinish==25. || vFinish==29. || vFinish==31.) metalnessFactor=0.;
+        || vFinish==23. || vFinish==24. || vFinish==25. || vFinish==29. || vFinish==31. || vFinish==32.) metalnessFactor=0.;
       if(vFinish==12.) metalnessFactor=.59;
       if(vFinish==6. || vFinish==3. || vFinish==17.) metalnessFactor=.28;
       if(vFinish==13.) metalnessFactor=.26;

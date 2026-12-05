@@ -95,8 +95,8 @@ import { WORLD } from './world';
 import { createGame, createYardRehearsal, prepareSimulation, stepGame, deliverHomeCall, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, switchProtagonist, leaveCurrentActivity, businessCommand, weaponStoreCommand, clothingStoreCommand, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
 import { checkpointTravelReason, protagonistSwitchReason } from './protagonists';
 import { rareDefinition } from './rare-events';
-import { createMercerChapter, createRetaliationChapter } from './core/chapter';
-import { loadCheckpoint, loadCurrentShift, storeCheckpoint, SAVE_PREFIX, HIGH_WATER_REVIEW_PREFIX, REGIONAL_REVIEW_PREFIX, MERCER_SAVE_PREFIX, RATE_SAVE_PREFIX } from './storage';
+import { createMercerChapter, createRetaliationChapter, createBoardwalkVisit } from './core/chapter';
+import { loadCheckpoint, loadCurrentShift, storeCheckpoint, SAVE_PREFIX, HIGH_WATER_REVIEW_PREFIX, REGIONAL_REVIEW_PREFIX, MERCER_SAVE_PREFIX, RATE_SAVE_PREFIX, BOARDWALK_SAVE_PREFIX } from './storage';
 import { cancelCityContract, cityCanStart, type CityHooks } from './core/city-life';
 import type { GameEvent, GameInput, GameState } from './core/types';
 import { ANIMAL_SPECIES } from './core/animal-catalog';
@@ -127,6 +127,7 @@ const performanceCapture = new PerformanceCapture();
 let settings = readSettings();
 const mercerChapter = new URLSearchParams(location.search).get('chapter') === 'people-like-us';
 const rateChapter = new URLSearchParams(location.search).get('chapter') === 'm11';
+const boardwalkVisit = new URLSearchParams(location.search).get('chapter') === 'palace-boardwalk';
 const yardLab = import.meta.env.DEV && new URLSearchParams(location.search).get('chapter') === 'm11-yard';
 const traceCheckpoints = rateChapter && new URLSearchParams(location.search).get('review') === 'mix';
 const localReview = import.meta.env.DEV && ['localhost','127.0.0.1'].includes(location.hostname) ? new URLSearchParams(location.search).get('review') : null;
@@ -138,7 +139,7 @@ if (import.meta.env.DEV && regionalReview && new URLSearchParams(location.search
 const reviewFps = regionalReview ? Number(new URLSearchParams(location.search).get('limitFps')) : 0;
 const reviewFramePeriod = reviewFps >= 10 && reviewFps <= 30 ? 1000 / reviewFps : 0;
 const highReview = localReview === 'high-water-mix';
-const chapterPrefix = regionalReview ? REGIONAL_REVIEW_PREFIX+(new URLSearchParams(location.search).has('finaleReview')?'endings:':new URLSearchParams(location.search).has('earlyLeadReview')?'early-leads:':'') : highReview ? HIGH_WATER_REVIEW_PREFIX : rateChapter ? RATE_SAVE_PREFIX : MERCER_SAVE_PREFIX;
+const chapterPrefix = boardwalkVisit ? BOARDWALK_SAVE_PREFIX : regionalReview ? REGIONAL_REVIEW_PREFIX+(new URLSearchParams(location.search).has('finaleReview')?'endings:':new URLSearchParams(location.search).has('earlyLeadReview')?'early-leads:':'') : highReview ? HIGH_WATER_REVIEW_PREFIX : rateChapter ? RATE_SAVE_PREFIX : MERCER_SAVE_PREFIX;
 const restored = readCheckpoint();
 let state = restored.state ?? createGame(WORLD);
 let menuState = createGame(WORLD, 1998);
@@ -152,11 +153,18 @@ function updateCampaignTitle(current: GameState | null){
   else if(regional>=19){act='IV';title='The Price of a Name';}
   else if(high&&high.beat!=='ride'&&(high.beat==='done'||BEATS[high.beat].mission!=='M12')){act='III';title='High Water';}
   else if(rateChapter||current?.retaliation){act='II';title='People Like Us';}
+  if(boardwalkVisit){act='COAST';title='Palace Boardwalk';}
   document.title='Rising Tides: Syndicate — '+title;
-  root.querySelector('.build-badge')!.innerHTML='<i></i> '+(act==='EPILOGUE'?act:'ACT '+act)+' <b>'+title.toUpperCase()+'</b>';
+  root.querySelector('.build-badge')!.innerHTML='<i></i> '+(act==='EPILOGUE'||act==='COAST'?act:'ACT '+act)+' <b>'+title.toUpperCase()+'</b>';
 }
 updateCampaignTitle(restored.state);
 if (mercerChapter) root.querySelector('#start-btn span')!.textContent='START · A BAD INVESTMENT';
+if (boardwalkVisit) {
+  root.querySelector('#start-btn span')!.textContent='TAKE A SEASIDE WALK';
+  (root.querySelector('#start-btn') as HTMLButtonElement).dataset.newGameLabel='START A NEW WALK';
+  root.querySelector('.title-deck')!.innerHTML='Salt air. Warm lights.<br>An evening on Palace Pier.';
+  root.querySelector('#boardwalk-btn')!.textContent='Return to the story';
+}
 const arsenal = new ArsenalPicker(root, slot => { setArsenal(false); pendingWeaponSlot = slot; }, () => setArsenal(false));
 let renderer: GameRenderer;
 let started = false, disposed = false;
@@ -171,8 +179,8 @@ let pendingReload = false, pendingWeaponCycle = false, pendingWeaponSlot: number
 let storyRain = 0;
 
 function naturalClimate(current: GameState): ClimateFrame {
-  const season = isDecember(current.regional?.finale) && settings.season === 'auto' ? 'winter' : settings.season;
-  return climateAt(current.time, current.city.freeRoam, season, settings.weather);
+  const season = isDecember(current.regional?.finale) && settings.season === 'auto' ? 'winter' : boardwalkVisit && settings.season === 'auto' ? 'summer' : settings.season;
+  return climateAt(current.time, current.city.freeRoam, season, boardwalkVisit && settings.weather === 'auto' ? 'clear' : settings.weather);
 }
 
 function wantsStoryRain(current: GameState): boolean {
@@ -296,7 +304,7 @@ function readSettings(): Settings {
 }
 
 function readCheckpoint(): ReturnType<typeof loadCurrentShift> {
-  try { return mercerChapter || rateChapter || highReview || regionalReview ? loadFerryMode(localStorage,WORLD,chapterPrefix,loadCheckpoint(localStorage,WORLD,chapterPrefix)) : loadCurrentShift(localStorage, WORLD); }
+  try { return boardwalkVisit || mercerChapter || rateChapter || highReview || regionalReview ? loadFerryMode(localStorage,WORLD,chapterPrefix,loadCheckpoint(localStorage,WORLD,chapterPrefix)) : loadCurrentShift(localStorage, WORLD); }
   catch { return { prefix: SAVE_PREFIX, state: null, recovered: false, corrupt: false, unavailable: true }; }
 }
 
@@ -480,14 +488,14 @@ function begin(continuing: boolean, yard = false): void {
   preparationAfterTape = false;
   stopCapture('Shift changed');
   audio.clearRacing();
-  activeSavePrefix = mercerChapter || rateChapter || highReview || regionalReview ? chapterPrefix : SAVE_PREFIX;
+  activeSavePrefix = boardwalkVisit || mercerChapter || rateChapter || highReview || regionalReview ? chapterPrefix : SAVE_PREFIX;
   if (continuing) {
     const loaded = readCheckpoint();
     if (!loaded.state) { ui.notify('The saved checkpoint could not be read. Start a new shift to play.', 'SAVE NOTICE', 8); return; }
     state = loaded.state; activeSavePrefix = loaded.prefix;
     checkpointSavePending = false;
     if (loaded.recovered) ui.notify('Recovered your previous checkpoint. The unreadable save is preserved.', 'SAVE RECOVERED', 7);
-  } else state = yard ? createYardRehearsal(WORLD) : rateChapter ? createRetaliationChapter(WORLD) : mercerChapter ? createMercerChapter(WORLD) : createGame(WORLD, 1998, crypto.getRandomValues(new Uint32Array(1))[0], 'starter');
+  } else state = yard ? createYardRehearsal(WORLD) : boardwalkVisit ? createBoardwalkVisit(WORLD) : rateChapter ? createRetaliationChapter(WORLD) : mercerChapter ? createMercerChapter(WORLD) : createGame(WORLD, 1998, crypto.getRandomValues(new Uint32Array(1))[0], 'starter');
   updateCampaignTitle(state);
   root.classList.toggle('yard-rehearsal', !!state.yard);
   input.yardControls = !!state.yard||drivingFridayLift(state);
@@ -506,7 +514,8 @@ function begin(continuing: boolean, yard = false): void {
     return;
   }
   if (continuing) ui.setSaveStatus('CHECKPOINT READY');
-  if (!continuing) audio.theme?.queue('opening', .20);
+  if (!continuing && !boardwalkVisit) audio.theme?.queue('opening', .20);
+  if (!continuing && boardwalkVisit) ui.notify('Follow the lights along the promenade. Palace Pier is to the east.', 'WELCOME TO PALACE STRAND', 9);
   if (!continuing) saveCheckpoint();
   else { ui.notify(objectiveFor(state, WORLD).title, 'SHIFT RESUMED', 5); }
 }
@@ -918,6 +927,11 @@ function handleAction(action: string, value?: string): void {
     }
     begin(false, yardLab);
   }
+  if (action === 'boardwalk') {
+    const destination = new URL(location.href);
+    if(boardwalkVisit)destination.searchParams.delete('chapter');else destination.searchParams.set('chapter','palace-boardwalk');
+    location.assign(destination.href);return;
+  }
   if(action==='storm-help'&&(value==='clinic'||value==='union'||value==='gate'||value==='defer')){
     if(startPreparation(state,value)){captureCheckpoint(state,WORLD);saveCheckpoint();screen('game');}
     else ui.notify('Finish or defer your current work. Completed shifts are recorded in the journal.','PREPARATION',5);
@@ -1086,7 +1100,7 @@ input.onBack = () => {
 input.attachTouch(ui.touchRoot);
 
 function hasStoredCheckpoint(): boolean {
-  try { return [0, 1, 2].some(slot => localStorage.getItem((mercerChapter || rateChapter || highReview || regionalReview ? chapterPrefix : SAVE_PREFIX) + slot) !== null); }
+  try { return [0, 1, 2].some(slot => localStorage.getItem((boardwalkVisit || mercerChapter || rateChapter || highReview || regionalReview ? chapterPrefix : SAVE_PREFIX) + slot) !== null); }
   catch { return false; }
 }
 

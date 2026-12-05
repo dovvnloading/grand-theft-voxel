@@ -1,6 +1,7 @@
 import { at, gap, project, type RegionId, type Region } from './atlas';
 import { ICE_CHUTE, strandBooths, strandShop } from './coast-and-charter';
 import type { Collider } from '../core/types';
+import { splitBoardwalkWater } from '../boardwalk';
 export type FixtureKind='wall'|'tree'|'crate'|'boiler'|'canopy'|'shelter'|'pen'|'pumpjack'|'jetty'|'boat'|'clock'|'arch'|'kiosk'|'tram'|'field'|'beach'|'tide'|'hedge'|'steps'|'apron'|'bench'|'fence'|'trolley'|'stream'|'parcel'|'board'|'clothesline'|'oil-tank'|'mailbox'|'schoolyard'|'flagpole'|'market-stall'|'trestle'|'lodging-stairs'|'loading-dock';
 export interface Fixture extends Collider {region:RegionId;kind:FixtureKind;ink:number;solid:boolean;caption?:string}
 const items:Fixture[]=[];
@@ -40,7 +41,6 @@ add('saltmere','apron',1820,373,61,26,.1,0x94988b,false);
 add('saltmere','trolley',1844,364,2.3,3.4,1.6,0x819692,true);
 add('saltmere','crate',1842,350,3.3,3.5,2.1,0x969472,true);
 add('saltmere','crate',1844,344,3.4,2.8,1.5,0x828b77,true);
-add('saltmere','bench',1796,684,3.8,.85,.9,0x8e9380,true);
 add('saltmere','shelter',1752,243,5,2.8,2.8,0x76938d,false,'WEIGH QUEUE');
 add('saltmere','kiosk',1607,240,5.1,3.6,3,0x989a73,true,'SALT ROAD');
 add('saltmere','canopy',1822,364,38,5.2,4.3,0x709595,false,'ICE • RECEIVING');
@@ -48,8 +48,7 @@ add('saltmere','jetty',1853,346,8,64,1,0x99866b,false);
 add('saltmere','boat',1869,344,8,24,4.5,0xa79373,false);
 add('saltmere','boat',1876,377,7,19,3.7,0x708b8c,false);
 add('saltmere','crate',1839,355,3.1,4.7,2,0x6a897a,true);
-add('saltmere','kiosk',1801,688,7.5,5,3.2,0xb58378,true,'STRAND ICES');
-add('saltmere','jetty',1806,744,8,80,1,0xa38b6d,false);
+// Palace Strand's old bench, ice hut and narrow jetty are part of the boardwalk now.
 add('charter','apron',844,-1974,24,23,.11,0x999686,false);
 add('charter','shelter',847,-1973,8,4,3.4,0x607d70,false,'PORT AUTHORITY');
 add('charter','bench',840,-1970,4.3,1.2,1.05,0x8c826d,true);
@@ -138,7 +137,8 @@ function plantDistrict(region:Region){
 }
 export function fixtureBodies(f:Fixture):Collider[]{
  if(f.kind==='tree')return [{...f,width:.7,depth:.7}];
- if(f.solid)return [f.kind==='tide'?{...f,height:.6}:f];
+ if(f.kind==='tide')return splitBoardwalkWater({...f,height:.6});
+ if(f.solid)return [f];
  const post=(x:number,z:number,t=.42,h=f.height):Collider=>({id:f.id+'-'+x+'-'+z,x,z,width:t,depth:t,height:h});
  if(f.kind==='board')return [-1,1].map(s=>post(f.x+s*f.width*.34,f.z,.4));
  if(f.kind==='trestle')return [-1,1].flatMap(a=>[-1,1].map(b=>post(f.x+a*f.width*.43,f.z+b*f.depth*.43,.47)));

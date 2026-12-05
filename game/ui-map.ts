@@ -2,6 +2,7 @@ import { chapterNumber } from './regions/chapter';
 import { isFarShore, FAR_SHORE, END_SITES } from './regions/finale';
 import { stormSites } from './regions/storm-sites';
 import { REGIONS,GATEWAYS,stageForChapter } from './regions/world';
+import { BOARDWALK_DECK_PANELS, BOARDWALK_SHOPS, BOARDWALK_WHEEL, BOARDWALK_CAROUSEL } from './boardwalk';
 import { interfaceArt, signCell, type Sign } from './ui-art';
 import { drawIslandMap } from './ui-island-map';
 import { COUNTY, COUNTY_EDGE, COUNTY_END, COUNTY_ROADS, COUNTY_BUILDINGS, EAST_BANK, countyOpen } from './bellwether';
@@ -230,6 +231,21 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     if(full){ctx.font='bold '+Math.max(10,11*symbolScale)+'px sans-serif';ctx.textAlign='center';ctx.fillStyle='#ece4d2';ctx.fillText(r.name.toUpperCase(),x((b.minX+b.maxX)/2),z((b.minZ+b.maxZ)/2));ctx.textAlign='left';}
   }
   for(const gate of GATEWAYS.filter(g=>regions.some(r=>r.id===g.region))){ctx.lineWidth=Math.max(1,gate.road.width*scale);ctx.strokeStyle='#d3be8e';ctx.beginPath();gate.road.nodes.forEach((p,i)=>i?ctx.lineTo(x(p.x),z(p.z)):ctx.moveTo(x(p.x),z(p.z)));ctx.stroke();}
+  if(regions.some(r=>r.id==='saltmere')&&(full||Math.abs(p.x-1840)<span&&Math.abs(p.z-770)<span+170)){
+    ctx.save();ctx.fillStyle='#b19a74';ctx.strokeStyle='#dfc899';ctx.lineWidth=.8;
+    for(const deck of BOARDWALK_DECK_PANELS){
+      ctx.fillRect(x(deck.x-deck.width/2),z(deck.z-deck.depth/2),deck.width*scale,deck.depth*scale);
+      ctx.strokeRect(x(deck.x-deck.width/2),z(deck.z-deck.depth/2),deck.width*scale,deck.depth*scale);
+    }
+    if(!full){
+      ctx.fillStyle='#6b9b94';for(const shop of BOARDWALK_SHOPS)ctx.fillRect(x(shop.x-shop.width/2),z(shop.z-shop.depth/2),shop.width*scale,shop.depth*scale);
+      for(const ride of [BOARDWALK_WHEEL,BOARDWALK_CAROUSEL]){
+        ctx.strokeStyle='#ffe0a4';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(x(ride.x),z(ride.z),ride.radius*scale,0,Math.PI*2);ctx.stroke();
+      }
+      ctx.textAlign='right';ctx.font='bold 10px sans-serif';ctx.fillStyle='#f4e1b7';ctx.fillText('PALACE PIER',x(1887),z(718));
+    }
+    ctx.restore();
+  }
   for(const gate of GATEWAYS){
     if(regions.some(r=>r.id===gate.region)||!(gate.from==='vesper'||gate.from==='county'&&pass||regions.some(r=>r.id===gate.from)))continue;
     if(!full&&Math.hypot(gate.limit.x-p.x,gate.limit.z-p.z)>span)continue;

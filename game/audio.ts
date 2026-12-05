@@ -1,4 +1,5 @@
 import { HomeSoundscape, type InteriorFrame } from './home-soundscape';
+import { onBoardwalk } from './boardwalk';
 import { HelicopterAudio, type HelicopterSound } from './helicopter-audio';
 import { MarineAudio, type MarineSound } from './marine-audio';
 import { RailAudio } from './rail-audio';
@@ -471,6 +472,10 @@ export class AudioEngine {
         const weight = (frame.sneaking ? .12 : frame.sprinting ? .28 : .21) * snow;
         this.noiseHit(now, .12, weight, 980, 'bandpass', this.effects, .012);
         this.noiseHit(now + .050, .105, weight * .52, 2600, 'lowpass', this.effects, .019);
+      } else if (listener && snow <= .22 && onBoardwalk(listener)) {
+        const weight = frame.sneaking ? .016 : frame.sprinting ? .064 : .038;
+        this.noiseHit(now, .075, weight, 420, 'lowpass', this.effects, .012);
+        this.noiseHit(now + .025, .04, weight * .39, 940, 'bandpass', this.effects);
       } else if (!city?.footstep(listener!, gait, frame.puddle, frame.wet, snow)) this.noiseHit(now, .065, frame.sneaking ? .018 : frame.sprinting ? .07 : .045, 650, 'lowpass', this.effects);
       this.nextFootstep = now + (frame.swimming ? frame.sprinting ? .42 : .65 : frame.sneaking ? .53 : frame.sprinting ? .24 : .36);
     }

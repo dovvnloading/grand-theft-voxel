@@ -7,6 +7,7 @@ import { exchangeWater, viaductDirections, viaductTurn } from './exchange-viaduc
 import { dressInlandArchitecture } from './regional-inland-architecture';
 import { dressCoastalArchitecture } from './regional-coastal-architecture';
 import { addRegionalLandscape } from './regional-landscape';
+import { addPalaceBoardwalk } from './boardwalk';
 import { dressRegionalForecourt, dressRegionalRoad } from './regional-street-grain';
 import { dressRegionalFixtureDetail } from './regional-fixture-detail';
 import { CityBatch, glowTexture } from './city';
@@ -330,6 +331,10 @@ export class RegionalStreets {
        }
      });
      addRegionalLandscape(r,(x,z,draw)=>this.add(x,z,draw));
+     if(r.id==='saltmere')addPalaceBoardwalk((x,z,draw)=>this.add(x,z,draw),(group,update)=>{
+       const entries=this.activities.get(group);
+       if(entries)entries.push(update);else this.activities.set(group,[update]);
+     });
    }
    for(const gate of GATEWAYS){
      const open=REGIONS.findIndex(r=>r.id===gate.region)<stage;

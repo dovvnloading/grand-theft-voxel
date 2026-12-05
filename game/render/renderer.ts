@@ -876,7 +876,7 @@ export class GameRenderer {
     if(!titleMode)this.regionalStreets.update(pos,stageForChapter(chapterNumber(state.regional)),{
       morning:!state.city.freeRoam&&regionalMorning(state.regional),canteenOpen:canteenServing(state),time:state.time,
       summer:climate.season==='summer',closingAge:charterClosingAge(state.regional,state.time),
-      still:this.reducedMotion,casesReady:state.regional?.beat==='cases',
+      still:this.reducedMotion,steady:this.reducedFlashes,casesReady:state.regional?.beat==='cases',
     });
     if (!titleMode && !this.county && (pos.x>COUNTY_EDGE-140 || [COUNTY.municipal,COUNTY.switchyard].some(p=>Math.hypot(p.x-pos.x,p.z-pos.z)<110))) this.county=createBellwether(this.scene,map=>{this.grading.uniforms.countyReflectance.value=map;},this.surfaceUniforms);
     this.county?.update(state,!!input.horn,this.reducedMotion ? 0 : windAt(climate,state.time),climate.season);
