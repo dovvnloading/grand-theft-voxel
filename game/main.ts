@@ -112,6 +112,7 @@ import { version } from '../package.json';
 import { streetRaceDefinition } from './street-racing-content';
 import { industrialAvailable, industrialOffers, industrialOperating, trackIndustrial } from './core/industrial';
 import { industrialMission } from './industrial-content';
+import { industrialJobRecordings, industrialRecording, industrialVoiceLength } from './industrial-voice';
 
 const SETTINGS_KEY = 'low-water:settings:v1';
 const root = document.querySelector<HTMLElement>('#app')!;
@@ -1072,10 +1073,19 @@ function handleEvent(event: GameEvent): void {
   if (event.key.startsWith('race_pay_')) return;
   if (event.key.startsWith('industrial_')) {
     if (event.key === 'industrial_line' && event.text) {
-      ui.queueDialogue([{ speaker: event.speaker ?? 'DISPATCH', text: event.text }]); radioPriority = Math.max(radioPriority, 4); return;
+      const line = { speaker: event.speaker ?? 'DISPATCH', text: event.text };
+      const length = event.ref ? industrialVoiceLength(event.ref) : undefined;
+      // The subtitle is held for the mastered take; a cue without a recording keeps the text-only timing.
+      if (event.ref && length) ui.queueRecordedDialogue(event.ref, industrialRecording(event.ref), [{ ...line, start: 0, end: length }]);
+      else ui.queueDialogue([line]);
+      radioPriority = Math.max(radioPriority, 4); return;
     }
     if (event.key === 'industrial_checkpoint') { saveCheckpoint(); return; }
     if (event.key === 'industrial_started') {
+      // Warm this job's takes so stage lines and barks start on cue; release the previous job's.
+      const job = event.ref ? industrialJobRecordings(event.ref) : [];
+      audio.opening?.forget(scene => scene.startsWith('ind-') && !job.includes(scene));
+      for (const id of job) audio.opening?.prepare(id, industrialRecording(id));
       ui.routeToHelipad(); ui.locker.waypoint = undefined; ui.storeWaypoint = undefined;
       state.trackHome = false; state.venueWaypoint = null; state.city.trackedContractId = null; state.businesses.trackedId = null;
       completionPending = null; audio.play('interact'); saveCheckpoint();
