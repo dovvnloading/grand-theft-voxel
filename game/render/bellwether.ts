@@ -361,6 +361,8 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
       if(open && s.player.x>COUNTY_EDGE-95)rural??=buildRural();
       rural?.update(s,horn,wind,season);
     },
+    /** Seat the county load on the truck's drawn chassis once the rural scene exists (#103). */
+    placeCargo(truck:THREE.Object3D|undefined){rural?.placeCargo(truck);},
     dispose(){rural?.dispose();disposeModel(buyer);scene.remove(group);for(const m of meshes)m.dispose();geo.dispose();mat.dispose();drumMaterial.dispose();builtMaterial.dispose();grain.dispose();extraGeo.forEach(g=>g.dispose());signMat.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());}
   };
 }
