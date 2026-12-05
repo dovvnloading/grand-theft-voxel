@@ -117,6 +117,17 @@ export function streamRegionalTraffic(s: GameState, w: WorldDefinition, view: Vi
     if (existing) {
       const model = vehicleDefinition(existing.modelId);
       const age = s.time - slot.born, lifetime = 120 + roll(s.seed, slotIndex, slot.generation, 0x41d) * 90;
+      // A badly damaged anonymous commuter stays in the world, but it stops owning
+      // a renewable duty once it is cool, calm, past its lifetime and out of view.
+      // It becomes an ordinary parked wreck and the slot takes a fresh identity;
+      // the capacity check below still bounds the population.
+      if (model && existing.health <= 35 && age >= lifetime && !existing.damage?.burning && (existing.damage?.heat ?? 0) <= .05
+        && (!existing.traffic || existing.traffic.mood === 'calm') && hidden(existing, s, view, model, 165)) {
+        existing.driver = null; existing.role = 'parked'; existing.traffic = undefined; existing.route = []; existing.routeIndex = 0;
+        existing.vx = 0; existing.vz = 0; existing.speed = 0;
+        slot.generation++; slot.next = s.time + 3;
+        continue;
+      }
       if (!model || age < lifetime || existing.health <= 35 || existing.damage?.burning || (existing.damage?.heat ?? 0) > .05
         || existing.traffic && existing.traffic.mood !== 'calm'
         || !hidden(existing, s, view, model, 165)) continue;
