@@ -53,6 +53,7 @@ import { readLottery } from './lottery-save';
 import { LOTTERY_PRIZE_CARS, isLotteryPrizeVehicle } from '../lottery';
 import { ferryBoardingWindow } from '../city-content';
 import { HOLDUP_COOLDOWN, HOLDUP_TARGETS, holdupTarget, type HoldupProgress } from '../holdups';
+import { readArmored, readHeist } from './heist-save';
 import { venueById, venueEntrance } from '../venues';
 import { freshNutrition, NUTRITION, snapshotNutrition, type BodyCondition, type NutritionState } from '../nutrition';
 
@@ -1095,6 +1096,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   const loadout = readLoadout(cp.loadout, { city, campaign, mission: missionState }, time), combat = readCombat(cp.combat);
   const safehouse = readSafehouse(cp.safehouse, world, missionState.completed, loadout, combat);
   const racing = readStreetRacing(cp.racing, paid, fail), holdups = readHoldups(cp.holdups, time, world);
+  const armored = readArmored(cp.armored, time, fail), heist = readHeist(cp.heist, time, armored, fail);
   if (industrial?.active && (city.active || businessRun || sideJob?.active || rare?.active || county?.work || racing?.entry
     || safehouse.inside || lottery.vacation.trip || protagonists?.active === 'kian'
     || sirenTestActive || ['seized', 'escape', 'return'].includes(campaign.courtesy)
@@ -1153,7 +1155,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     animals: animalSnapshot(restoreAnimalState(seed, cp.animals)),
     animalInjury: restoreAnimalInjury(cp.animalInjury, 100, protagonists?.active ?? 'mara'),
     nutrition: readNutrition(cp.nutrition),
-    holdups,
+    holdups, armored, heist,
     wardrobe: readWardrobe(cp.wardrobe), helicopters, watercraft,
     friday:readFriday(cp.friday,paid.has('friday_pay'),campaign.m03Complete),regional, protagonists, protagonistVehicles, rare, racing, businesses, businessVehicle, businessServiceVehicle,
     inspectionCar,crownAccess,crownFleet,highWater,highRide,retaliation,freightTruck,

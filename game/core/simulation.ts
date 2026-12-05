@@ -34,6 +34,13 @@ import { moveInVenue, purchaseRestaurantFood, useVenue, venueInteractionPrompt, 
 import { freshNutrition, nutritionFrame, snapshotNutrition, stepNutrition } from '../nutrition';
 import { freshHoldups, snapshotHoldups } from '../holdups';
 import { forfeitHoldup, holdupObjective, secureHoldup, stepHoldup, type HoldupHooks } from './holdups';
+import { armoredBusy, armoredDamage, armoredDriving, armoredHealthFloor, armoredInteract, armoredObjective, armoredPrompt, armoredRam,
+  forfeitArmored, freshArmored, snapshotArmored, stepArmored, type ArmoredHooks } from './armored';
+import { freshHeist, heistBusy, heistInteract, heistInteriorPrompt, heistObjective, heistPrompt, snapshotHeist, stepHeist,
+  stepHeistInterior, type HeistHooks } from './heist';
+import { HEIST_VENUE_ID } from '../heist-types';
+import { HEIST } from '../heist';
+import { venueById, venueEntrance } from '../venues';
 import { lowerCounty, regionalDrivingSurface, regionAt, crossingAt, regionalAccess } from '../regions/world';
 import { STORM_MODELS } from './act-vi-save';
 import {prepPrompt,prepUse,prepStep,prepObjective} from './storm-preparation';
@@ -135,6 +142,9 @@ function emit(s: GameState, type: GameEvent['type'], key: string, extra: Partial
   // the loss. The follow-up event persists the adjusted checkpoint immediately.
   if (type === 'recovery' && s.recoveryTimer > 0 && s.holdups.pending)
     forfeitHoldup(s, { emit: (key, extra) => emit(s, 'mission', key, extra) });
+  // Crown bags are never in a checkpoint: an arrest or injury loses whatever was being carried.
+  if (type === 'recovery' && s.recoveryTimer > 0 && (s.armored.run || s.armored.bags.length))
+    forfeitArmored(s, { emit: (type, key, extra) => emit(s, type, key, extra) });
   if (s.events.length > 80) s.events.splice(0, s.events.length - 80);
 }
 function vehicle(id: string, kind: VehicleKind, role: VehicleRole, p: Vec2, heading = 0, modelId?: string): VehicleState {
@@ -348,7 +358,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
     wanted: clearWanted(starter), street: newStreet(nightSeed), crime: createCrimeState(nightSeed),
     mission: { id: 'P00', stage: 'offer', completed: false, elapsed: 0, stageTime: 0, deliveryRewarded: false, rewarded: false, evidence: false, satchelRecovered: false, targetWrecked: false, failures: 0 },
     campaign: createCampaign(), story: freshStory(), city: createCityState(), businesses: createBusinessState(), night: createNightState(nightSeed), safehouse: freshSafehouse(), county: newCounty(),
-    venue: null, venueWaypoint: null, holdups: freshHoldups(),
+    venue: null, venueWaypoint: null, holdups: freshHoldups(), armored: freshArmored(), heist: freshHeist(),
     peds: [], foot: createFootState(), arsenal: createArsenal(), crowd: createCrowd(w, seed), combat: createCombatState(seed, inventory),
     sideJob: { active: false, carId: null, completed: 0, payout: 175 }, events: [], eventSerial: 0, rewardLedger: [], checkpoint: null as unknown as Checkpoint,
     stats: { distance: 0, collisions: 0, topSpeed: 0, pursuitsEscaped: 0, completedJobs: 0 }, interactHeld: false, recoveryTimer: 0, recoveryReason: null,
@@ -457,6 +467,8 @@ export function prepareSimulation(world: WorldDefinition, state: GameState): voi
 /** Shared, side-effect-free gate for checkpoint-backed transactions. */
 function canCaptureCheckpoint(s: GameState): boolean {
   if (s.yard || s.recoveryTimer > 0 || s.night.active || s.county.ride || s.player.swimming) return false;
+  // Loose or carried Crown bags and the Vesper Mutual night resume from the last safe stage.
+  if (armoredBusy(s) || heistBusy(s)) return false;
   const usable = (id: string | null) => id !== null && s.vehicles.some(v => v.id === id && v.health > 0);
   if (!s.city.freeRoam && s.mission.stage === 'delivery' && !usable('starter')) return false;
   if (s.campaign.testGate >= 0 && s.campaign.testGate < TEST_DONE && !usable(TEST_CAR)) return false;
@@ -551,6 +563,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
     animals: animalSnapshot(s.animals),
     animalInjury: structuredClone(s.animalInjury),
     holdups: snapshotHoldups(s.holdups),
+    armored: snapshotArmored(s.armored), heist: snapshotHeist(s.heist),
     protagonists: structuredClone(s.protagonists), wardrobe: structuredClone(s.wardrobe), nutrition: snapshotNutrition(s.nutrition),
     helicopters: s.vehicles.filter(v => HELIPADS.some(pad => v.id === `helicopter-${pad.id}`)).map(v => snapshotVehicle(v, recoveryFloor(v))),
     watercraft: s.vehicles.filter(v => isWatercraft(v) && (v.marine?.claimed || MARINAS.some(dock => v.id === `marine-${dock.id}`)))
@@ -643,6 +656,8 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   if (cp.night) s.night = { ...snapshotNight(cp.night), active: null };
   s.crime = createCrimeState(s.seed, cp.crime);
   s.holdups = freshHoldups(cp.holdups);
+  s.armored = freshArmored(cp.armored);
+  s.heist = freshHeist(cp.heist);
   s.lottery = cp.lottery ? snapshotLottery(cp.lottery) : freshLottery(s.seed);
   s.crime.cooldown = Math.max(60, s.crime.cooldown);
   s.crime.victimCooldown = Math.max(150, s.crime.victimCooldown);
@@ -692,6 +707,11 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   const inactive = s.protagonists.active === 'mara' ? 'kian' : 'mara';
   const reserved = s.vehicles.find(car => car.id === s.protagonists.poses[inactive].vehicleId);
   if (reserved && reserved.health > 0 && reserved.id !== s.player.vehicleId) reserved.driver = inactive;
+  // Kian is still at the wheel outside Vesper Mutual; without his car the job waits for a new rally.
+  if (s.heist.stage === 'walk') {
+    const wheel = s.vehicles.find(car => car.id === s.protagonists.poses.kian.vehicleId && car.health > 0);
+    if (wheel) s.heist.getawayId = wheel.id; else s.heist.stage = 'case';
+  }
   if (s.county.stage === 'growers') countyHooks(s, w).spawn('growers-pickup','workhorse',{x:1593,z:-352},Math.PI/2);
   if(s.crownAccess?.stored)s.vehicles=s.vehicles.filter(car=>car.id!==s.crownAccess!.stored!.id);
   if (s.safehouse.garage) s.vehicles = s.vehicles.filter(car => car.id !== s.safehouse.garage!.id);
@@ -1433,10 +1453,13 @@ function vehicleImpactPoint(car: VehicleState, other: Vec2, nx: number, nz: numb
 function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: number, z: number, dx: number, dz: number, scrape = false, collisionSurface?: VehicleCollisionSurface, contact?: Vec2) {
   if (impulse < 3.5 || car.damageCooldown > 0 || car.health <= 0) return;
   if (car.id === MARR_CAR) { alarmCourtesy(s); return; }
-  const damage = Math.min(48, (impulse - 3) * 1.75 + (impulse - 3) ** 2 * .018) / resolveVehicleModel(car).damageResistance;
+  const raw = Math.min(48, (impulse - 3) * 1.75 + (impulse - 3) ** 2 * .018);
+  // A Crown truck under attack takes ram damage on its plate and rear doors instead.
+  const damage = armoredRam(s, car, raw, contact ?? { x, z }) ?? raw / resolveVehicleModel(car).damageResistance;
   const before = car.health;
   ensureVehicleDamage(car);
   car.health = Math.max(0, car.health - damage); car.damageCooldown = 0.45;
+  armoredHealthFloor(s, car);
   vehicleComponentEvents(s, car, recordVehicleDamage(car, before - car.health, dx, dz, 'vehicle', contact));
   const length = Math.hypot(dx, dz) || 1;
   emit(s, 'combat', 'damage_impact', { x, z, ...(car.flight ? { y: car.flight.altitude + 1 } : {}), impact: { source: 'vehicle', targetId: car.id, targetKind: 'vehicle',
@@ -1476,7 +1499,10 @@ function damageVehicleByWeapon(s: GameState, car: VehicleState, damage: number, 
   ensureVehicleDamage(car);
   const componentAmount = damage / resolveVehicleModel(car).damageResistance;
   const tireHit = source === 'firearm' && !!hit && vehicleWheelAtContact(car, hit) >= 0;
-  car.health = Math.max(0, car.health - componentAmount * (tireHit ? .08 : 1));
+  // Crown's plate: only the rear doors give, and only to heavy work. Melee lands where the attacker stands.
+  const plated = armoredDamage(s, car, damage, source, hit ?? (source === 'melee' || source === 'firearm' ? s.player : undefined), dx, dz);
+  car.health = Math.max(0, car.health - (plated ?? componentAmount * (tireHit ? .08 : 1)));
+  armoredHealthFloor(s, car);
   vehicleComponentEvents(s, car, recordVehicleDamage(car, tireHit ? componentAmount : before - car.health, dx, dz, source, hit));
   // Ballistic cadence is independent of the chassis collision cooldown.
   finishVehicleDamage(s, car, before);
@@ -1865,6 +1891,9 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
   const racing = streetRaceInput(s, car, dt, w); if (racing) return racing;
   if (isAmbientTrafficDriver(car) && !scheduledRegionalBus(car.id)) return trafficInput(s, car, dt, w);
   const c = { ...EMPTY_INPUT }; if (car.health <= 0) return c; car.aiTimer -= dt;
+  // Crown's crew: curbside stops, a calm route, a panicked run, then a sealed box.
+  const armored = armoredDriving(s, car);
+  if (armored === 'hold') { car.stuckTimer = 0; car.reverseTimer = 0; c.brake = 1; return c; }
   const rival = car.driver === 'rival', freight = s.vehicles.find(v => v.id === 'm02-freight');
   if (rival) {
     if (!freight || s.campaign.m02Complete || s.campaign.partnerRescued) { c.brake = .8; return c; }
@@ -1890,7 +1919,7 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
   }
   if(stopSpeed===0){car.stuckTimer=0;car.reverseTimer=0;c.brake=1;return c;}
   const turn = angleDelta(Math.atan2(target.x - car.x, -(target.z - car.z)), car.heading); c.steer = clamp(turn * 1.65, -1, 1);
-  let desiredSpeed = (rival ? 14 : car.role === 'police' ? 20 : ruralSpeed ?? 10.5) * clamp(1 - Math.abs(turn) * 0.45, 0.28, 1);
+  let desiredSpeed = (rival ? 14 : car.role === 'police' ? 20 : armored ? armored.speed : ruralSpeed ?? 10.5) * clamp(1 - Math.abs(turn) * 0.45, 0.28, 1);
   if(stopSpeed!==undefined)desiredSpeed=Math.min(desiredSpeed,stopSpeed);
   if (car.role === 'police' && car.routeIndex === car.route.length - 1 && distance(car, target) < 5) desiredSpeed = 2;
   if (rival && freight && distance(car, freight) < 7) desiredSpeed = Math.min(8, freight.speed + 1);
@@ -1908,10 +1937,11 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
     const otherWidth = Math.abs(Math.sin(difference)) * otherSpec.length / 2 + Math.abs(Math.cos(difference)) * otherSpec.width / 2;
     const clearance = spec.length / 2 + otherLength;
     if (ahead < clearance + 6 && across < spec.width / 2 + otherWidth + .35) {
-      desiredSpeed = Math.min(desiredSpeed, Math.max(car.role === 'police' ? 4 : 0, ahead - clearance - .75) * 2);
+      // A fleeing cash truck shoves through rather than waiting in line.
+      desiredSpeed = Math.min(desiredSpeed, Math.max(car.role === 'police' || armored && !armored.yieldToPeople ? 4 : 0, ahead - clearance - .75) * 2);
     }
   }
-  if (!s.player.vehicleId && car.role === 'traffic' && distanceToVehicle(s.player, car) < 4) {
+  if (!s.player.vehicleId && (car.role === 'traffic' || armored?.yieldToPeople) && distanceToVehicle(s.player, car) < 4) {
     const dx=s.player.x-car.x,dz=s.player.z-car.z;
     // A person beside a stopped vehicle can stand on the pavement without holding the whole lane.
     const sweep=Math.min(1.1,Math.abs(turn)*spec.length*.28);
@@ -2064,7 +2094,8 @@ function nearestEnterable(s: GameState, w: WorldDefinition) {
   const returned=s.story.stage==='m06_sign'||s.story.stage==='m06_meal' || s.rewardLedger.includes('m06_pay');
   const dockPrep=s.retaliation?.stage==='cab'||s.retaliation?.stage==='taking';
   const kianAtMarket=mercerLaneOpen(s)&&s.protagonists.active==='kian';
-  return s.vehicles.filter(car => !(kianAtMarket&&car.id===SUPPLIER_TRUCK) && car.id!==FRIDAY.van.id && !(car.id===FRIDAY.lift.id && !fridayHandling(s)) && !(car.id==='end-escort'&&s.regional?.finale?.beat==='bConvoy') && car.id !== s.businesses.active?.serviceVehicleId && !(car.id===sedanId && s.highWater?.beat==='pursuit') && !(s.highWater?.beat==='commute' && car.id!==poolId) && !(dockPrep && (car.id===YARD.lift.id||car.id===YARD.van.id)) && !(returned && (car.id===REPO_CAR || car.id===SUPPLIER_TRUCK)) && car.health > 0 && (!isHelicopter(car) || helicopterAltitude(car) < .15 && !!car.flight?.grounded) && car.speed < 5 && car.driver !== 'police' && car.driver !== 'mara' && car.driver !== 'kian' && car.role !== 'police' && distanceToVehicle(s.player, car) < 3.8 && clearFootSegment(s.player, car, w, .1))
+  // A Crown truck on a run is locked from inside: the crew never open a door for anyone.
+  return s.vehicles.filter(car => car.id !== s.armored.run?.vehicleId && !(kianAtMarket&&car.id===SUPPLIER_TRUCK) && car.id!==FRIDAY.van.id && !(car.id===FRIDAY.lift.id && !fridayHandling(s)) && !(car.id==='end-escort'&&s.regional?.finale?.beat==='bConvoy') && car.id !== s.businesses.active?.serviceVehicleId && !(car.id===sedanId && s.highWater?.beat==='pursuit') && !(s.highWater?.beat==='commute' && car.id!==poolId) && !(dockPrep && (car.id===YARD.lift.id||car.id===YARD.van.id)) && !(returned && (car.id===REPO_CAR || car.id===SUPPLIER_TRUCK)) && car.health > 0 && (!isHelicopter(car) || helicopterAltitude(car) < .15 && !!car.flight?.grounded) && car.speed < 5 && car.driver !== 'police' && car.driver !== 'mara' && car.driver !== 'kian' && car.role !== 'police' && distanceToVehicle(s.player, car) < 3.8 && clearFootSegment(s.player, car, w, .1))
     .sort((a, b) => {
       const da=distanceToVehicle(s.player,a), db=distanceToVehicle(s.player,b);
       const ticketDoor=(car:VehicleState,d:number)=>car.id===s.story.ride && d<1.7 ? 1 : 0;
@@ -2325,6 +2356,85 @@ function holdupHooks(s: GameState, w: WorldDefinition): HoldupHooks {
       }
     }, emit: (key, extra) => emit(s, 'mission', key, extra) };
 }
+/** Robbery reports follow the hold-up dispatch rules; a bank alarm brings patrols at once. */
+function reportHeat(s: GameState, tier: number, at: Vec2, delayed: boolean): void {
+  if (s.wanted.phase === 'clear') {
+    beginPursuit(s, tier, at);
+    if (delayed) { s.wanted.dispatchIn = DISPATCH_SECONDS; s.wanted.civilianReport = true; }
+  } else {
+    s.wanted.tier = Math.max(s.wanted.tier, tier); s.wanted.lastKnown = copyPoint(at);
+    s.wanted.lostTimer = 0; s.wanted.spawned = false;
+  }
+}
+/** Authored job vehicles keep clear of traffic and never displace a retained or occupied car. */
+function spawnJobVehicle(s: GameState, w: WorldDefinition, id: string, modelId: string, at: Vec2, heading: number): VehicleState | undefined {
+  const existing = s.vehicles.find(v => v.id === id);
+  if (existing) return existing;
+  const model = vehicleDefinition(modelId);
+  if (!model || s.safehouse.garage?.id === id) return;
+  const car = vehicle(id, model.kind, 'mission', at, heading, modelId);
+  const keep = new Set([s.player.vehicleId, s.checkpoint.vehicle.id, ...Object.values(s.protagonists.poses).map(pose => pose.vehicleId)]);
+  for (const [dx, dz] of [[0, 0], [0, 5], [0, -5], [5, 0], [-5, 0], [0, 10], [0, -10], [10, 0], [-10, 0]]) {
+    car.x = at.x + dx; car.z = at.z + dz;
+    if (!clearVehiclePlacement(car, s, w)) continue;
+    if (s.vehicles.length >= vehiclePopulationLimit(w)) {
+      const ambient = s.vehicles.find(v => !isWatercraft(v) && v.role === 'traffic' && v.driver === 'traffic' && !keep.has(v.id) && distance(v, activePosition(s)) > 160);
+      if (!ambient) return;
+      s.vehicles = s.vehicles.filter(v => v !== ambient);
+    }
+    car.previous = { x: car.x, z: car.z, heading: car.heading }; s.vehicles.push(car); return car;
+  }
+}
+function armoredHooks(s: GameState, w: WorldDefinition, viewBounds?: ViewBounds): ArmoredHooks {
+  return {
+    emit: (type, key, extra) => emit(s, type, key, extra),
+    capture: () => captureCheckpoint(s, w), canCapture: () => canCaptureCheckpoint(s),
+    reportCrime: (tier, at) => reportHeat(s, tier, at, true),
+    spawnVehicle: (id, modelId, at, heading) => spawnJobVehicle(s, w, id, modelId, at, heading),
+    route: (from, to) => routeTo(from, to, w),
+    clear: (p, radius) => !blocked(p, radius, w),
+    hidden: p => viewBounds ? outsideView(p, viewBounds, 12) : distance(p, activePosition(s)) > 90,
+  };
+}
+function heistHooks(s: GameState, w: WorldDefinition): HeistHooks {
+  const bank = venueById(HEIST_VENUE_ID);
+  return {
+    emit: (type, key, extra) => emit(s, type, key, extra),
+    capture: () => captureCheckpoint(s, w), canCapture: () => canCaptureCheckpoint(s),
+    reportCrime: (tier, at) => reportHeat(s, tier, at, false),
+    coolPursuit: at => {
+      if (s.wanted.phase === 'clear') return;
+      // Every patrol is now looking for the car left under the overpass.
+      Object.assign(s.wanted, { phase: 'search', tier: Math.max(1, s.wanted.tier - 1), timer: 14, lostTimer: 0,
+        elapsed: Math.max(s.wanted.elapsed, 12), lastKnown: copyPoint(at), dispatchIn: 6 });
+      emit(s, 'pursuit', 'pursuit_searching');
+    },
+    spawnVehicle: (id, modelId, at, heading) => spawnJobVehicle(s, w, id, modelId, at, heading),
+    clear: (p, radius) => !blocked(p, radius, w),
+    exitVehicle: () => exitVehicle(s, w),
+    takeWheel: (door, carId) => {
+      // Mara waits behind the loading door with the duffels; Kian already has the engine running.
+      s.protagonists.active = 'mara'; rememberProtagonist(s);
+      Object.assign(s.protagonists.poses.mara, { x: door.x, z: door.z, heading: Math.PI, vehicleId: null });
+      s.venue = null;
+      clearCityCrime(s);
+      let car = carId ? s.vehicles.find(v => v.id === carId && v.health > 0) : undefined;
+      car ??= spawnJobVehicle(s, w, 'heist-getaway', HEIST.coldCar.modelId, { x: door.x + 8, z: door.z + 8 }, Math.PI / 2);
+      s.protagonists.active = 'kian';
+      const pose = s.protagonists.poses.kian;
+      Object.assign(s.player, pose, { vehicleId: car?.id ?? null, moving: false, sprinting: false, damageCooldown: .5 });
+      syncAnimalInjury(s, 'kian');
+      if (car) { car.driver = 'player'; car.role = 'mission'; Object.assign(s.player, copyPoint(car), { heading: car.heading }); }
+      else resolveFoot(s.player, w);
+      s.protagonists.switchedAt = s.time;
+      s.rare.offer = s.rare.offers.kian;
+      s.foot = createFootState(); s.interactHeld = true;
+      return car;
+    },
+    bankEntrance: () => bank ? venueEntrance(bank, w) : undefined,
+    bankBuilding: () => bank ? w.obstacles.find(box => box.id === bank.buildingId) : undefined,
+  };
+}
 
 function marineCompanionReason(s: GameState): string | null {
   const worker = s.peds.find(ped => ped.role === 'worker' && ped.health > 0 && ['following', 'riding'].includes(ped.mode));
@@ -2350,7 +2460,7 @@ function marineInteractionPrompt(s: GameState, w: WorldDefinition): string | nul
 
 export function interactionPrompt(s: GameState, w: WorldDefinition): string | null {
   const holiday = vacationPrompt(s, w); if (s.lottery.vacation.trip || holiday) return holiday;
-  if (s.venue) return venueInteractionPrompt(s, w);
+  if (s.venue) return heistInteriorPrompt(s) ?? venueInteractionPrompt(s, w);
   if (s.yard) return null;
   if (s.recoveryTimer > 0) return null;
   const marine = marineInteractionPrompt(s, w); if (marine) return marine;
@@ -2376,6 +2486,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
     return nearestEnterable(s,w)?.id===poolId?'Enter the dispatch pool car':null;
   }
   const physicalWorld = playableWorld(s,w);
+  const robbery = heistPrompt(s) ?? armoredPrompt(s); if (robbery) return robbery;
   const industrial = industrialPrompt(s, physicalWorld); if (industrial) return industrial;
   const racing = streetRacePrompt(s, physicalWorld); if (racing) return racing;
   const rare = rareInteractionPrompt(s, physicalWorld); if (rare) return rare;
@@ -2490,6 +2601,7 @@ export function interact(s: GameState, w: WorldDefinition) {
     return;
   }
   const physicalWorld = playableWorld(s,w);
+  if (heistInteract(s, heistHooks(s, physicalWorld)) || armoredInteract(s, armoredHooks(s, physicalWorld))) return;
   if (interactIndustrial(s, physicalWorld, industrialHooks(s, physicalWorld))) return;
   if (interactStreetRace(s, physicalWorld, racingHooks(s, physicalWorld))) return;
   if (interactRare(s, physicalWorld, rareHooks(s, physicalWorld))) return;
@@ -2581,6 +2693,10 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
     if (boarding) return { title: 'A boat out of town', detail: 'Park at South Ferry and walk to the outdoor ticket window. Your holiday includes the return crossing.', target: boarding, label: 'SOUTH FERRY · SALTWIND DEPARTURE', progress: 0 };
   }
   const holdup = holdupObjective(s, w); if (holdup) return holdup;
+  const robbery = armoredObjective(s); if (robbery) return robbery;
+  if (heistBusy(s) || s.heist.stage === 'walk' || s.venue?.venueId === HEIST_VENUE_ID && s.heist.stage === 'case') {
+    const job = heistObjective(s); if (job) return job;
+  }
   const venue = venueObjective(s, w); if (venue) return venue;
   if (s.yard) return yardObjective(s.yard, s.vehicles);
   const industrial = industrialObjective(s);
@@ -2600,6 +2716,10 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
     return {mission:'M11',title:'Switch to Mara',detail:'Lot four is settled. Return to Mara in the freight truck.',label:'FREIGHT EXCHANGE',target:null,progress:1};
   const regional=regionalObjective(s);if(regional)return regional;
   const activeHigh=s.highWater?.beat && s.highWater.beat!=='done' ? highObjective(s):null; if(activeHigh)return activeHigh;
+  // A page, an open invitation or a paged dead drop waits behind active story work.
+  if (!storyBusy(s) && !s.city.active && !s.night.active && !s.sideJob.active && !s.safehouse.inside) {
+    const lead = heistObjective(s); if (lead) return lead;
+  }
   if (activeProtagonist(s) === 'kian' && !storyBusy(s)) {
     const crime = crimeObjective(s); if (crime && !s.safehouse.inside) return crime;
     const home = homeObjective(s); if (home) return home;
@@ -2668,7 +2788,9 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     s.player.damageCooldown = Math.max(0, s.player.damageCooldown - dt);
     stepBusinessIncome(s, dt, businessHooks(s, w));
     stepHoldup(s, input, dt, w, holdupHooks(s, w));
-    if (input.interact && !input.holdup && !s.interactHeld) useVenue(s, w, venueHooks(s, w));
+    // The Vesper Mutual job owns its presses; an alarm can also end the visit by handing control to Kian.
+    const job = stepHeistInterior(s, input, dt, heistHooks(s, w));
+    if (input.interact && !input.holdup && !s.interactHeld && !job && s.venue) useVenue(s, w, venueHooks(s, w));
     s.interactHeld = input.interact;
     if (s.venue) moveInVenue(s, input, dt, venueHooks(s, w));
     return;
@@ -2729,6 +2851,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
   if (s.recoveryTimer > 0) {
     // Also cover a restored/reconciled recovery state that did not emit an event.
     forfeitHoldup(s, { emit: (key, extra) => emit(s, 'mission', key, extra) });
+    forfeitArmored(s, { emit: (type, key, extra) => emit(s, type, key, extra) });
     if (s.racing.active) abortStreetRace(s, w, racingHooks(s, w), s.recoveryReason === 'arrested' ? 'Arrest ended your race. The stake is forfeited.' : 'You were taken out. The stake is forfeited.');
     if (s.businesses.active && !s.businesses.active.suspended) {
       const recovery = s.recoveryTimer; s.recoveryTimer = 0;
@@ -3004,6 +3127,8 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
   stepIndustrial(s, industrialWasOperating || !industrialOperating(s) ? industrialInput : { ...industrialInput, interact: false, dodge: false, handbrake: false }, dt, w, industrialHooks(s, w));
   if (!isHelicopter(ride) && !isWatercraft(ride) && !s.player.swimming) stepStreetRacing(s, dt, w, racingHooks(s, w));
   if (!isHelicopter(ride) && !isWatercraft(ride) && !s.player.swimming) stepRareDirector(s, input, dt, w, rareHooks(s, w));
+  stepArmored(s, input, dt, physical, armoredHooks(s, physical, viewBounds));
+  stepHeist(s, input, dt, heistHooks(s, physical));
   if (s.recoveryTimer > 0) return;
   // Ground destinations cannot complete jobs or collect street finds from their vertical projection.
   if (isHelicopter(ride) || isWatercraft(ride) || s.player.swimming) {

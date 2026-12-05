@@ -91,7 +91,11 @@ import { rareDefinition } from './rare-events';
 import { createMercerChapter, createRetaliationChapter } from './core/chapter';
 import { loadCheckpoint, loadCurrentShift, storeCheckpoint, SAVE_PREFIX, HIGH_WATER_REVIEW_PREFIX, REGIONAL_REVIEW_PREFIX, MERCER_SAVE_PREFIX, RATE_SAVE_PREFIX } from './storage';
 import { cancelCityContract, cityCanStart, type CityHooks } from './core/city-life';
-import type { GameEvent, GameInput, GameState } from './core/types';
+import type { GameEvent, GameInput, GameState, Vec2, WantedPhase } from './core/types';
+import { HEIST_SCRIPT, HEIST_TAKES, heistRecording } from './heist-dialogue';
+import { HEIST } from './heist';
+import { heistThemeHot } from './core/heist';
+import { armoredThemeHot } from './core/armored';
 import { ANIMAL_SPECIES } from './core/animal-catalog';
 import { MISSION_BEATS, EVENT_DIALOGUE } from './content';
 import { CAMPAIGN_DIALOGUE } from './campaign-content';
@@ -969,7 +973,81 @@ function speakAtDock(cue: RateCue): void {
   if((cue==='m11_call'||cue==='m11_clear') && ui.crownRadioSpeaking)return;
   ui.queueDialogue([rateLine(cue)],true,cue);
 }
+/** Spoken scenes for the van and the bank: the recorded master when there is one, timed captions otherwise.
+ *  A scene given a place is heard from it: the sealed truck's loudspeaker, the crew at the breached doors. */
+function crownScene(scene: string, at?: Vec2): void {
+  const turns = HEIST_TAKES[scene];
+  if (turns?.length) { ui.queueRecordedDialogue('late-drop-' + scene, heistRecording(scene), turns, at); return; }
+  const lines = HEIST_SCRIPT[scene];
+  if (lines?.length) ui.queueDialogue(lines);
+}
+const DOOR_NOTES: Record<string, string> = {
+  ca_dented: 'The rear doors are dented. Keep hitting them.',
+  ca_buckled: 'The doors are buckling at the seam.',
+  ca_hinges: 'The hinges are going. Don’t stop now.',
+};
+/** A sealed Crown truck and the bank job score as pursuit: the main theme's tension edit. */
+function scoreHeat(current: GameState): WantedPhase {
+  const heat = themeHeat(current);
+  return heat === 'clear' && (heistThemeHot(current) || armoredThemeHot(current)) ? 'pursuit' : heat;
+}
+/** Crown Armored and The Late Drop: pages, receipts, spoken scenes and the score's hot points. */
+function crownEvent(event: GameEvent): void {
+  const key = event.key, text = event.text ?? '';
+  const at = event.x !== undefined && event.z !== undefined ? { x: event.x, z: event.z } : undefined;
+  if (Object.hasOwn(HEIST_SCRIPT, key)) crownScene(key, key === 'ca_lockdown' || key === 'ca_breached' ? at : undefined);
+  switch (key) {
+    case 'ca_sighted': audio.play('pager'); ui.notify(text, 'POLICE SCANNER', 7); break;
+    case 'ca_alarm': audio.play('alert', 0, at, { strength: .8 }); radioPriority = Math.max(radioPriority, 5); ui.notify(text, 'CROWN ARMORED', 6); break;
+    case 'ca_lockdown': audio.play('metal-impact', 0, at); ui.notify(text, 'CROWN ARMORED', 7); break;
+    case 'ca_dented': case 'ca_buckled': case 'ca_hinges':
+      audio.play('metal-impact', 0, at); ui.notify(`${DOOR_NOTES[key]} ${event.value ?? 0}%`, 'REAR DOORS', 3); break;
+    case 'ca_port': audio.play('door', 0, at, { strength: .5 }); break;
+    case 'ca_response': audio.play('alert', 0, at); radioPriority = Math.max(radioPriority, 5); ui.notify(text, 'CROWN RESPONSE', 6); break;
+    case 'ca_breached': audio.play('wreck', 0, at, { strength: .6 }); ui.notify(text, 'CROWN ARMORED', 6); break;
+    case 'ca_badge': audio.play('pickup'); ui.notify(text, 'ROUTE NINE', 7); break;
+    case 'ca_bag': audio.play('pickup', 0, at); ui.notify(text, 'CASH BAG', 4); break;
+    case 'ca_dye': audio.play('explosion', 0, at, { strength: .2 }); ui.notify(text, 'DYE PACK', 5); break;
+    case 'ca_ping': audio.play('pager'); ui.notify(text, 'TRANSPONDER', 5); break;
+    case 'ca_stripped': audio.play('interact'); ui.notify(text, 'TRANSPONDER', 4); break;
+    case 'ca_blocked': ui.notify(text, 'AUGIE', 4); break;
+    case 'ca_drop':
+      audio.play('cash'); questSuccessSound(.3); saveCheckpoint();
+      if (event.ref === 'first') { crownScene('ca_drop_first'); ui.missionBanner('SCORE', 'Crown Armored', text); }
+      else ui.notify(text, 'BRINE SHIP REPAIR · DRUM SIX', 8);
+      break;
+    case 'ca_installment': audio.play('pager'); audio.play('cash', .4); ui.notify(text, 'PAGER · AUGIE', 8); saveCheckpoint(); break;
+    case 'ca_forfeit': audio.play('fail'); ui.notify(text, 'CROWN ARMORED', 6); saveCheckpoint(); break;
+    case 'ca_escaped': case 'ca_cleared': ui.notify(text, 'CROWN ARMORED', 6); break;
+    case 'hx_paged': case 'hx_drop_paged': audio.play('pager'); ui.notify(text, 'PAGER · T', 10); saveCheckpoint(); break;
+    case 'hx_call': audio.theme?.queue('opening', 1.2); ui.missionBanner('THE LATE DROP', 'Vesper Mutual', 'Case the bank if you like, then hand Kian the wheel.'); saveCheckpoint(); break;
+    case 'hx_rally': audio.play('door'); saveCheckpoint(); break;
+    case 'hx_car_lost': ui.notify(text, 'THE LATE DROP', 6); saveCheckpoint(); break;
+    case 'hx_inside': ui.notify(text, 'VESPER MUTUAL', 5); break;
+    case 'hx_cased': audio.play('interact'); ui.notify(text, `CASED · ${event.value ?? 0} OF 3`, 7); break;
+    case 'hx_badge': audio.play('door'); break;
+    case 'hx_takeover': audio.play('alert', .2); radioPriority = Math.max(radioPriority, 8); ui.notify(text, 'VESPER MUTUAL', 6); break;
+    case 'hx_key': audio.play('pickup'); break;
+    case 'hx_hit': audio.play('hit'); ui.notify(text, 'DUAL CONTROL', 6); break;
+    // Lorraine's face meets the counter inside the recording, after "Then look away."
+    case 'hx_refuse': ui.notify(text, 'DUAL CONTROL', 6); break;
+    case 'hx_duffel': audio.play('pickup'); ui.notify(text, 'STRONGROOM', 3); break;
+    case 'hx_scanner': audio.play('alert'); break;
+    case 'hx_late': break;
+    case 'hx_blocked': ui.notify(text, 'THE LATE DROP', 3); break;
+    case 'hx_handoff': audio.play('handoff'); ui.missionBanner('KIAN', 'The loading door', 'Bring the car around and stop for Mara.'); break;
+    case 'hx_pickup': audio.play('door'); ui.notify(text, 'THE LATE DROP', 6); break;
+    case 'hx_switch': audio.play('door'); ui.notify(text, 'COLD CAR', 6); break;
+    case 'hx_clear': audio.theme?.queue('escape', .6); ui.notify(text, 'THE LATE DROP', 6); break;
+    case 'hx_complete': audio.play('cash', .2); questSuccessSound(.6); ui.missionBanner('SCORE', HEIST.title, text); saveCheckpoint(); break;
+    case 'hx_failed': audio.play('busted'); ui.notify(text, 'THE LATE DROP', 7); break;
+    case 'hx_drop': audio.play('cash'); ui.notify(text, 'TALLY’S DROP', 9); saveCheckpoint(); break;
+    default: if (text) ui.notify(text, key.startsWith('hx_') ? 'THE LATE DROP' : 'CROWN ARMORED', 5);
+  }
+}
+
 function handleEvent(event: GameEvent): void {
+  if ((event.key.startsWith('ca_') && event.key !== 'ca_shot') || event.key.startsWith('hx_')) { crownEvent(event); return; }
   if (event.key === 'lottery_open') {
     const retailer = lotteryRetailer(event.ref); if (!retailer) return;
     screen('lottery'); ui.lottery.open(state, retailer.id); ui.lottery.setPersistenceBlocked(checkpointSavePending); return;
@@ -1432,7 +1510,7 @@ function handleEvent(event: GameEvent): void {
   const audible = Math.hypot((event.shot?.fromX ?? event.x ?? state.player.x) - state.player.x, (event.shot?.fromZ ?? event.z ?? state.player.z) - state.player.z) < 70;
   // The procedural stand-in adds a surface hit only when the hit point itself is in earshot.
   const impactAudible = !event.shot || Math.hypot(event.shot.toX - state.player.x, event.shot.toZ - state.player.z) < 70;
-  if (audible) audio.combatEvent(event.key === 'story_guard_shot' || event.key === 'm11_pursuer_shot' || event.key === 'police_shot' || event.key === 'helicopter_shot' || event.key === 'crime_shot' || event.key === 'rare_duel_shot'
+  if (audible) audio.combatEvent(event.key === 'story_guard_shot' || event.key === 'm11_pursuer_shot' || event.key === 'police_shot' || event.key === 'helicopter_shot' || event.key === 'crime_shot' || event.key === 'rare_duel_shot' || event.key === 'ca_shot'
     ? { ...event, key: 'weapon_fired' } : event.key === 'crime_damage' ? { ...event, key: 'damage_impact' } : event,
     state.player, state.combat.equipped, impactAudible, WORLD);
   if (event.key === 'police_tackle_land') audio.play('hit');
@@ -1921,7 +1999,7 @@ function frame(now: number): void {
   const broadcast = started ? nightBroadcast(current) : undefined;
   const ferryQuiet=current.regional?.finale?december||current.regional.finale.beat==='cClerk':['park','window','terminal'].includes(current.regional?.storm?.beat??'');
   const dispatchSilence=ferryQuiet||!!current.regional?.pendingStatement||memoryBeat(current.highWater?.beat)||current.highWater?.beat==='keep';
-  const scoreActive = !current.lottery.vacation.trip && !dispatchSilence && !audioPaused && !!audio.theme?.update(dt, themeHeat(current),
+  const scoreActive = !current.lottery.vacation.trip && !dispatchSilence && !audioPaused && !!audio.theme?.update(dt, scoreHeat(current),
     ui.dialogueBusy || !!broadcast?.live, current.recoveryTimer > 0);
   audio.setScorePlaying(!started || scoreActive);
   if (!audioPaused) radioPriority = Math.max(0, radioPriority - dt);

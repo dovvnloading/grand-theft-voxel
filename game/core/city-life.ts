@@ -1,4 +1,5 @@
 import { FRIDAY,fridayBusy } from '../friday-list';
+import { HEIST_BUSY_STAGES } from '../heist-types';
 import { storyBusy } from '../people-like-us';
 import { farmWorking } from './bellwether';
 import { TEST_DONE } from '../siren-test';
@@ -37,6 +38,9 @@ export function cityCanStart(s: GameState, allowBusiness = false): boolean {
   if (s.racing?.active) return false;
   if (s.businesses?.active && !allowBusiness) return false;
   if (s.rare?.active || s.regional?.cargo || s.regional?.memorial?.active) return false;
+  // Crown bags in hand, a truck under attack or the Vesper Mutual night are one encounter each.
+  if (s.heist && HEIST_BUSY_STAGES.includes(s.heist.stage)) return false;
+  if (s.armored && (s.armored.bags.length > 0 || !!s.armored.run && s.armored.run.phase !== 'route')) return false;
   if (storyBusy(s)) return false;
   if (farmWorking(s) || s.county.ride) return false;
   // Marr's seizure, chase and the drive back to Denny are one encounter.
