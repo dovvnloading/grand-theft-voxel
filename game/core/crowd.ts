@@ -1,4 +1,5 @@
 import { districtAt } from '../city-content';
+import { emergencyHoldsPatient } from './emergency-response';
 import { dressCivilian } from '../civilian-cast';
 import { sidewalkPlans, type CrowdRoute, type WalkPlan } from './crowd-routes';
 import { streetPosts, type StreetPost, type StreetMark } from './crowd-venues';
@@ -47,6 +48,8 @@ export interface CrowdPedestrian extends Vec2, Wardrobe {
   missingFriend?: boolean;
   glance?: {at: Vec2; until: number; wave: boolean; keepsake?: 'mugging' | 'carjacking'};
   streetPose?: 'work' | 'guard' | 'surrender' | 'kneel' | 'beckon';
+  /** Only a live, safe medical assignment may temporarily hold a casualty. */
+  receivingAid?: boolean;
 }
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
@@ -593,6 +596,10 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
         if (approaching && gap < 5.2) { ped.alarm = undefined; ped.panicFrom = { x: car.x, z: car.z }; ped.panicTimer = Math.max(ped.panicTimer, 2.4); ped.mode = 'panic'; }
       }
     }
+    const receivingAid = emergencyHoldsPatient(state, ped);
+    if (ped.receivingAid && !receivingAid && ped.streetPose === 'kneel') ped.streetPose = undefined;
+    ped.receivingAid = receivingAid;
+    if (receivingAid && ped.mode === 'downed') ped.knockdownTimer = Math.max(.25, ped.knockdownTimer);
     if (ped.mode === 'downed' || ped.health <= 0) {
       if (state.disturbance.call?.witness === ped.id) state.disturbance.call = undefined;
       ped.encounter = undefined;
@@ -600,6 +607,11 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
       settle(ped, dt, world);
       if (ped.health <= 0) ped.mode = 'dead';
       else if (ped.knockdownTimer === 0) { ped.mode = 'panic'; ped.panicTimer = Math.max(2.5, ped.panicTimer); }
+      continue;
+    }
+    if (receivingAid) {
+      ped.mode = 'idle'; ped.streetPose = 'kneel'; ped.activity = undefined;
+      ped.vx = 0; ped.vz = 0; ped.encounter = undefined;
       continue;
     }
     if (state.disturbance.call?.witness === ped.id) {

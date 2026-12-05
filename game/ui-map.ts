@@ -36,6 +36,7 @@ import { isWatercraft } from './core/watercraft';
 import { drawRailMap } from './ui-rail-transit';
 import { drawRampageMap } from './ui-rampage-map';
 import { drawContainmentMap } from './ui-containment';
+import { drawEmergencyMap } from './ui-emergency-response';
 
 import { HOME, hasHomeKeys } from './safehouse';
 import { WORKSHOP_LOCATION } from './workshop';
@@ -311,6 +312,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     ctx.restore();
   }
   drawRailMap(ctx, state, x, z, full, symbolScale);
+  drawEmergencyMap(ctx, state, x, z, full, symbolScale);
   drawRampageMap(ctx, state, x, z, scale, full, symbolScale);
   const personalIds = new Set(state.workshop?.cars.filter(car => car.status === 'out').map(car => car.id) ?? []);
   const containmentIds = new Set(state.containment?.blocks.filter(block => block.phase !== 'withdrawing')
@@ -343,6 +345,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     mapSign('beacon', x(vehicle.x), z(vehicle.z), full ? 15 : 19, state.wanted.phase === 'search' ? '#dac5cc' : '#f34a6a');
   }
   for (const ped of state.peds) {
+    if (ped.id.startsWith('emergency-crew-')) continue;
     if (ped.mode === 'riding') continue;
     if (ped.role === 'incident-hostile' || ped.role === 'incident-local') {
       if (ped.health <= 0 || full || Math.hypot(ped.x-p.x,ped.z-p.z)>48) continue;

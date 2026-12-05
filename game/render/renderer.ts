@@ -1,4 +1,5 @@
 import { HomeArtLibrary } from './safehouse-art';
+import { EmergencyResponseSet } from './emergency-response';
 import { SafehouseFrontage, SafehouseInterior } from './safehouse';
 import { VenueFrontages, VenueInterior } from './venues';
 import { WorkshopFrontage } from './workshop';
@@ -237,6 +238,7 @@ export class GameRenderer {
   private racingProps = new StreetRacingSet(this.scene);
   private heistProps = new HeistStreetSet(this.scene);
   private rampageProps = new RampageSet(this.scene);
+  private emergencyProps: EmergencyResponseSet;
   private containmentProps = createPoliceContainment(this.scene);
   private industrialProps: ReturnType<typeof createIndustrialSet>;
   private crimeProps = createCrimeProps(this.scene, model => this.lighting.apply(model));
@@ -285,6 +287,7 @@ export class GameRenderer {
     this.homeFrontage = new SafehouseFrontage(this.scene,this.homeArt);
     this.venueFrontages = new VenueFrontages(this.scene);
     this.lighting = new CityLighting(this.scene, this.renderer, this.surfaceUniforms);
+    this.emergencyProps = new EmergencyResponseSet(this.scene, WORLD, object => this.lighting.apply(object));
     this.trafficControls = new TrafficControlSet(this.scene, root => this.lighting.apply(root));
     this.workshopFrontage = new WorkshopFrontage(this.scene, model => this.lighting.apply(model));
     this.trains = new TrainFleet(this.scene, model => this.lighting.apply(model));
@@ -483,6 +486,7 @@ export class GameRenderer {
   private updateEncounterActors(state: GameState, dt: number, alpha: number, titleMode: boolean): void {
     const ids = new Set<string>();
     for (const actor of state.peds) {
+      if (actor.id.startsWith('emergency-crew-')) continue;
       ids.add(actor.id);
       let view = this.encounterActors.get(actor.id);
       if (!view) { view = this.createEncounterActor(actor,state); this.encounterActors.set(actor.id, view); }
@@ -1126,6 +1130,8 @@ export class GameRenderer {
     this.racingProps.update(state, this.focus, titleMode || !!state.yard);
     this.heistProps.update(state, this.focus, titleMode || !!state.yard, this.reducedMotion, this.camera);
     this.rampageProps.update(state, this.focus, titleMode || !!state.yard, this.reducedMotion);
+    this.emergencyProps.update(state, alpha, this.focus, titleMode || !!state.yard || !!state.safehouse.inside
+      || !!state.venue || !!state.rail?.ride || !!state.lottery.vacation.trip, this.reducedMotion, this.reducedFlashes);
     this.containmentProps.update(state, this.focus, titleMode || !!state.yard || !!state.safehouse.inside || !!state.venue || !!state.lottery.vacation.trip, this.reducedMotion, this.reducedFlashes);
     this.industrialProps.update(industrialView(state), this.focus, this.bloodIntensity, this.reducedMotion, titleMode || !!state.yard || !!state.safehouse.inside || !!state.venue);
     this.crimeProps.update(state, titleMode || !!state.yard);
@@ -1281,6 +1287,7 @@ export class GameRenderer {
     this.scene.remove(this.tracks.mesh); this.tracks.dispose();
     this.scene.remove(this.weatherWakes.mesh); this.weatherWakes.dispose();
     this.violenceEffects.dispose();
+    this.emergencyProps.dispose();
     this.vehicleEffects.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();
     this.streetLife.dispose(); this.activityMarkers.dispose(); this.nightProps.dispose(); this.peopleProps.dispose(); this.rareProps.dispose(); this.racingProps.dispose(); this.rampageProps.dispose(); this.heistProps.dispose(); this.industrialProps.dispose(); this.crimeProps.dispose(); this.weapons.dispose();
