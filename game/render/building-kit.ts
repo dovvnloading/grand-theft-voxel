@@ -8,12 +8,12 @@ export const gable: RoofProfile = [0, 1, 0, 0], cross: RoofProfile = [1, 0, 0, 0
 export const hip: RoofProfile = [.055, .52, 0, 0], pyramid: RoofProfile = [.02, .02, 0, 0];
 export const shed: RoofProfile = [0, 1, .5, 0], frontCut: RoofProfile = [.42, 1, 0, 0, 'front'];
 export const iron: Surface = [0x384a52, Finish.paint], ivory: Surface = [0xd5c7aa, Finish.paint];
-export const glass: Surface = [0x7aa5aa, Finish.skylight], copper: Surface = [0x609587, Finish.copper];
+export const glass: Surface = [0x7aa5aa, Finish.skylight], copper: Surface = [0x6f7871, Finish.copper];
 export const brick: Surface = [0x986047, Finish.brick], wood: Surface = [0x967250, Finish.paint];
 export const concrete: Surface = [0x8c938d, Finish.paint], tile: Surface = [0x9f5c41, Finish.tile];
 export const slate: Surface = [0x50647b, Finish.slate], zinc: Surface = [0x849592, Finish.zinc];
 export const tar: Surface = [0x535e66, Finish.roof], grass: Surface = [0x657e59, Finish.lawn];
-export const water: Surface = [0x397e82, Finish.copper], gold: Surface = [0xc7995f, Finish.paint];
+export const water: Surface = [0x397e82, Finish.copper], gold: Surface = [0xb5a998, Finish.paint];
 export const midnight: Surface = [0x414455, Finish.deco], whiteTile: Surface = [0xc5c7b3, Finish.terrace];
 const districtWalls: Record<CityDistrictId, Surface[]> = {
   breakwater: [[0x839589, Finish.weatherboard], [0x99765c, Finish.brick], [0xa6a79a, Finish.weatherboard], [0x75858a, Finish.steel]],

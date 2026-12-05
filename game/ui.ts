@@ -923,7 +923,7 @@ export class GameUI {
       this.refs['objective-count'].textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} LEFT`;
       this.refs['objective-count'].classList.toggle('urgent', seconds < 30);
     } else if (state.city.freeRoam) {
-      this.refs['objective-id'].textContent = 'VESPER BAY / AFTER HOURS';
+      this.refs['objective-id'].textContent = `VESPER BAY / ${worldClock(state.time).night ? 'AFTER HOURS' : 'OPEN CITY'}`;
       this.refs['objective-count'].textContent = `${state.city.discovered.length} / 06 DISTRICTS`;
       this.refs['objective-count'].classList.remove('urgent');
     } else this.refs['objective-count'].classList.remove('urgent');
