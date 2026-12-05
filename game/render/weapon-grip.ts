@@ -185,6 +185,9 @@ export function poseCharacterHeldWeapon(model: THREE.Group, mount: THREE.Group,
   // modifiers so a throw or item-use motion cannot overwrite their priority.
   rightTarget.x += pose.swayX + Math.max(lower, draw * .65) * .025;
   rightTarget.y += pose.swayY - lower * .10 - draw * .22;
+  // A low-cover peek raises the actual held weapon with its shot origin.
+  // The same arm solver serves both arsenals and keeps both hands on the grip.
+  if (!melee && !utility) rightTarget.y += (model.userData.coverWeaponLift ?? 0) * (1 - lower) * (1 - draw);
   rightTarget.z += kick * .035 - lower * .025 + draw * .13;
   if (!melee && !thrown && !utility) {
     // Present the loading well forward: a muzzle-down magazine extraction

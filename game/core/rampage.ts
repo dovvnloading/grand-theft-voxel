@@ -7,6 +7,9 @@ import { crimePlayerBusy } from './city-crime';
 import { createActor, walkTo } from './actors';
 import { fight, setFightingStyle } from './night-combat';
 import { applyPlayerDamage, hasCombatStatus, rayActor, traceShot } from './combat';
+import { clearCombatTactics, stepCombatTactics } from './combat-tactics';
+import { incomingFireHeights, playerCombatTarget } from './cover';
+import { streetLineOfSight } from './street-senses';
 import { clearFootSegment } from './foot-navigation';
 import { pointVehicleContact } from './vehicle-footprint';
 import type { GameEvent, GameState, NpcState, Objective, Vec2, WorldDefinition } from './types';
@@ -236,20 +239,29 @@ function spawnFleet(s: GameState, run: RampageRun, def: RampageDefinition, h: Ra
   return true;
 }
 function stepGunman(s: GameState, actor: NpcState, dt: number, w: WorldDefinition, h: RampageHooks): void {
-  if (actor.health <= 0 || actor.stunTimer > 0 || hasCombatStatus(s, actor.id, 'stun')) return;
-  const at = position(s), gap = distance(actor, at);
+  if (actor.health <= 0 || actor.stunTimer > 0 || hasCombatStatus(s, actor.id, 'stun')) {
+    clearCombatTactics(actor); return;
+  }
+  const at = s.player.vehicleId ? position(s) : playerCombatTarget(s), gap = distance(actor, at);
+  const visible = gap <= 32 && streetLineOfSight(s, actor, at, w);
+  if (visible) { actor.lastKnown = point(at); actor.searchTimer = 3; }
   if (actor.mode === 'windup') {
     if (actor.actionTimer > 0) return;
     actor.mode = 'chase'; actor.attackCooldown = 2.6;
     const dx = Math.sin(actor.heading), dz = -Math.cos(actor.heading);
-    const trace = traceShot(s, actor, dx, dz, 27, w, actor.id);
-    const hit = !s.player.vehicleId && rayActor(actor, dx, dz, s.player, trace.distance);
+    const heights = s.player.vehicleId ? { height: 1.25, endHeight: 1.25 } : incomingFireHeights(s, actor, 27);
+    const trace = traceShot(s, actor, dx, dz, 27, w, actor.id, heights.height, heights.endHeight);
+    const contact = !s.player.vehicleId && rayActor(actor, dx, dz, playerCombatTarget(s), trace.distance);
+    const hit = contact && contact.distance < trace.distance - 1e-6 ? contact : null;
     if (!hit && ['npc', 'civilian', 'animal'].includes(trace.kind)) return;
     const range = hit ? hit.distance : trace.distance;
     const target = { x: actor.x + dx * range, z: actor.z + dz * range };
+    const muzzle = Math.min(.65, range);
     h.emit('combat', 'rampage_enemy_shot', { ...target, ref: actor.id,
       shot: { weapon: 'service-pistol', instigatorId: actor.id, originX: actor.x, originZ: actor.z,
-        fromX: actor.x + dx * Math.min(.65, range), fromZ: actor.z + dz * Math.min(.65, range),
+        fromX: actor.x + dx * muzzle, fromZ: actor.z + dz * muzzle,
+        fromY: heights.height + (heights.endHeight - heights.height) * muzzle / 27,
+        toY: heights.height + (heights.endHeight - heights.height) * range / 27,
         toX: target.x, toZ: target.z, hitKind: hit ? 'flesh' : trace.kind === 'world' ? 'concrete' : trace.kind === 'vehicle' ? 'metal' : 'none' } });
     if (hit && s.foot.dodgeTimer <= 0 && s.player.damageCooldown <= 0) {
       const damage = applyPlayerDamage(s, 9); s.player.damageCooldown = .45;
@@ -259,7 +271,13 @@ function stepGunman(s: GameState, actor: NpcState, dt: number, w: WorldDefinitio
     }
     return;
   }
-  if (gap <= 24 && gap >= 5 && actor.attackCooldown <= 0 && clearFootSegment(actor, at, w, .05)) {
+  if (stepCombatTactics(s, actor, 'player', visible ? at : null, dt, w)) return;
+  if (!visible) {
+    actor.mode = 'suspicious';
+    if (actor.searchTimer > 0) walkTo(actor, actor.lastKnown, 3.4, dt, s, w, .65);
+    return;
+  }
+  if (gap <= 24 && gap >= 5 && actor.attackCooldown <= 0) {
     actor.heading = Math.atan2(at.x - actor.x, actor.z - at.z); actor.mode = 'windup'; actor.actionTimer = .9;
     actor.lastKnown = point(at); actor.moving = false;
     return;

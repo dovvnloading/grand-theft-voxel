@@ -1,3 +1,4 @@
+import { coverCanFire, releasePlayerCover, stepPlayerCover, validatePlayerCover } from './cover';
 import { HELIPADS } from '../helicopter-content';
 import { freshWorkshop, WORKSHOP_LOCATION, type WorkshopAction } from '../workshop';
 import { syncWorkshop, transaction as workshopTransaction, workshopAccess } from './workshop';
@@ -539,6 +540,8 @@ function canCaptureCheckpoint(s: GameState): boolean {
 
 export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   if (!canCaptureCheckpoint(s)||retainGetawayCheckpoint(s)) return;
+  validatePlayerCover(s, input);
+  if ((railRiding(s) || industrialOperating(s) || holdsMercerJack(s)) && (s.foot.cover || s.foot.coverCandidate)) releasePlayerCover(s);
   syncAnimalInjury(s, activeProtagonist(s));
   const car = activeVehicle(s), crown = s.vehicles.find(v => v.id === 'crown');
   const starter = s.vehicles.find(v => v.id === 'starter');
@@ -3036,6 +3039,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     input = { ...EMPTY_INPUT, interact: input.interact };
   }
   stepGameFrame(s, input, dt, w, viewBounds, climate ? roadClimateAt(climate, s.time) : undefined);
+  validatePlayerCover(s);
   stepNutrition(s, s.time - before.time, before);
   stepLottery(s, Math.min(dt, Math.max(0, s.time - before.time)), { emit: (type, key, extra) => emit(s, type, key, extra) });
 }
@@ -3292,13 +3296,17 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
   if (input.equip && !equipWeapon(s, input.equip) && input.equip !== 'unarmed')
     emit(s, 'combat', 'weapon_unavailable', { text: s.safehouse.stowed.includes(input.equip) ? 'Stored in the steel cabinet at Flat 4.' : supplyLead(s, input.equip).text });
   else if (input.equip) s.combat.equipped = 'unarmed';
-  stepFootActions(s, input, dt, physical, combatEmit);
-  stepArsenal(s, input, dt, physical, { sizes: VEHICLE_SPECS, emit: combatEmit,
+  if (!industrialOperating(s) && !holdsMercerJack(s)) stepPlayerCover(s, input, dt, physical, combatEmit);
+  // A held trigger becomes a fresh press only when the body reaches its firing position.
+  // This preserves semi-automatic input and spends no ammunition against the attached wall.
+  const firingInput = coverCanFire(s) ? input : { ...input, attack: false };
+  stepFootActions(s, firingInput, dt, physical, combatEmit);
+  stepArsenal(s, firingInput, dt, physical, { sizes: VEHICLE_SPECS, emit: combatEmit,
     hitCar: (car, amount, dx, dz, source, hit) => playerWeaponHit(car, amount, dx, dz, source, hit), report: () => weaponNoise(activePosition(s), 48, isStreetFirearm(s.arsenal.equipped)),
     firearmTrace: (weapon, from, to) => { if (isStreetFirearm(weapon)) firearmTrace(from, to); },
   });
   const catalogBefore = s.combat.equipped;
-  stepCombat(s, input, dt, physical, combatEmit, {
+  stepCombat(s, firingInput, dt, physical, combatEmit, {
     damageNpc: (ped, damage, dx, dz, strength, source = 'firearm') => { damageNpc(s, ped, damage, source, dx, dz, strength, combatEmit, physical); },
     damageCivilian: (ped, damage, dx, dz, strength, source = 'firearm') => { damageCivilian(s, ped, damage, source, dx, dz, strength, combatEmit, 'player', physical); },
     damageVehicle: playerWeaponHit,
@@ -3365,18 +3373,23 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     }
   } else {
     const length = Math.hypot(input.moveX, input.moveZ), dodging = s.foot.dodgeTimer > 0;
-    const magnitude = dodging ? 1 : Math.min(1, length), mx = dodging ? s.foot.dodgeX : length ? input.moveX / length : 0, mz = dodging ? s.foot.dodgeZ : length ? input.moveZ / length : 0;
+    const covered = !!s.foot.cover, coverDistance = covered ? distance(beforeFoot, s.player) : 0;
+    const magnitude = covered ? Math.min(1, coverDistance / Math.max(.001, 2.6 * dt)) : dodging ? 1 : Math.min(1, length);
+    const mx = covered ? (s.player.x - beforeFoot.x) / Math.max(.001, coverDistance) : dodging ? s.foot.dodgeX : length ? input.moveX / length : 0;
+    const mz = covered ? (s.player.z - beforeFoot.z) / Math.max(.001, coverDistance) : dodging ? s.foot.dodgeZ : length ? input.moveZ / length : 0;
     const injuryPace = s.animalInjury.limpRemaining > 0 ? .78 : 1;
     const speed = hasCombatStatus(s, 'player', 'stun') ? 0 : dodging ? 13 : (s.foot.sneaking ? 2.6 : input.sprint ? 8 : 4.5) * injuryPace;
     const oldZ=s.player.z;
-    s.player.x += mx * speed * magnitude * dt; s.player.z += mz * speed * magnitude * dt;
+    if (!covered) { s.player.x += mx * speed * magnitude * dt; s.player.z += mz * speed * magnitude * dt; }
     if(s.highWater?.beat==='phone'||s.highWater?.beat==='signature'){
       s.player.x=clamp(s.player.x,-362.05,-350.9);s.player.z=clamp(s.player.z,-413.7,-406.65);
     }
     if(s.retaliation)constrainSouthGate(s,oldZ);
     s.player.moving = speed > 0 && magnitude > .05; s.player.sprinting = input.sprint && s.player.moving && !s.foot.sneaking;
-    if (Math.hypot(input.aimX ?? 0, input.aimZ ?? 0) > .12 || s.foot.attackTimer > 0) s.player.heading = Math.atan2(s.foot.aimX, -s.foot.aimZ);
-    else if (s.player.moving) s.player.heading = Math.atan2(mx, -mz);
+    if (!covered) {
+      if (Math.hypot(input.aimX ?? 0, input.aimZ ?? 0) > .12 || s.foot.attackTimer > 0) s.player.heading = Math.atan2(s.foot.aimX, -s.foot.aimZ);
+      else if (s.player.moving) s.player.heading = Math.atan2(mx, -mz);
+    }
     resolveFoot(s.player, physical, collisionIndex);
     for (const car of s.vehicles) {
       if (s.player.damageCooldown > 0) break;
@@ -3389,6 +3402,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
           damage, fatal: s.player.health === 0, strength: Math.min(1, hit.closingSpeed / 22) } });
     }
   }
+  validatePlayerCover(s, undefined, physical);
   stepAnimalInjury(s, dt, amount => applyPlayerDamage(s, amount));
   for (const attack of stepAnimals(s, dt, physical, input)) {
     if (s.player.vehicleId || s.player.health <= 0 || s.recoveryTimer > 0 || s.foot.dodgeTimer > 0 || s.player.damageCooldown > 0) continue;

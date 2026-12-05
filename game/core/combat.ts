@@ -1,3 +1,4 @@
+import { coverAimLine, coverCanFire, playerFireHeight } from './cover';
 import { WEAPON_CATALOG, WEAPON_ORDER, WEAPONS, type FirearmId, type WeaponId, type WeaponDefinition } from '../weapon-catalog';
 import { resolveVehicleModel, vehicleSpec } from '../vehicle-catalog';
 import { worldCollisionIndex } from '../navigation';
@@ -593,6 +594,8 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
   const combat = s.combat;
   if (combat.equipped === 'unarmed' || !combatOwns(combat, combat.equipped)) return;
   const weapon = WEAPONS[combat.equipped];
+  const fireHeight = playerFireHeight(s);
+  if (!coverCanFire(s) && weapon.mode !== 'utility') return;
   if (weapon.mode === 'utility') {
     combat.cooldown = weapon.interval;
     if (useItem(s, weapon, world, emit)) { combat.ammo[weapon.id].magazine--; combat.shotSerial++; }
@@ -603,18 +606,19 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
     if (combat.projectiles.length >= COMBAT_LIMITS.projectiles) { combat.cooldown = .25; return; }
     const direction = aim(s), speed = weapon.projectileSpeed ?? 16;
     const pitch = weapon.mode === 'projectile' && !combat.lock.locked
-      ? animalAimLine(s, world, s.player, direction.x, direction.z, weapon.range, PROJECTILE_HEIGHT, pointerDistance)
+      ? (() => { const animal = animalAimLine(s, world, s.player, direction.x, direction.z, weapon.range, fireHeight, pointerDistance);
+          return animal.slope ? animal : coverAimLine(s, direction.x, direction.z, weapon.range, pointerDistance); })()
       : { slope: 0 };
     combat.ammo[weapon.id].magazine--; combat.cooldown = weapon.interval; combat.actionTimer = .32; combat.shotSerial++;
     s.player.heading = Math.atan2(direction.x, -direction.z);
     // Sweep to the nozzle before spawning so muzzle placement can never bypass close cover.
     const clearance = traceShot(s, s.player, direction.x, direction.z, weapon.muzzleOffset, world, undefined,
-      PROJECTILE_HEIGHT, PROJECTILE_HEIGHT + pitch.slope * weapon.muzzleOffset);
+      fireHeight, fireHeight + pitch.slope * weapon.muzzleOffset);
     const launchOffset = Math.max(0, Math.min(weapon.muzzleOffset, clearance.distance - .06));
     const horizontalSpeed = speed / Math.hypot(1, pitch.slope);
     const p: CombatProjectile = { id: ++combat.entitySerial, weapon: weapon.id,
       x: s.player.x + direction.x * launchOffset, z: s.player.z + direction.z * launchOffset,
-      y: PROJECTILE_HEIGHT + pitch.slope * launchOffset, vx: direction.x * horizontalSpeed, vz: direction.z * horizontalSpeed,
+      y: fireHeight + pitch.slope * launchOffset, vx: direction.x * horizontalSpeed, vz: direction.z * horizontalSpeed,
       vy: weapon.mode === 'throwable' ? 4.2 : pitch.slope * horizontalSpeed,
       remaining: (weapon.fuse ?? 0) > 0 ? weapon.fuse! : weapon.range / speed + .5, travelled: 0, owner: 'player', age: 0,
       targetId: weapon.mode === 'projectile' && combat.lock.locked ? combat.lock.targetId ?? undefined : undefined };
@@ -637,8 +641,9 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
   const aimX = aimLength > EPSILON ? s.foot.aimX / aimLength : Math.sin(s.player.heading);
   const aimZ = aimLength > EPSILON ? s.foot.aimZ / aimLength : -Math.cos(s.player.heading);
   const origin = { x: s.player.x, z: s.player.z };
-  const pitch = vehicleComponentAimLine(s, world, origin, aimX, aimZ, weapon.range, PROJECTILE_HEIGHT, pointerDistance,
-    animalAimLine(s, world, origin, aimX, aimZ, weapon.range, PROJECTILE_HEIGHT, pointerDistance));
+  const animalPitch = animalAimLine(s, world, origin, aimX, aimZ, weapon.range, fireHeight, pointerDistance);
+  const pitch = vehicleComponentAimLine(s, world, origin, aimX, aimZ, weapon.range, fireHeight, pointerDistance,
+    animalPitch.slope ? animalPitch : coverAimLine(s, aimX, aimZ, weapon.range, pointerDistance));
   s.player.heading = Math.atan2(aimX, -aimZ);
   const hits = new Map<string, AggregatedHit>();
   const movement = s.player.moving ? 1 : 0;
@@ -653,9 +658,9 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
       : (random(combat) * 2 - 1) * firingSpread;
     const cos = Math.cos(spread), sin = Math.sin(spread);
     const dx = aimX * cos - aimZ * sin, dz = aimX * sin + aimZ * cos;
-    const hit = traceShot(s, origin, dx, dz, pitch.range, world, undefined, PROJECTILE_HEIGHT, pitch.endHeight);
-    const hitY = PROJECTILE_HEIGHT + pitch.slope * hit.distance;
-    hooks.firearmTrace?.(weapon.id, pitch.slope ? { ...origin, y: PROJECTILE_HEIGHT } : origin,
+    const hit = traceShot(s, origin, dx, dz, pitch.range, world, undefined, fireHeight, pitch.endHeight);
+    const hitY = fireHeight + pitch.slope * hit.distance;
+    hooks.firearmTrace?.(weapon.id, pitch.slope || s.foot.cover?.low ? { ...origin, y: fireHeight } : origin,
       pitch.slope ? { ...hit, y: hitY } : hit);
     if (weapon.mode === 'beam' && pellet === 0) {
       const patch = { x: hit.x + hit.normalX * .05, z: hit.z + hit.normalZ * .05 };
@@ -675,7 +680,7 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
       x: hit.x, z: hit.z, value: weapon.impactStrength,
       shot: { weapon: weapon.id, instigatorId: 'player', originX: origin.x, originZ: origin.z,
         fromX: origin.x + dx * muzzleOffset, fromZ: origin.z + dz * muzzleOffset,
-        ...(pitch.slope ? { fromY: PROJECTILE_HEIGHT + pitch.slope * muzzleOffset, toY: hitY } : {}),
+        ...(pitch.slope || s.foot.cover?.low ? { fromY: fireHeight + pitch.slope * muzzleOffset, toY: hitY } : {}),
         toX: hit.x, toZ: hit.z, hitKind: hit.kind === 'npc' || hit.kind === 'civilian' || hit.kind === 'animal' ? 'flesh'
           : hit.kind === 'vehicle' ? 'metal' : hit.kind === 'world' ? 'concrete' : 'none' },
     });
@@ -783,6 +788,9 @@ export function stepCombat(s: GameState, input: GameInput, dt: number, world: Wo
   if (lockChange.acquired || lockChange.lost && seeking) emit('combat', lockChange.acquired ? 'weapon_lock_acquired' : 'weapon_lock_lost',
     { ref: lockChange.targetId ?? undefined, x: combat.lock.x, z: combat.lock.z });
   if (reloadPressed) beginReload(s, emit);
+  if (!coverCanFire(s)) {
+    combat.burstRemaining = 0; combat.burstWeapon = null; clearWeaponLock(combat.lock); return;
+  }
   if (combat.burstRemaining > 0 && combat.burstWeapon === combat.equipped && combat.reloadTimer <= 0) {
     if (combat.burstTimer <= EPSILON) {
       const weapon = WEAPONS[combat.equipped];

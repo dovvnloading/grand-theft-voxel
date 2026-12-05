@@ -107,8 +107,8 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
     : weapon ? combat.cooldown > 0 || combat.reloadTimer > 0 || ammo?.magazine === 0 : state.foot.attackCooldown > 0;
   refs['strike-ready'].style.opacity = busy ? '.2' : '1';
   refs['dodge-ready'].style.opacity = state.foot.dodgeCooldown > 0 ? '.2' : '1';
-  refs['foot-help'].textContent = street ? gamepad ? 'RS aim · D↓ reload' : `Hold RMB to threaten · ${key('reload')} reload`
-    : gamepad ? 'RS aim · LT sneak · A sprint' : `Hold RMB to threaten · ${key('sneak')} sneak · ${key('sprint')} sprint`;
+  refs['foot-help'].textContent = street ? gamepad ? 'LT cover · RS peek · D↓ reload' : `Hold ${key('sneak')} for cover · RMB peek · ${key('reload')} reload`
+    : gamepad ? 'LT cover / sneak · RS peek · A sprint' : `Hold ${key('sneak')} for cover / sneak · RMB peek`;
   if (streetId === 'roman-candle' || !street && combat.equipped === 'rocket-launcher')
     refs['foot-help'].textContent = gamepad ? 'Hold RS on a running vehicle · RT fires' : 'Hold RMB on a running vehicle · Click fires';
   updateWeaponFeedback(refs, state, playing, gamepad, project);

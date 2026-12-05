@@ -274,6 +274,7 @@ export function poseCharacter(model: THREE.Group, phase: number, amount: number,
   const rig = model.userData.characterRig as CharacterRig | undefined;
   if (!rig) return;
   model.userData.weaponPoseInterrupted = false;
+  model.userData.coverWeaponLift = 0;
   const blend = THREE.MathUtils.clamp(amount, 0, 1);
   const stride = Math.sin(phase) * blend * (sprinting ? .75 : .52);
   for (const limb of [rig.leftArm, rig.rightArm, rig.leftLeg, rig.rightLeg,
@@ -340,6 +341,8 @@ export function setVehicleRiderVisible(model: THREE.Group, visible: boolean): vo
 /** Action silhouettes on the same rigid rig; call after the base gait. */
 export function poseCharacterAction(model: THREE.Group, action: {
   strike?: number; dodge?: number; sneaking?: boolean; windup?: number;
+  /** Physics owns the lean position; the rig only articulates the body at that position. */
+  cover?: { low: boolean; exposure: number; peekSide: number; weaponLift?: number };
   stunned?: boolean; downed?: boolean; retreating?: boolean; searching?: boolean; circling?: boolean;
   tackling?: boolean; restraining?: boolean; subdued?: boolean;
   armed?: boolean; oneHanded?: boolean; recoil?: number; reloading?: boolean; weaponMode?: string; equipmentAction?: number;
@@ -363,7 +366,20 @@ export function poseCharacterAction(model: THREE.Group, action: {
     rig.root.position.y -= action.tackling ? .19 : .1;
     rig.leftArm.rotation.set(1.46, .16, -.28); rig.rightArm.rotation.set(1.6, -.13, .28); return;
   }
-  if (action.sneaking) {
+  if (action.cover && !action.stunned && !(action.dodge ?? 0)) {
+    const exposed = THREE.MathUtils.clamp(action.cover.exposure, 0, 1);
+    const crouch = (action.cover.low ? .43 : .25) * (1 - exposed);
+    // Rigid voxel legs shorten their vertical reach as the hips settle,
+    // keeping the feet on the street instead of sinking them through it.
+    rig.root.position.y -= crouch;
+    rig.leftLeg.scale.y = rig.rightLeg.scale.y = Math.max(.42, 1 - crouch / .74);
+    rig.leftLeg.rotation.x *= .42; rig.rightLeg.rotation.x *= .42;
+    rig.root.rotation.x -= .06 * (1 - exposed);
+    rig.root.rotation.z -= action.cover.peekSide * exposed * .12;
+    rig.leftArm.rotation.x += .24 * (1 - exposed);
+    rig.rightArm.rotation.x += .24 * (1 - exposed);
+    model.userData.coverWeaponLift = action.cover.low ? action.cover.weaponLift ?? 0 : 0;
+  } else if (action.sneaking) {
     rig.root.position.y -= .18; rig.root.rotation.x -= .16;
     rig.leftArm.rotation.x += .28; rig.rightArm.rotation.x += .28;
   }
