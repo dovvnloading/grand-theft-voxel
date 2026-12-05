@@ -1,5 +1,6 @@
 import { activeProtagonist, protagonistSwitchReason } from './protagonists';
 import { rareDefinition, RARE_EVENTS } from './rare-events';
+import { isAmbition } from './ambitions';
 import type { GameState } from './core/types';
 import './rare-events.css';
 import { setSign, sign } from './ui-art';
@@ -41,6 +42,10 @@ export class RareUI {
   private recordHeading=document.createElement('h3');
   private recordTitle=document.createElement('span');
   private recordList=document.createElement('ol');
+  private ambitionSection=document.createElement('section');
+  private ambitionHeading=document.createElement('h3');
+  private ambitionTitle=document.createElement('span');
+  private ambitionList=document.createElement('ol');
   private recordKey='';
   constructor(root:HTMLElement,private callbacks:RareUICallbacks){
     this.header.insertAdjacentHTML('afterbegin',sign('companion'));
@@ -73,7 +78,14 @@ export class RareUI {
     this.recordList.className='job-record rare-record';this.recordList.tabIndex=0;this.recordList.dataset.scrollPanel='';
     this.recordList.setAttribute('aria-labelledby',this.recordHeading.id);
     this.recordSection.append(this.recordHeading,this.recordList);
-    root.querySelector('#night-record-section')?.after(this.recordSection);
+    this.ambitionSection.className='rare-record-section';this.ambitionSection.hidden=true;
+    this.ambitionHeading.className='rare-record-heading';this.ambitionHeading.id='ambition-record-heading';
+    this.ambitionHeading.innerHTML=sign('chapter-notebook');this.ambitionHeading.append(this.ambitionTitle);
+    this.ambitionSection.setAttribute('aria-labelledby',this.ambitionHeading.id);
+    this.ambitionList.className='job-record rare-record';this.ambitionList.tabIndex=0;this.ambitionList.dataset.scrollPanel='';
+    this.ambitionList.setAttribute('aria-labelledby',this.ambitionHeading.id);
+    this.ambitionSection.append(this.ambitionHeading,this.ambitionList);
+    root.querySelector('#night-record-section')?.after(this.ambitionSection,this.recordSection);
     for(const b of [this.header,this.switchButton])b.addEventListener('click',()=>callbacks.switchCharacter(),{signal:this.abort.signal});
     this.pauseButton.addEventListener('click',()=>callbacks.pauseActivity(),{signal:this.abort.signal});
     this.leaveButton.addEventListener('click',()=>{
@@ -108,24 +120,36 @@ export class RareUI {
     this.leaveRun=leaveRun;
     this.leaveButton.hidden=!run||!this.leaveConfirmation.hidden;
     this.leaveButton.setAttribute('aria-expanded',String(!this.leaveConfirmation.hidden));
-    const long=!!definition&&!!definition.long,controls=long&&screen==='pause'?this.callbacks.activityControls():null;
-    this.leaveLabel.textContent=long?'Leave this situation':definition?'Leave '+definition.title:'Leave activity';
+    const ambition=!!run&&isAmbition(run.id),long=!!definition&&!!definition.long,controls=long&&screen==='pause'?this.callbacks.activityControls():null;
+    this.leaveLabel.textContent=ambition?'Leave for now':long?'Leave this situation':definition?'Leave '+definition.title:'Leave activity';
     this.pauseButton.hidden=this.pauseNote.hidden=!long||!run||!this.leaveConfirmation.hidden;
     this.pauseButton.disabled=!controls?.pause;this.pauseNote.textContent=controls?.pause??NO_PAUSE;
     this.pauseButton.title=this.pauseNote.textContent;
     const canShelf=run?.id==='M12'&&!run.actors.some(id=>state.peds.some(actor=>actor.id===id&&actor.health<=0));
-    this.confirmLabel.textContent=long?'Leave for good':canShelf?'Keep the model for later':'End this encounter';
-    this.leaveWarning.textContent=long?controls?.warning??'Leaving ends this chapter. What is already settled stays settled.':
+    this.confirmLabel.textContent=ambition?'Return later':long?'Leave for good':canShelf?'Keep the model for later':'End this encounter';
+    this.leaveWarning.textContent=ambition?'You can pick this up where you left it. Return when you are ready.':long?controls?.warning??'Leaving ends this chapter. What is already settled stays settled.':
       canShelf?'Oren will keep the unfinished model. Mara can return to resume her work.':
       'This encounter will end. Choices, damage and payments already made remain.';
-    this.leaveConfirmation.setAttribute('aria-label',long?'Leave this situation':canShelf?'Pause the model work':'End this encounter');
+    this.leaveConfirmation.setAttribute('aria-label',ambition?'Leave this ambition for now':long?'Leave this situation':canShelf?'Pause the model work':'End this encounter');
     this.leaveButton.title=this.leaveWarning.textContent;
     const key=[owner,state.rare.revision,run?.id,run?.stage,run?.episode,state.rare.offer,screen,Math.floor(state.rare.eligibleTime/15)].join('/');
     if(key===this.recordKey)return;this.recordKey=key;
     const known=RARE_EVENTS.filter(event=>event.owner===owner&&state.rare.records[event.id]?.known);
-    this.recordSection.hidden=!known.length;this.recordTitle.textContent=name+'’s encounters';
-    this.recordSection.classList.toggle('has-chapters',known.some(event=>!!event.long));
-    this.recordList.replaceChildren(...known.map(event=>{
+    const ambitions=known.filter(event=>isAmbition(event.id)),encounters=known.filter(event=>!isAmbition(event.id));
+    this.ambitionSection.hidden=!ambitions.length;this.ambitionTitle.textContent=name+'’s ambitions';
+    this.ambitionList.replaceChildren(...ambitions.map(event=>{
+      const record=state.rare.records[event.id]!,active=run?.id===event.id;
+      const li=document.createElement('li'),title=document.createElement('strong'),place=document.createElement('span'),outcome=document.createElement('p'),status=document.createElement('small');
+      title.textContent=event.title;place.className='rare-record-place';place.textContent=record.text.where||event.location;
+      outcome.textContent=record.outcome||event.cue;
+      status.textContent=active?'IN PROGRESS':record.completed?'REMEMBERED':record.flags.ambitionPaused?'RETURN WHEN READY':record.episode>0?(state.rare.eligibleTime>=record.nextAt&&record.leftSite?'READY · '+event.contact:'CALLBACK PENDING'):'PERSONAL LEAD · '+event.contact;
+      li.append(title,place,outcome,status);
+      if(record.text.keepsake){const keepsake=document.createElement('p');keepsake.textContent=record.text.keepsake;li.append(keepsake);}
+      return li;
+    }));
+    this.recordSection.hidden=!encounters.length;this.recordTitle.textContent=name+'’s encounters';
+    this.recordSection.classList.toggle('has-chapters',encounters.some(event=>!!event.long));
+    this.recordList.replaceChildren(...encounters.map(event=>{
       const record=state.rare.records[event.id]!;
       const li=document.createElement('li'),title=document.createElement('strong'),place=document.createElement('span'),outcome=document.createElement('p'),status=document.createElement('small');
       title.textContent=event.title;place.className='rare-record-place';place.textContent=event.location;
@@ -152,9 +176,10 @@ export class RareUI {
     const run=state.rare.active;if(!run)return;
     const definition=rareDefinition(run.id);
     if(!definition)return;
-    refs['objective-id'].textContent=run.owner.toUpperCase()+(definition.long?' / '+definition.title.toUpperCase():' / ENCOUNTER');
-    refs['objective-count'].textContent=definition.long?'CHAPTER '+(run.episode+1)+'/3':definition.episodes>1?'VISIT '+(run.episode+1):'IN PROGRESS';
+    const ambition=isAmbition(run.id);
+    refs['objective-id'].textContent=run.owner.toUpperCase()+(ambition?' / AMBITIONS':definition.long?' / '+definition.title.toUpperCase():' / ENCOUNTER');
+    refs['objective-count'].textContent=ambition?definition.title:definition.long?'CHAPTER '+(run.episode+1)+'/3':definition.episodes>1?'VISIT '+(run.episode+1):'IN PROGRESS';
     refs['objective-count'].classList.remove('urgent','stroke-ready');
   }
-  dispose(){this.abort.abort();this.header.remove();this.controls.remove();this.recordSection.remove();}
+  dispose(){this.abort.abort();this.header.remove();this.controls.remove();this.recordSection.remove();this.ambitionSection.remove();}
 }

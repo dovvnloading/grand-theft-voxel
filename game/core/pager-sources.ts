@@ -8,6 +8,7 @@ import {
   personalPage, pick, rareCall, rarePage, regularCall, regularPage, workshopCall, workshopPage, type PagerPage, type RegularBusiness,
 } from '../pager-content';
 import { RARE_EVENTS, rareDefinition } from '../rare-events';
+import { AMBITION_DIALOGUE, isAmbition } from '../ambitions';
 import { rarePlayer, type RareId } from '../rare-types';
 import { rampageDefinition, rampageLocation } from '../rampage-content';
 import { vehicleDefinition } from '../vehicle-catalog';
@@ -404,8 +405,11 @@ const rare: PagerSourceSpec = {
       if (s.rare.eligibleTime < record.nextAt || s.rare.active || s.rare.offer === event.id || !rareEligible(s, event.id)) continue;
       const key = `rare:${event.id}:${record.episode}`;
       if (p.cooldowns[key] !== undefined || gap(at, rareAnchor(s, event.id)) < event.radius + 65) continue;
+      const page = rarePage(event.contact, event.location, variant(roll, 2));
+      if (isAmbition(event.id)) page.lines = [record.episode === 1 ? 'YOUR FIRST BOOKING' : 'NEXT BOOKING',
+        'COME BY WHEN FREE', page.lines[2]];
       drafts.push({
-        source: 'rare', key, lead, contact: `rare:${event.id}`, page: rarePage(event.contact, event.location, variant(roll, 2)),
+        source: 'rare', key, lead, contact: `rare:${event.id}`, page,
         callback: true, expires: null, data: { event: event.id, episode: record.episode }, cooldowns: { [key]: 1e9 },
       });
     }
@@ -421,8 +425,10 @@ const rare: PagerSourceSpec = {
     const id = str(m.data, 'event') as RareId, event = rareDefinition(id)!;
     let phase = '';
     try { phase = rareView(s, id).phase; } catch { phase = event.directions; }
+    const ambitionCue = isAmbition(id) ? `amb_${id === 'K13' ? 'k' : 'm'}_callback_${num(m.data, 'episode') === 1 ? 'session' : 'next'}` : null;
+    const lines = ambitionCue ? AMBITION_DIALOGUE[ambitionCue]?.map(line => ({ ...line })) : undefined;
     return {
-      lines: rareCall(event.contact, event.title, event.location, phase), answer: 'person', rings: 3,
+      lines: lines ?? rareCall(event.contact, event.title, event.location, phase), answer: 'person', rings: 3,
       note: `GO BACK · ${event.location.split(' · ')[0].toUpperCase()}`.slice(0, 40), resolve: false,
       arrangement: { kind: 'directions', place: { ...rareAnchor(s, id), label: event.location.toUpperCase(), radius: event.radius },
         opens: s.time, closes: s.time + T.offerWindow, data: {} },

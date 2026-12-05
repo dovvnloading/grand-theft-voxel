@@ -22,6 +22,9 @@ import { cityContract } from './city-activities';
 import { PROLOGUE_STAGES } from './content';
 import { courtesyDebrief, courtesyTalking } from './core/mission05';
 import type { GameState } from './core/types';
+import { isAmbition } from './ambitions';
+import { rareDefinition } from './rare-events';
+import { rareView } from './core/rare-events';
 
 const firstJob = [
   'Answer the Harbor Master payphone', 'Bring the Aster to Rook & Venn', 'Take Denny’s signed repo ticket',
@@ -32,6 +35,14 @@ const firstJob = [
 
 export function missionJournal(s: GameState) {
   const entries: { text: string; status: string }[] = [];
+  const ambition=s.rare.active;
+  if(ambition&&isAmbition(ambition.id)){
+    const definition=rareDefinition(ambition.id)!,view=rareView(s,ambition.id);
+    entries.push({text:view.phase,status:'CURRENT'});
+    const keepsake=s.rare.records[ambition.id]?.text.keepsake;
+    if(keepsake)entries.push({text:keepsake,status:'KEPT'});
+    return {label:'AMBITIONS / '+definition.title.toUpperCase(),contact:definition.contact,entries};
+  }
   const c = s.campaign, stage = s.mission.stage;
   const county=countyProgress(s), open=countyOpen(s);
   if (s.mission.completed || county.tasks) entries.push({text:open?'Bellwether County · County 8 and shift coach open':lockText(s),status:open?'OPEN':'LOCKED'});

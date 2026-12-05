@@ -162,6 +162,7 @@ export class GameUI {
   private dialogue: Caption[] = [];
   private currentLine: Caption | null = null;
   private dialogueTime = 0;
+  private dialogueRevision = 0;
   private toastTime = 0;
   private huntNoticeAt = -Infinity;
   private huntNotice = '';
@@ -542,7 +543,7 @@ export class GameUI {
     this.refs.notification.hidden = true;
   }
   queueDialogue(lines: readonly DialogueLine[], replace = false, scene?: OpeningScene): void {
-    if (replace) { this.voice()?.stop(); this.dialogue = []; this.currentLine = null; }
+    if (replace) { this.dialogueRevision++; this.voice()?.stop(); this.dialogue = []; this.currentLine = null; }
     let index = 0;
     for (const line of lines) {
       const voiced = scene && !line.speaker.startsWith('PAGER') ? scene : undefined;
@@ -606,6 +607,7 @@ export class GameUI {
     this.currentLine = null;
   }
   clearDialogue(clearNotice = false): void {
+    this.dialogueRevision++;
     this.voice()?.stop(); this.dialogue = []; this.currentLine = null; this.lastTestimonyTurn = undefined;
     this.testimonyLive = false; this.log = []; this.bannerTime = 0;
     this.refs['mission-banner'].hidden = true; this.refs.subtitle.hidden = true;
@@ -685,6 +687,8 @@ export class GameUI {
     if(!cue||!(this.currentLine?.scene===cue||this.dialogue.some(line=>line.scene===cue)))return null;
     return beat==='cGangway'?'The clerk is clearing the gangway':beat==='bLeave'?'Reva is still on the line':'Mara’s statement is on air';
   }
+  /** Clears and replacements advance this token; ordinary playback and manual skips do not. */
+  get dialogueInterruptionRevision(): number { return this.dialogueRevision; }
   get dialogueBusy(): boolean {
     const freightBanner = this.bannerTime > 0 && this.refs['mission-banner'].dataset.mission === 'M11';
     return this.testimonyLive || !!this.currentLine || this.dialogue.length > 0 || freightBanner;

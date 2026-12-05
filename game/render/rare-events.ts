@@ -3,6 +3,7 @@ import { physicalRareViews, rareView } from '../core/rare-events';
 import { maraRareView } from '../core/rare-mara';
 import { maraRareAnchor } from '../rare-mara';
 import { rareDefinition } from '../rare-events';
+import { isAmbition } from '../ambitions';
 import type { GameState, Vec2 } from '../core/types';
 import type { RareCastView, RareId, RareRun, RareView } from '../rare-types';
 import { createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, type StreetWardrobe } from './models';
@@ -39,7 +40,7 @@ function physicalCast(state:GameState):Map<string,RareActorLook>{
     // Actor meshes can be created while their scenery is outside the camera's radius.
     // Resolve their identity directly so approaching later cannot reveal a generic LOCAL.
     for(const actor of rareView(state,id).actors??[])if(living.has(actor.id))cast.set(actor.id,{...actor,event:id});
-    if(!id.startsWith('M'))continue;
+    if(!id.startsWith('M')||isAmbition(id))continue;
     const active=state.rare.active?.id===id?state.rare.active:null;
     const record=state.rare.records[id],memory=active??record,definition=rareDefinition(id)!;
     if(!memory)continue;
@@ -125,6 +126,22 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
   };
   const board=()=>{for(const x of [-.9,.9])b(x,.95,0,.12,1.9,.13,wood);b(0,1.65,0,2.1,1.3,.14,wood);b(0,1.66,-.08,1.95,1.15,.025,ink);for(let i=0;i<3;i++)b(-.16,1.94-i*.25,-.105,1.3,.055,.018,paper);b(.7,2.13,-.115,.25,.25,.02,accent);};
   switch(kind){
+    case 'ambition-mic':
+      b(0,.06,0,.7,.1,.12,0x353943);b(0,.06,0,.12,.1,.7,0x353943);
+      b(0,.84,0,.065,1.55,.065,0x9499a3);b(0,1.63,-.07,.1,.1,.34,0x353943);
+      b(0,1.65,-.24,.15,.14,.25,0x25262e);b(0,1.65,-.12,.16,.15,.045,0x8f789a);
+      b(.15,.08,.28,.34,.025,.04,0x25262e);b(.32,.08,.42,.04,.025,.3,0x25262e);break;
+    case 'ambition-tape':
+      table(1.1,.75,.72);
+      b(0,.84,0,.74,.12,.46,0x353943);b(0,.907,0,.6,.013,.33,0xe6dfcf);
+      for(const x of [-.19,.19]){b(x,.92,0,.12,.012,.12,0x9499a3);b(x,.929,0,.045,.01,.045,0x353943);}
+      b(0,.924,-.11,.32,.012,.018,0x8f789a);b(0,.925,.13,.42,.012,.022,0x353943);break;
+    case 'ambition-setlist':
+      table(1.05,.8,.72);
+      b(0,.8,0,.46,.016,.62,0xe6dfcf);b(0,.815,-.23,.32,.008,.025,0x353943);
+      for(let i=0;i<4;i++)b(-.015,.817,-.12+i*.09,.29-i*.025,.008,.012,0x515363);
+      b(.17,.821,-.1,.035,.012,.04,0xa26556);b(.16,.821,.08,.055,.012,.04,0xa26556);
+      b(.18,.825,-.27,.045,.018,.12,0x8f789a);break;
     case 'barber-chair':case 'chair':
       b(0,.13,0,1.25,.23,1.2,iron);b(0,.5,0,.23,.66,.23,steel);b(0,.91,0,1.2,.2,1.05,accent);b(0,1.49,.43,1.22,1.05,.18,accent);
       for(const x of [-.65,.65]){b(x,1.12,0,.12,.36,.72,steel);b(x,1.32,0,.2,.1,.83,rubber);}b(0,.53,-.68,.86,.09,.45,steel);b(0,1.98,.43,.69,.22,.24,rubber);break;

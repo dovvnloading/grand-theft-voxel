@@ -207,6 +207,7 @@ Four regional stations broadcast beyond the city: **Shift Change** (91.7 FM, Nor
 | Strand | What it is |
 | :--- | :--- |
 | **Night Work** | Ten street stories across all six districts, picked up while driving between assignments. [All ten](docs/35-night-work.md) |
+| **Ambitions** | After M16, Kian gets a chance at voice work and Nia invites Mara to sing. Three short visits each, small paid successes and personal consequences that stay with them. Dialogue currently plays as captions, with short VO scripts ready to record. [Story and recording notes · spoilers](docs/54-ambitions.md) |
 | **Rare encounters** | 25 stories that belong to one lead: 13 for Mara in Vesper Bay and 12 for Kian in Bellwether County. Some end in minutes; others come back on later visits. [Encounters](docs/rare-encounters.md) |
 | **Long events** | 15 voiced three-chapter stories: two starting in each of Vesper Bay's six districts for Mara, and three in Bellwether County for Kian. You return over several visits, and your choices change the street. [The fifteen stories](docs/long-events/README.md) |
 | **Deadweight** | Eight industrial story assignments and two repeatable jobs for Mara, at Brine Ship Repair, Vesper Freight Exchange, Quinn Scrapworks and Union Garage, with a playable gantry crane. [Mission guide](docs/50-industrial-deadweight.md) |
@@ -442,7 +443,7 @@ The game is **TypeScript**, rendered with **Three.js** and built with **Vite**. 
 - **Combat:** [Arsenal](docs/27-arsenal-expansion.md) · [Weapon overhaul](docs/45-weapon-overhaul.md) · [Tactical cover](docs/52-tactical-cover.md) · [Brass & Iron](docs/42-brass-and-iron.md) · [Combat and impacts](docs/26-combat-and-impact-system.md)
 - **The law:** [Police descriptions](docs/police-identification.md) · [Police search](docs/police-hunt.md) · [Roadblocks](docs/police-containment.md) · [Traffic law](docs/traffic-law-enforcement.md)
 - **Work and play:** [Businesses](docs/41-owned-businesses.md) · [Street racing](docs/street-racing.md) · [Deadweight](docs/50-industrial-deadweight.md) · [Lottery and Saltwind Cay](docs/49-state-lottery-and-saltwind-cay.md) · [Eight-ball](docs/53-the-back-room.md) · [Palace Boardwalk](docs/palace-boardwalk.md)
-- **Stories:** [Night Work](docs/35-night-work.md) · [Rare encounters](docs/rare-encounters.md) · [Long events](docs/long-events/README.md)
+- **Stories:** [Night Work](docs/35-night-work.md) · [Ambitions · spoilers](docs/54-ambitions.md) · [Rare encounters](docs/rare-encounters.md) · [Long events](docs/long-events/README.md)
 - **Crime:** [City crime and crews](docs/40-city-crime-and-gangs.md) · [Underworld Rivals](docs/underworld-rivals.md) · [Hold-ups](docs/47-interior-quality-and-holdups.md) · [NO SCRIPT](docs/no-script.md) · [The Late Drop](docs/51-armored-cash-and-the-late-drop.md)
 - **Places:** [Open doors](docs/41-open-doors-plan.md) · [Restaurants](docs/48-restaurants-and-body-condition.md) · [Clothing](docs/44-clothing-retail.md)
 

@@ -29,6 +29,7 @@ import { nightAvailable } from './core/night-director';
 import { nightView } from './core/night-work';
 import { RARE_EVENTS } from './rare-events';
 import { encounterSign } from './chapter-sign';
+import { isAmbition } from './ambitions';
 import { rareAnchor, rareEligible, rareView } from './core/rare-events';
 import { activeProtagonist } from './protagonists';
 import { industrialOffers } from './core/industrial';
@@ -256,13 +257,16 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
   for (const event of RARE_EVENTS) {
     const record = state.rare.records[event.id];
     if (event.owner !== owner || event.region === 'county' && !county || !record?.known) continue;
-    const view = rareView(state, event.id), active = state.rare.active?.id === event.id;
+    const view = rareView(state, event.id), active = state.rare.active?.id === event.id, ambition=isAmbition(event.id);
     const target = active ? view.targets[0] : undefined;
-    const ready = !record.completed && (record.episode === 0 || record.leftSite && state.rare.eligibleTime >= record.nextAt)
+    const ready = !record.completed && (ambition&&record.flags.ambitionPaused || record.episode === 0 || record.leftSite && state.rare.eligibleTime >= record.nextAt)
       && rareEligible(state, event.id);
+    const description=record.outcome||event.cue;
     add({ id: `rare:${event.id}`, name: event.title, category: 'activities', position: target ?? rareAnchor(state, event.id),
-      district: event.location, icon: encounterSign(event.id), description: record.outcome || event.cue,
-      status: active ? `IN PROGRESS · ${view.phase}` : record.completed ? 'PERSONAL MEMORY · CLOSED' : ready ? `KNOWN ENCOUNTER · ${event.contact}` : 'KNOWN ENCOUNTER · RETURN LATER' });
+      district: ambition?(record.text.where||event.location):event.location, icon: encounterSign(event.id),
+      description:ambition&&record.completed&&record.text.keepsake?description+' '+record.text.keepsake:description,
+      status: ambition?(active?`AMBITIONS · ${view.phase}`:record.completed?'AMBITIONS · REMEMBERED':ready?'AMBITIONS · READY · '+event.contact:'AMBITIONS · RETURN LATER'):
+        active ? `IN PROGRESS · ${view.phase}` : record.completed ? 'PERSONAL MEMORY · CLOSED' : ready ? `KNOWN ENCOUNTER · ${event.contact}` : 'KNOWN ENCOUNTER · RETURN LATER' });
   }
   if (owner === 'mara') {
     const offers = industrialOffers(state);
