@@ -263,7 +263,7 @@ export class VehicleEffects {
     if (!damage?.wheels?.length && !damage?.lamps) { track.wheels.length = 0; track.lamps = undefined; return; }
     const definition = resolveVehicleModel(car);
     const sin = Math.sin(car.heading), cos = Math.cos(car.heading), speed = Math.hypot(car.vx, car.vz);
-    const moving = dt > 0 && speed > 1.1 && !car.flight;
+    const moving = dt > 0 && speed > 1.1 && !car.flight && !car.marine;
     const hardSurface = car.x > COUNTY_EDGE && isCountyWorld(this.world) ? countyDrivingSurface(car) === 'paved'
       : this.world.roads.vertical.some(x => Math.abs(car.x - x) < this.world.roads.width / 2 + 1.2)
         || this.world.roads.horizontal.some(z => Math.abs(car.z - z) < this.world.roads.width / 2 + 1.2);
@@ -388,9 +388,9 @@ export class VehicleEffects {
     else track.sootTime = 0;
     const heat = burning ? wreck ? clamp(1 - ((damage?.fireTime ?? 8) - 8) / 19, .26, 1) : clamp(.58 + (damage?.fireTime ?? 0) / 16)
       : wreck ? clamp(1 - track.sootTime / 35) : Math.max(clamp((58 - car.health) / 48), clamp((.42 - (damage?.engine ?? 1)) / .42) * .8);
-    const engineOffset = car.flight ? .75 : spec.length * .27;
+    const engineOffset = car.flight ? .75 : car.marine ? -spec.length * .32 : spec.length * .27;
     const engineX = car.x + sin * engineOffset, engineZ = car.z - cos * engineOffset;
-    const engineY = car.flight ? car.flight.altitude + 2.7 : Math.max(.65, Math.min(definition.visual.height * .68, 1.6));
+    const engineY = car.flight ? car.flight.altitude + 2.7 : (car.marine ? -1.25 : 0) + Math.max(.65, Math.min(definition.visual.height * .68, 1.6));
     const max = VEHICLE_EFFECT_LIMITS[this.options.quality].sources;
     if (heat > .03 && this.sources.length < max) {
       const seed = hash(car.id) % 1000;
@@ -415,7 +415,7 @@ export class VehicleEffects {
         }
       }
     }
-    if (car.flight) { track.x = car.x; track.z = car.z; track.speed = speed; return; }
+    if (car.flight || car.marine) { track.x = car.x; track.z = car.z; track.speed = speed; return; }
     const lateral = Math.abs(car.vx * cos + car.vz * sin), deceleration = dt > 0 ? (track.speed - speed) / dt : 0;
     const slipping = speed > 5 && (lateral > 3.4 || car.brakeLight && deceleration > 7
       || car.id === state.player.vehicleId && !!environment.handbrake);

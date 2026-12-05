@@ -45,6 +45,8 @@ import { emergencyTone, engineFamilyFor, type EmergencyTone, type RideBody, type
 import { resolveVehicleModel } from './vehicle-catalog';
 import { nearestVehicleFire, vehicleFeedback } from './vehicle-feedback';
 import type { HelicopterSound } from './helicopter-audio';
+import type { MarineSound } from './marine-audio';
+import { isWatercraft } from './core/watercraft';
 import { HELIPADS } from './helicopter-content';
 import { CITY_CONTRACTS } from './city-activities';
 import { BUSINESSES, businessDefinition, businessMission } from './business-content';
@@ -269,7 +271,7 @@ function inventoryNeedsSave(): boolean {
   if (checkpointSavePending) return true;
   if (state.yard) return false;
   return JSON.stringify(state.lottery) !== storedLottery || JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
-    holdupReceipt() !== storedHoldupReceipt || !!activeVehicle(state)?.flight && !checkpointTravelReason(state) ||
+    holdupReceipt() !== storedHoldupReceipt || (!!activeVehicle(state)?.flight || isWatercraft(activeVehicle(state))) && !checkpointTravelReason(state) ||
     state.industrial.active !== null || state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
     state.rare.active !== null || state.rare.revision !== storedRareRevision || state.wardrobe.revision !== storedWardrobeRevision || state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
     state.time - storedSupplyTime > 1 && Object.keys(state.arsenal.restockAt).length > 0;
@@ -1299,8 +1301,8 @@ function handleEvent(event: GameEvent): void {
       const model = car ? resolveVehicleModel(car) : undefined;
       const at = car ? { x: car.x, z: car.z } : undefined;
       if (lastRide) audio.play('bike-mount'); else audio.vehicleDoor(false, undefined, false, model?.visual.body, at);
-      if (model && car && car.health > 0 && !car.flight) audio.vehicleShutdown(engineFamilyFor(model), at);
-      if (car?.flight && !checkpointTravelReason(state)) saveCheckpoint();
+      if (model && car && car.health > 0 && !car.flight && !isWatercraft(car)) audio.vehicleShutdown(engineFamilyFor(model), at);
+      if ((car?.flight || isWatercraft(car)) && !checkpointTravelReason(state)) saveCheckpoint();
     } else if (event.key === 'police_dismount') {
       const car = state.vehicles.find(item => item.id === event.ref);
       audio.vehicleDoor(false, undefined, false, car ? resolveVehicleModel(car).visual.body : undefined,
@@ -1310,7 +1312,11 @@ function handleEvent(event: GameEvent): void {
       audio.streetFoley('stone-step', .24);
     }
     else if (event.key === 'vehicle_wrecked') audio.play('wreck', 0, { x: event.x ?? state.player.x, z: event.z ?? state.player.z });
-    else if (event.text) ui.notify(event.text, event.key.startsWith('helicopter_') ? 'FLIGHT' : 'MARA', 4);
+    else if (event.text) ui.notify(event.text, event.key.startsWith('helicopter_') ? 'FLIGHT' : event.key.startsWith('marine_') ? 'HARBOR' : 'MARA', event.key === 'marine_boarded' ? 7 : 4);
+    if ((event.key === 'marine_ashore' || event.key === 'marine_boarded') && !checkpointTravelReason(state)) saveCheckpoint();
+  }
+  if (event.type === 'pursuit' && event.key.startsWith('marine_') && event.text) {
+    ui.notify(event.text, 'MARINE POLICE', 5); audio.play('alert');
   }
   if (event.key === 'worker_boarded' || event.key === 'worker_exited') {
     const car = activeVehicle(state);
@@ -1324,7 +1330,7 @@ function handleEvent(event: GameEvent): void {
   const stageMap: Record<string, Exclude<keyof typeof MISSION_BEATS, 'offer'>> = { p00_accepted: 'delivery', delivery_completed: 'ticket', p00_ticket_taken: 'collect', target_entered: 'escape', p00_bag_delivered: 'debrief', p00_completed: 'complete' };
   if (event.key === 'pursuit_cleared') {
     audio.theme?.queue('escape', .18);
-    if (activeVehicle(state)?.flight && !checkpointTravelReason(state)) saveCheckpoint();
+    if ((activeVehicle(state)?.flight || isWatercraft(activeVehicle(state))) && !checkpointTravelReason(state)) saveCheckpoint();
     if (state.mission.stage === 'return') stageMap.pursuit_cleared = 'return';
   }
   if (stageMap[event.key]) {
@@ -1433,10 +1439,18 @@ function handleEvent(event: GameEvent): void {
 function cityAudioContext(current: GameState, listener: { x: number; z: number }, vehicle: ReturnType<typeof activeVehicle>) {
   const traffic: TrafficSample[] = [];
   const helicopters: HelicopterSound[] = [];
+  const watercraft: MarineSound[] = [];
   const emergency: Partial<Record<EmergencyTone, { x: number; z: number }>> = {};
   const toneDistances: Record<EmergencyTone, number> = { ambulance: Infinity, fire: Infinity };
   let patrol: { x: number; z: number } | undefined, patrolDistance = Infinity;
   for (const car of current.vehicles) {
+    if (isWatercraft(car)) {
+      watercraft.push({ id: car.id, x: car.x, z: car.z, speed: car.speed, throttle: car.marine?.throttle ?? 0,
+        running: !!car.driver && car.health > 0, occupied: car === vehicle, modelId: car.modelId, health: car.health });
+      const range = (car.x - listener.x) ** 2 + (car.z - listener.z) ** 2;
+      if (car.siren && car.driver === 'police' && range < patrolDistance) { patrol = car; patrolDistance = range; }
+      continue;
+    }
     if (car.flight) {
       if (car.flight.rotor > .01) helicopters.push({ id: car.id, x: car.x, z: car.z, altitude: car.flight.altitude,
         rotor: car.flight.rotor, speed: Math.hypot(car.vx, car.vz), lift: car.flight.verticalSpeed, occupied: car === vehicle });
@@ -1473,7 +1487,8 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
     count++; px += ped.x; pz += ped.z;
   }
   return {
-    helicopters, helicopter: !!vehicle?.flight, listenerAltitude: vehicle?.flight?.altitude ?? 0,
+    helicopters, helicopter: !!vehicle?.flight, watercraft, marine: isWatercraft(vehicle), swimming: !!current.player.swimming,
+    listenerAltitude: vehicle?.flight?.altitude ?? 0,
     x: listener.x, z: listener.z, vehicleKind: vehicle?.kind, vehicleBody: rideBody(vehicle), vehicleHealth: vehicle?.health ?? 100,
     engineFamily: vehicle ? engineFamilyFor(resolveVehicleModel(vehicle)) : undefined,
     patrol, emergency, traffic, sidewalkDensity, station: activeRadioStation().id,
@@ -1592,7 +1607,7 @@ function frame(now: number): void {
       (state.businesses.revision !== storedBusinessRevision && now - inventorySaveAt >= 5000) ||
       (state.businesses.active !== null && state.time - storedBusinessTime >= 5 && now - inventorySaveAt >= 5000) ||
       (businessIncomeRunning() && state.time - storedBusinessTime >= 30 && now - inventorySaveAt >= 30000) ||
-      (activeVehicle(state)?.flight && !checkpointTravelReason(state) && now - inventorySaveAt >= 30000) ||
+      ((activeVehicle(state)?.flight || isWatercraft(activeVehicle(state))) && !checkpointTravelReason(state) && now - inventorySaveAt >= 30000) ||
       (now - inventorySaveAt >= 30000 && (JSON.stringify(state.nutrition) !== storedNutrition || JSON.stringify(state.lottery) !== storedLottery))) saveCheckpoint();
     if (!state.yard && !paused && !completionPending && !ui.dialogueBusy && canReceiveHomeCall(state)) {
       homeQuietTime += dt;
@@ -1638,7 +1653,7 @@ function frame(now: number): void {
   const wet = surfaceLevel(climate, current.time, 'wet');
   let puddle = 0;
   if (!audioPaused && !current.safehouse.inside && !current.venue && !current.lottery.vacation.trip && wet >= .35) {
-    if (vehicle && !vehicle.flight && vehicle.speed > 2) {
+    if (vehicle && !vehicle.flight && !isWatercraft(vehicle) && vehicle.speed > 2) {
       const { width, length } = resolveVehicleModel(vehicle).spec;
       const sine = Math.sin(vehicle.heading), cosine = Math.cos(vehicle.heading);
       const frontX = vehicle.x + sine * length * .33, frontZ = vehicle.z - cosine * length * .33;
@@ -1647,7 +1662,7 @@ function frame(now: number): void {
         renderer.roadPuddleAt(frontX - cosine * offset, frontZ - sine * offset, wet));
     } else if (!vehicle && current.player.moving) puddle = renderer.roadPuddleAt(listener.x, listener.z, wet);
   }
-  const braking = vehicle && !vehicle.flight && vehicle.health > 0
+  const braking = vehicle && !vehicle.flight && !isWatercraft(vehicle) && vehicle.health > 0
     ? Math.max(sampled.brake, driving?.gear !== 'R' ? -drivingThrottle : 0) : 0;
   audio.update({
     broadcast,

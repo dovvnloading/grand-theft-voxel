@@ -1,6 +1,7 @@
 import type { VehicleState } from './core/types';
 import { vehicleWheelLayout } from './core/vehicle-damage';
 import { resolveVehicleModel } from './vehicle-catalog';
+import { watercraftProfile } from './watercraft-roster';
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
@@ -77,6 +78,21 @@ export function vehicleFeedback(car: VehicleState, throttle = 0, handbrake = fal
     const rotor = clamp(car.flight?.rotor ?? 0, 0, 1);
     return { gear: car.flight?.grounded ? 'PAD' : handbrake ? 'HOV' : 'AIR', rpm: Math.round(rotor * 480),
       redline: 480, revs: rotor, tireSlip: 0, running: rotor > .01, condition };
+  }
+  if (body === 'watercraft') {
+    const profile = watercraftProfile(model.id), diesel = profile?.engine === 'diesel';
+    const redline = diesel ? 3600 : profile?.engine === 'jet' ? 8200 : 6200;
+    const running = car.health > 0 && !car.damage?.exploded && car.driver !== null;
+    const signed = car.vx * Math.sin(car.heading) - car.vz * Math.cos(car.heading);
+    const load = clamp(Math.abs(car.marine?.throttle ?? throttle), 0, 1);
+    const revs = running ? clamp((diesel ? .19 : .14) + load * .57 + speed / model.spec.topSpeed * .19, 0, .97) : 0;
+    condition.tireFlap = condition.rimScrape = condition.wheelHz = 0;
+    condition.puncturedMask = condition.blownMask = 0;
+    condition.warning = car.damage?.burning ? 'ENGINE FIRE — LEAVE THE VESSEL'
+      : (car.damage?.engine ?? 1) < .38 ? 'ENGINE DAMAGE — RETURN TO A BERTH'
+      : car.health < 30 ? 'HULL DAMAGE — RETURN TO A BERTH' : null;
+    return { gear: car.marine?.moored ? 'DOCK' : !running ? '—' : signed < -.45 ? 'AST' : signed > .45 ? 'FWD' : 'N',
+      rpm: Math.round(revs * redline), redline, revs, tireSlip: 0, running, condition };
   }
   const bike = body === 'motorcycle', scooter = body === 'scooter';
   const diesel = car.kind === 'van' || ['tractor', 'loader', 'forklift', 'tank', 'apc'].includes(body);

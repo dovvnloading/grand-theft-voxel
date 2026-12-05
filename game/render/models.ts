@@ -11,7 +11,8 @@ export { poseCharacterHeldWeapon } from './weapon-grip';
 import { addRegionalVehicleDetails, hasRegionalVehicleDetails } from './regional-vehicle-details';
 import { buildFarmVehicle } from './farm-vehicles';
 import { createHelicopterMesh, poseHelicopter } from './helicopters';
-import type { HelicopterState } from '../core/types';
+import { createWatercraftMesh, poseWatercraft } from './watercraft';
+import type { HelicopterState, MarineState } from '../core/types';
 import { vehicleLampStrength } from '../core/vehicle-damage';
 import { createLampDamageVisuals, createWheelDamageVisuals, poseLampDamage, poseWheelDamage, ribbedVehicleLens,
   VEHICLE_SURFACE, type LampDamageVisuals, type WheelDamageVisuals, type VisibleVehicleDamage } from './vehicle-damage-visuals';
@@ -60,6 +61,7 @@ export interface VehiclePoseState {
   health?: number; driver?: string | null;
   vx?: number; vz?: number; heading?: number;
   flight?: HelicopterState;
+  marine?: MarineState;
   damage?: VisibleVehicleDamage;
 }
 
@@ -159,6 +161,7 @@ function poseDamage(rig: VehicleRig, state: VehiclePoseState, length: number, wi
 
 export function poseVehicle(model: THREE.Group, state: VehiclePoseState, time: number, reducedFlashes = false, ignition=true, reducedMotion = false): void {
   if (model.userData.helicopterRig) { poseHelicopter(model, state, time, reducedFlashes, reducedMotion); return; }
+  if (model.userData.watercraftRig) { poseWatercraft(model, state, time, reducedFlashes, reducedMotion); return; }
   const rig = model.userData.vehicleRig as VehicleRig | undefined;
   if (!rig) return;
   for (const [index, wheel] of rig.wheels.entries()) wheel.rotation.set(-((state.wheelSpin * .36 / rig.wheelRadii[index]) % (Math.PI * 2)),
@@ -271,6 +274,31 @@ export function poseCharacter(model: THREE.Group, phase: number, amount: number,
   rig.leftArm.rotation.set(-stride * .72, 0, 0); rig.rightArm.rotation.set(stride * .72, 0, 0);
   rig.root.rotation.set(sprinting ? -.08 * blend : 0, 0, Math.sin(phase) * .025 * blend);
   rig.root.position.set(0, Math.abs(Math.sin(phase * 2)) * .035 * blend, 0);
+}
+
+/** Swimming retains the chosen protagonist and outfit. */
+export function poseCharacterSwimming(model: THREE.Group, time: number, moving: boolean, sprinting: boolean, reducedMotion = false): void {
+  const rig = model.userData.characterRig as CharacterRig | undefined; if (!rig) return;
+  poseCharacter(model, 0, 0);
+  const phase = reducedMotion ? .4 : time * (sprinting ? 5.5 : 3.8), stroke = Math.sin(phase);
+  rig.root.rotation.set(moving ? -1.18 : -.30, 0, 0);
+  rig.root.position.set(0, moving ? -.38 : -1.02, moving ? .56 : 0);
+  rig.leftArm.rotation.set(.65 + stroke * .65, -.4, -.48 - stroke * .25);
+  rig.rightArm.rotation.set(.65 + stroke * .65, .4, .48 + stroke * .25);
+  rig.leftForearm.rotation.x = rig.rightForearm.rotation.x = -.5 + stroke * .3;
+  rig.leftLeg.rotation.x = moving ? .18 + Math.sin(phase * 2) * .16 : -.15;
+  rig.rightLeg.rotation.x = moving ? .18 - Math.sin(phase * 2) * .16 : .15;
+}
+
+export function poseCharacterHelm(model: THREE.Group, jetSki: boolean, steering: number): void {
+  const rig = model.userData.characterRig as CharacterRig | undefined; if (!rig) return;
+  poseCharacter(model, 0, 0);
+  rig.root.rotation.set(jetSki ? -.12 : -.035, 0, jetSki ? -steering * .1 : 0);
+  rig.leftLeg.rotation.set(jetSki ? .40 : 1.05, 0, jetSki ? -.3 : -.07);
+  rig.rightLeg.rotation.set(jetSki ? .40 : 1.05, 0, jetSki ? .3 : .07);
+  rig.leftLeg.scale.y = rig.rightLeg.scale.y = jetSki ? .78 : .65;
+  rig.leftArm.rotation.set(1.10, -.06, -.08); rig.rightArm.rotation.set(1.10, .06, .08);
+  rig.leftForearm.rotation.x = rig.rightForearm.rotation.x = -.25;
 }
 
 /** A seated two-wheel pose for the exact wardrobe rig; only the active rider uses it. */
@@ -1078,6 +1106,7 @@ function box(parent: THREE.Object3D, material: THREE.Material, x: number, y: num
 export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId?: string,bedLoad?:CountyBedLoad, operator?: 'mara' | 'kian', variation?: number): THREE.Group {
   const definition = resolveVehicleModel({ kind, modelId });
   if (definition.visual.body === 'helicopter') return createHelicopterMesh(definition, color);
+  if (definition.visual.body === 'watercraft') return createWatercraftMesh(definition, color);
   const { spec, visual } = definition;
   const w = spec.width, l = spec.length, h = visual.height;
   const style = visual.body, variant = visual.variant;

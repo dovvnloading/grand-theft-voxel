@@ -1,5 +1,6 @@
 import { HomeSoundscape, type InteriorFrame } from './home-soundscape';
 import { HelicopterAudio, type HelicopterSound } from './helicopter-audio';
+import { MarineAudio, type MarineSound } from './marine-audio';
 import { AnimalAudio } from './animal-audio';
 import type { AnimalState } from './core/animals';
 import { VenueSoundscape, type VenueAudioFrame } from './venue-soundscape';
@@ -65,6 +66,9 @@ export interface AudioFrame {
   animals?: readonly AnimalState[];
   helicopters?: readonly HelicopterSound[];
   helicopter?: boolean;
+  watercraft?: readonly MarineSound[];
+  marine?: boolean;
+  swimming?: boolean;
   listenerAltitude?: number;
   venue?: VenueAudioFrame;
   home?:InteriorFrame;
@@ -172,6 +176,8 @@ export class AudioEngine {
   private arsenal?: WeaponSoundBank;
   private city?: CitySoundBank;
   private helicopters?: HelicopterAudio;
+  private watercraft?: MarineAudio;
+  private nextMarineHorn = 0;
   streetReaction(ped: StreetSpeaker, cue: string | NeighborLine, caption: (active:boolean)=>void): void {
     if (this.racing.busy) return;
     void this.city?.streetVoices.react(ped,cue,caption);
@@ -297,7 +303,7 @@ export class AudioEngine {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if(!enabled)this.animalSounds?.silence();
+    if(!enabled) { this.animalSounds?.silence(); this.watercraft?.silence(); }
     this.racing.update(!!this.opening?.scene || !!this.testimony?.scene, enabled);
     this.theme?.setEnabled(enabled);
     if (!enabled) { this.homeRoom?.pause(); this.venueRoom?.pause(); this.clearCombatAudio(); this.arsenal?.silence(); this.city?.silence(); this.testimony?.stop(); }
@@ -358,7 +364,7 @@ export class AudioEngine {
   setPaused(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused;
-    if(paused)this.animalSounds?.silence();
+    if(paused) { this.animalSounds?.silence(); this.watercraft?.silence(); }
     this.racing.setPaused(paused);
     this.theme?.setPaused(paused);
     if (paused) { this.clearCombatAudio(); this.sprintingOnFoot = false; }
@@ -414,7 +420,7 @@ export class AudioEngine {
       this.noiseHit(now + .46, 2.3, .16, 88, 'lowpass', this.ambience);
     }
     this.thunderActive = thunder;
-    const runningOnFoot = !frame.paused && !frame.inVehicle && !frame.indoors && !!frame.walking && !!frame.sprinting;
+    const runningOnFoot = !frame.paused && !frame.inVehicle && !frame.indoors && !frame.swimming && !!frame.walking && !!frame.sprinting;
     if (this.sprintingOnFoot && !frame.walking && !frame.inVehicle && !frame.indoors) city?.footScuff();
     this.sprintingOnFoot = runningOnFoot;
     if (this.flame && now > this.flame.until) this.flame = undefined;
@@ -424,7 +430,10 @@ export class AudioEngine {
     if (!frame.paused && !frame.inVehicle && frame.walking && this.effects && now >= this.nextFootstep) {
       const gait = frame.sneaking ? 'sneak' : frame.sprinting ? 'sprint' : 'walk';
       const snow = frame.snowCover ?? 0;
-      if (frame.vacation) {
+      if (frame.swimming) {
+        this.noiseHit(now, .26, frame.sprinting ? .068 : .042, 1200, 'lowpass', this.effects, .045);
+        this.noiseHit(now + .14, .21, .026, 2100, 'bandpass', this.effects, .045);
+      } else if (frame.vacation) {
         const jetty = Math.abs(frame.x ?? 0) < 3.5 && (frame.z ?? 0) > 28;
         this.noiseHit(now, jetty ? .075 : .11, frame.sprinting ? .064 : .038, jetty ? 420 : 1450, jetty ? 'lowpass' : 'bandpass', this.effects, .012);
         if (jetty) this.noiseHit(now + .025, .04, .015, 940, 'bandpass', this.effects);
@@ -436,7 +445,7 @@ export class AudioEngine {
         this.noiseHit(now, .12, weight, 980, 'bandpass', this.effects, .012);
         this.noiseHit(now + .050, .105, weight * .52, 2600, 'lowpass', this.effects, .019);
       } else if (!city?.footstep(listener!, gait, frame.puddle, frame.wet, snow)) this.noiseHit(now, .065, frame.sneaking ? .018 : frame.sprinting ? .07 : .045, 650, 'lowpass', this.effects);
-      this.nextFootstep = now + (frame.sneaking ? .53 : frame.sprinting ? .24 : .36);
+      this.nextFootstep = now + (frame.swimming ? frame.sprinting ? .42 : .65 : frame.sneaking ? .53 : frame.sprinting ? .24 : .36);
     }
 
     const speaking = !!this.opening?.scene || !!this.testimony?.scene || this.racing.speaking;
@@ -445,11 +454,21 @@ export class AudioEngine {
     if (frame.helicopters?.length && !this.helicopters && this.effects) this.helicopters = new HelicopterAudio(context, this.effects);
     this.helicopters?.update(frame.helicopters ?? [], listener ?? { x: 0, z: 0 }, frame.listenerAltitude ?? 0,
       !this.enabled || frame.paused || !!frame.indoors, speaking ? .48 : 1 - clamp((frame.radioSpeech ?? 0) * .35, 0, .35));
+    if (frame.watercraft?.length && !this.watercraft && this.effects) this.watercraft = new MarineAudio(context, this.effects);
+    this.watercraft?.update(frame.watercraft ?? [], listener ?? { x: 0, z: 0 },
+      !this.enabled || frame.paused || !!frame.indoors || !!frame.vacation,
+      speaking ? .48 : 1 - clamp((frame.radioSpeech ?? 0) * .35, 0, .35));
+    const roadVehicle = !frame.helicopter && !frame.marine;
+    if (frame.marine && frame.horn && !frame.paused && this.enabled && this.effects && now >= this.nextMarineHorn) {
+      this.tone(154, now, .62, .07, 'sine', this.effects, 150);
+      this.tone(231, now, .61, .035, 'triangle', this.effects, 225);
+      this.nextMarineHorn = now + .9;
+    }
     city?.update({
       listener: listener!, inVehicle: frame.inVehicle, vehicleKind: frame.vehicleKind, vehicleBody: frame.vehicleBody, vehicleHealth: frame.vehicleHealth ?? 100,
-      engineRevs: frame.engineRevs, engineRunning: !frame.helicopter && frame.engineRunning, tireSlip: frame.helicopter ? 0 : frame.tireSlip, engineFamily: frame.engineFamily, driving: frame.helicopter ? undefined : frame.driving, emergency: frame.emergency,
+      engineRevs: frame.engineRevs, engineRunning: roadVehicle && frame.engineRunning, tireSlip: roadVehicle ? frame.tireSlip : 0, engineFamily: frame.engineFamily, driving: roadVehicle ? frame.driving : undefined, emergency: frame.emergency,
       sidewalkDensity: frame.sidewalkDensity, vehicleFire: frame.vehicleFire,
-      speed: frame.helicopter ? 0 : speed, throttle: frame.helicopter ? 0 : throttle, handbrake: !frame.helicopter && frame.handbrake, braking: frame.braking, puddle: frame.puddle, horn: frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,
+      speed: roadVehicle ? speed : 0, throttle: roadVehicle ? throttle : 0, handbrake: roadVehicle && frame.handbrake, braking: roadVehicle ? frame.braking : 0, puddle: roadVehicle ? frame.puddle : 0, horn: roadVehicle && frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,
       pursuit: frame.pursuit, patrol: frame.patrol, traffic: frame.traffic ?? [], station: frame.station, radioOn: !!frame.radioOn, speaking,
       flame: this.flame, spray: this.spray, panic: frame.panic, musician: frame.musician,
       crowd: frame.crowd, sidewalk: frame.sidewalk, dialogueBusy: frame.dialogueBusy || this.racing.busy,
@@ -463,7 +482,7 @@ export class AudioEngine {
     // Keep the engine and rain under the spoken station. Mission speech takes precedence.
     const radioPresence = clamp((frame.radioSpeech ?? 0) * 2, 0, 1);
     const ambienceGain = frame.vacation ? .62 : frame.indoors ? .085 : speaking ? .40 : .70 * (1 - .31 * radioPresence);
-    const vehicleGain = frame.inVehicle && !frame.helicopter ? (speaking ? .50 : 1 - .40 * radioPresence) : 0;
+    const vehicleGain = frame.inVehicle && roadVehicle ? (speaking ? .50 : 1 - .40 * radioPresence) : 0;
     if (this.ambience) this.target(this.ambience.gain, ambienceGain, .18);
     if (this.vehicle) this.target(this.vehicle.gain, vehicleGain, .16);
     const revs = frame.engineRevs === undefined ? clamp((speed * 1.65 + throttle * 19) / 110, 0, 1) : clamp(frame.engineRevs, 0, 1);
@@ -1019,6 +1038,14 @@ export class AudioEngine {
   }
 
   vehicleDoor(entering: boolean, family?: EngineFamily, alreadyRunning = false, body?: VehicleBody, at?: Vec2): void {
+    if (body === 'watercraft') {
+      if (!this.enabled || this.paused || !this.context || !this.effects) return;
+      const now = this.context.currentTime;
+      this.noiseHit(now, .16, .055, 440, 'lowpass', this.effects, .014);
+      this.tone(125, now + .025, .16, .025, 'triangle', this.effects, 70);
+      this.noiseHit(now + .09, .24, .035, 1700, 'bandpass', this.effects, .035);
+      return;
+    }
     const door = body === 'bus' ? 'door-bus' : body === 'van' || body === 'minibus' ? 'door-van' : 'door-open';
     const special = door !== 'door-open' && this.streetFoley(door, 0, at);
     if (!special) {
@@ -1052,7 +1079,7 @@ export class AudioEngine {
 
   private updateVehicleDamageAudio(frame: AudioFrame, now: number): void {
     const damage = frame.vehicleDamage;
-    const audible = this.enabled && !frame.paused && frame.inVehicle && !frame.helicopter && !frame.indoors;
+    const audible = this.enabled && !frame.paused && frame.inVehicle && !frame.helicopter && !frame.marine && !frame.indoors;
     const previous = this.vehicleDamageAudio;
     // Never replay a puncture when entering an already damaged car or restoring a save.
     const continuous = audible && damage && previous?.id === damage.id
@@ -1130,6 +1157,8 @@ export class AudioEngine {
     this.animalSounds?.dispose();
     this.helicopters?.dispose();
     this.helicopters = undefined;
+    this.watercraft?.dispose();
+    this.watercraft = undefined;
     for (const source of this.voices) this.stopVoice(source);
     for (const source of this.continuous) {
       try { source.stop(); } catch { /* Already stopped. */ }
