@@ -74,7 +74,7 @@ These times apply to the search phase after contact is lost. A fresh confirmed s
 
 ## Dispatch and accessibility
 
-Short **Police Search** notices describe meaningful decisions made by the response. They use the existing pager cue and notification channel. Routine search messages yield to story dialogue, an existing arrest warning or another physical hazard notice. Rapid repeats are suppressed, and old orders are not queued to play after the situation has changed.
+Short **Police Search** notices describe meaningful decisions made by the response. They use the existing notification cue and channel, keeping the pager chirp available for actual incoming pages. Routine search messages yield to story dialogue, an existing arrest warning or another physical hazard notice. Rapid repeats are suppressed, and old orders are not queued to play after the situation has changed.
 
 The HUD uses ordinary language. It displays no behavior-tree node names, probability percentages or internal unit identifiers. Report age can update without producing a new screen reader announcement every second. Contact and meaningful tactic changes receive bounded announcements; map descriptions explain the evidence marker and uncertain search area.
 

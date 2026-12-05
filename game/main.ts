@@ -20,6 +20,7 @@ import { activeProtagonist } from './protagonists';
 import { pagerCall } from './core/simulation';
 import { erasePagerMessage, markPagerRead, pagerMeetingLines, pagerUnread, trackPagerMessage } from './core/pager';
 import type { PagerCallResult } from './pager-types';
+import { pagerThought } from './pager-content';
 import './crime.css';
 import { stageForChapter,regionAt } from './regions/world';
 import { chapterNumber, REGIONAL_TITLES, type RegionalMission } from './regions/chapter';
@@ -1242,7 +1243,12 @@ function pagerEvent(event: GameEvent): void {
   if (event.key === 'pager_page') {
     const message = state.pager.messages.find(item => item.id === Number(event.ref));
     // A page for the other lead waits on their pager without a sound.
-    if (message && message.lead === activeProtagonist(state)) { audio.pagerAlert(); input.rumble(); ui.pager.glance(state, message.id); }
+    if (message && message.lead === activeProtagonist(state)) {
+      audio.pagerAlert(); input.rumble(); ui.pager.glance(state, message.id);
+      // The lead reads it and thinks one line to themselves.
+      const thought = pagerThought(message);
+      if (thought) ui.queueDialogue([{ speaker: `${message.lead.toUpperCase()} · THINKING`, text: thought }]);
+    }
   } else if (event.key === 'pager_phone') {
     if (!started || ui.screen !== 'game') return;
     ui.pager.open('phone', event.text ?? 'Payphone'); screen('pager'); ui.pager.render(state);
@@ -1295,7 +1301,7 @@ function handleEvent(event: GameEvent): void {
     // Drop superseded routine chatter instead of queuing stale orders over a scene.
     if (event.text && state.wanted.identity && state.wanted.hunt && state.wanted.phase !== 'clear'
       && ui.notifyPoliceHunt(event.text, state.time)) {
-      audio.play('pager'); radioPriority = Math.max(radioPriority, 1.4);
+      audio.play('notice'); radioPriority = Math.max(radioPriority, 1.4);
     }
     return;
   }
